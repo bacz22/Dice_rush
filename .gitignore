@@ -18,7 +18,8 @@ test-results/
 *.log
 *.sqlite*
 *.tsbuildinfo
-/.agents/
-/.codex/
+/.agents/*
+!/.agents/skills/
+/.codex/*
+!/.codex/agents/
 /DICE_RUSH_GDD_v1.0.docx
-/AGENTS.md
