@@ -1,0 +1,91 @@
+export const PROTOCOL_VERSION = 1;
+
+export const tileKinds = ['NORMAL', 'BOOST', 'TRAP', 'COIN', 'MYSTERY'] as const;
+export type TileKind = typeof tileKinds[number];
+export type MysteryOutcome = 'BOOST_1' | 'TRAP_1' | 'COIN_1';
+export type BoardTileConfig = { boostSteps: number; trapSteps: number; coinValue: number; mystery: MysteryOutcome[] };
+export type BoardNode = { id: string; x: number; y: number; tile: TileKind };
+export type BoardEdge = { id: string; from: string; to: string; priority: number };
+export type Board = {
+  id: string; version: number; seed: number; startNodeId: string; finishNodeId: string;
+  nodes: BoardNode[]; edges: BoardEdge[]; tileConfig?: BoardTileConfig;
+};
+
+export type GamePhase = 'WAITING' | 'STARTING' | 'TURN_START' | 'WAITING_ROLL' | 'ROLLING' | 'MOVING'
+  | 'WAITING_PATH' | 'TILE_EVENT' | 'TURN_END' | 'FINISHED' | 'ABANDONED';
+export type DiceType = 'NORMAL' | 'DOUBLE' | 'SHIELD';
+export type PlayerState = { id: string; name: string; nodeId: string; isBot: boolean; doubleUses: number; runCoins: number;
+  shieldUses?: number; shielded?: boolean };
+export type PathSelection = {
+  selectionId: string; nodeId: string; remainingSteps: number; allowedPathIds: string[]; deadlineAt: number;
+};
+export type GameResult = {
+  winnerId?: string;
+  reason: 'EXACT_FINISH' | 'TURN_LIMIT';
+  rankings: { playerId: string; rank: number; distance: number }[];
+};
+export type GameState = {
+  version: number; phase: GamePhase; turnNumber: number; currentPlayerId: string | null;
+  deadlineAt: number | null; players: PlayerState[]; pathSelection?: PathSelection; result?: GameResult;
+};
+type MatchEnvelope = { protocolVersion: 1; matchId: string; roomId: string };
+export type CosmeticLoadout = Record<'pawn' | 'dice' | 'board', string>;
+export type GameSnapshot = MatchEnvelope & { version: number; state: GameState; board: Board; cosmeticsByPlayer?: Record<string, CosmeticLoadout> };
+export type GameEvent =
+  | { type: 'DICE_ROLLED'; playerId: string; diceType: DiceType; base: number; result: number }
+  | { type: 'PLAYER_MOVED'; playerId: string; path: string[] }
+  | { type: 'TILE_TRIGGERED'; playerId: string; nodeId: string; tile: TileKind; outcome?: MysteryOutcome }
+  | { type: 'PLAYER_PROTECTED'; playerId: string }
+  | { type: 'PLAYER_CONTROL_CHANGED'; playerId: string; isBot: boolean }
+  | { type: 'PATH_REQUIRED'; playerId: string; selectionId: string }
+  | { type: 'TURN_CHANGED'; playerId: string; turnNumber: number }
+  | { type: 'PLAYER_FINISHED'; playerId: string }
+  | { type: 'MATCH_FINISHED'; result: GameResult };
+export type GameEventBatch = MatchEnvelope & { version: number; events: GameEvent[]; state: GameState };
+
+export type GameCommand = MatchEnvelope & { requestId: string; expectedVersion: number; turnNumber: number } & (
+  | { type: 'ROLL_DICE'; diceType: DiceType }
+  | { type: 'CHOOSE_PATH'; pathId: string; selectionId: string }
+);
+
+export type CommandErrorCode = 'INVALID_PAYLOAD' | 'UNSUPPORTED_PROTOCOL' | 'UNSUPPORTED_COMMAND' | 'FORBIDDEN'
+  | 'MATCH_ENDED' | 'NOT_YOUR_TURN' | 'INVALID_PHASE' | 'STALE_STATE' | 'DEADLINE_PASSED' | 'SKILL_UNAVAILABLE'
+  | 'INVALID_PATH' | 'REQUEST_ID_CONFLICT';
+
+type ParsedCommand = { ok: true; command: GameCommand } | { ok: false; code: CommandErrorCode; requestId: string | null };
+
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const commonKeys = ['protocolVersion', 'roomId', 'matchId', 'requestId', 'expectedVersion', 'turnNumber', 'type'];
+const validId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 128;
+const positiveInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+
+export function parseGameCommand(value: unknown): ParsedCommand {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, code: 'INVALID_PAYLOAD', requestId: null };
+  }
+  const { protocolVersion, roomId, matchId, requestId, expectedVersion, turnNumber, type, diceType, pathId, selectionId } =
+    value as Record<string, unknown>;
+  const id = typeof requestId === 'string' && uuid.test(requestId) ? requestId : null;
+  const reject = (code: CommandErrorCode): ParsedCommand => ({ ok: false, code, requestId: id });
+  if (!id || !validId(roomId) || !validId(matchId) || !positiveInteger(expectedVersion) || !positiveInteger(turnNumber)) {
+    return reject('INVALID_PAYLOAD');
+  }
+  if (protocolVersion !== PROTOCOL_VERSION) return reject('UNSUPPORTED_PROTOCOL');
+  const envelope = { protocolVersion: PROTOCOL_VERSION, roomId, matchId, requestId: id, expectedVersion, turnNumber } as const;
+  const keys = Object.keys(value);
+  if (type === 'ROLL_DICE') {
+    if ((diceType !== 'NORMAL' && diceType !== 'DOUBLE' && diceType !== 'SHIELD') || keys.some((key) => ![...commonKeys, 'diceType'].includes(key))) {
+      return reject('INVALID_PAYLOAD');
+    }
+    return { ok: true, command: { ...envelope, type, diceType } };
+  }
+  if (type === 'CHOOSE_PATH') {
+    if (!validId(pathId) || !validId(selectionId) || keys.some((key) => ![...commonKeys, 'pathId', 'selectionId'].includes(key))) {
+      return reject('INVALID_PAYLOAD');
+    }
+    return { ok: true, command: { ...envelope, type, pathId, selectionId } };
+  }
+  return reject(typeof type === 'string' ? 'UNSUPPORTED_COMMAND' : 'INVALID_PAYLOAD');
+}
+
+export * from './race-maps';

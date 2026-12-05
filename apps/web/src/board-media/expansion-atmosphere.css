@@ -1,0 +1,45 @@
+.expansion-atmo { pointer-events:none; }
+.expansion-mote { position:absolute; left:var(--particle-x); top:var(--particle-y); display:block;
+  width:var(--particle-size); height:var(--particle-size); }
+.expansion-dragon .expansion-mote {
+  border-radius:1px; background:#ffe298; box-shadow:0 0 9px #fb8657; animation:dragon-sparks var(--time) ease-in-out var(--delay) infinite both;
+}
+@keyframes dragon-sparks {
+  from { transform:translate(0,55px) rotate(0deg) scale(.35); opacity:0; }
+  28%,56% { opacity:.88; }
+  to { transform:translate(var(--travel),-95px) rotate(255deg) scale(.6); opacity:0; }
+}
+.expansion-future .expansion-mote { width:clamp(37px,9cqw,190px); height:2px; border-radius:50%;
+  background:linear-gradient(90deg,transparent,#58faff); box-shadow:0 0 8px #458bfa9e;
+  animation:neon-signals var(--time) ease-in-out var(--delay) infinite both; }
+.expansion-future .expansion-mote:nth-child(3n) { background:linear-gradient(90deg,transparent,#f291fb); }
+@keyframes neon-signals {
+  from { transform:translateX(-24cqw) scaleX(.45); opacity:0; }
+  29%,52% { opacity:.84; }
+  to { transform:translateX(31cqw) scaleX(1.13); opacity:0; }
+}
+.expansion-cloud { position:absolute; left:0; top:var(--band); width:clamp(92px,27cqw,440px); height:auto;
+  fill:#f6dfaf; filter:drop-shadow(0 0 5px #fff4b75b); animation:golden-clouds var(--time) linear var(--delay) infinite both; }
+.expansion-cloud path + path { fill:none; stroke:#fff4d1; stroke-width:2; opacity:.74; }
+@keyframes golden-clouds {
+  from { transform:translateX(-110%); opacity:0; }
+  23%,72% { opacity:.70; }
+  to { transform:translateX(100cqw); opacity:0; }
+}
+.expansion-tet .expansion-mote { background:#ffd576; border-radius:65% 25% 65% 18%; box-shadow:0 0 6px #ffc96967;
+  animation:spring-petals var(--time) linear var(--delay) infinite both; }
+.expansion-tet .expansion-lantern { width:clamp(13px,2.9cqw,28px); height:clamp(16px,3.6cqw,33px);
+  border-radius:42%; border-block:2px solid #ffc676; background:radial-gradient(ellipse,#ffc158 0%,#f4793d 29%,#d42f46 72%);
+  box-shadow:0 0 16px #fb94487a; animation-name:spring-lanterns; }
+@keyframes spring-petals {
+  from { transform:translate(0,-16px) rotate(0); opacity:0; }
+  26%,62% { opacity:.92; }
+  to { transform:translate(var(--travel),86px) rotate(270deg); opacity:0; }
+}
+@keyframes spring-lanterns {
+  from { transform:translate(0,44px) rotate(-8deg); opacity:0; }
+  22%,62% { opacity:.83; }
+  to { transform:translate(var(--travel),-100px) rotate(8deg); opacity:0; }
+}
+@container(max-width:440px) { .expansion-mote:nth-child(n+9) { display:none; } }
+@media(prefers-reduced-motion:reduce) { .expansion-atmo { display:none; } }

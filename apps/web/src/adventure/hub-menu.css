@@ -1,0 +1,94 @@
+.hub-icon { display:block; width:20px; height:20px; flex:none; }
+.dashboard-shell .hub-nav {
+  justify-content:flex-end; gap:7px; border:0; padding:4px 0 8px;
+}
+.dashboard-shell .hub-nav :is(button,a) {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px;
+  padding:7px 12px; text-decoration:none; border:1px solid #43574a; border-radius:11px;
+  color:#d8e5d7; background:linear-gradient(150deg,#293a30,#1a251f);
+  font-weight:730; font-size:.82rem; white-space:nowrap;
+}
+.dashboard-shell .hub-nav .hub-icon { width:17px; height:17px; color:#b1c8b1; }
+.dashboard-shell .hub-nav :is(button,a):hover { border-color:#a38b62; background:#35483a; }
+.dashboard-shell .hub-nav button[aria-current="page"] {
+  color:#ffe4b2; border-color:#a88751; background:linear-gradient(145deg,#504128,#342c22);
+  box-shadow:inset 0 -2px #d1a460;
+}
+.dashboard-shell .hub-nav button[aria-current="page"] .hub-icon { color:#ffdc91; }
+.hub-profile-dialog { width:min(500px,calc(100% - 24px)); }
+.hub-profile-dialog .profile-panel { max-width:none; }
+.profile-dialog-actions { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:9px; }
+.profile-dialog-actions .quiet { min-height:44px; }
+
+.dashboard-section .hub-main { margin-top:clamp(10px,1.7vw,25px); }
+.hub-menu-screen,[data-menu-tone] { --menu-accent:#d2e1b1; --menu-tint:#2b4439; }
+[data-menu-tone="quests"] { --menu-accent:#acdcd0; --menu-tint:#28483e; }
+[data-menu-tone="achievements"] { --menu-accent:#ffdc94; --menu-tint:#57432a; }
+[data-menu-tone="collection"] { --menu-accent:#dfc7ff; --menu-tint:#43364f; }
+[data-menu-tone="shop"] { --menu-accent:#ffd18a; --menu-tint:#4b3a27; }
+.hub-menu-screen { display:grid; min-width:0; gap:16px; }
+.hub-menu-title {
+  min-width:0; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:clamp(10px,2vw,22px);
+  padding:clamp(13px,2.2vw,27px);
+  border:1px solid #52644f; border-radius:16px;
+  background:radial-gradient(ellipse at 0% 30%,var(--menu-tint),transparent 73%),#1b2a22;
+}
+.hub-title-icon {
+  display:grid; place-items:center; width:clamp(40px,5vw,72px); aspect-ratio:1;
+  color:var(--menu-accent); background:#141f1bc7; border:1px solid #84927a80; border-radius:14px;
+}
+.hub-title-icon .hub-icon { width:57%; height:57%; }
+.hub-title-copy h1 {
+  margin:0; font-size:clamp(25px,4vw,50px); letter-spacing:-.056em; font-weight:850; line-height:1.1; overflow-wrap:anywhere;
+}
+.hub-title-copy p { margin:6px 0 0; line-height:1.4; font-size:clamp(.76rem,1.2vw,.93rem); color:#d2e0d1; }
+.hub-title-aside { justify-self:end; color:var(--menu-accent); }
+.hub-title-aside > strong {
+  display:block; padding:8px 10px; border:1px solid #728374; border-radius:999px;
+  font-size:.76rem; white-space:nowrap; background:#19241fba;
+}
+.hub-map-screen .adventure-layout { margin:0; grid-template-columns:minmax(0,1.28fr) minmax(280px,.72fr); }
+.hub-map-screen .adventure-layout > div,.hub-collection .cosmetic-list {
+  padding:clamp(11px,1.8vw,22px); border:1px solid #465c4e; border-radius:15px; background:#1a2820;
+}
+.hub-map-screen .stage-detail {
+  background:radial-gradient(ellipse at top left,#354e40,#212e26 68%); border-color:#526d59;
+}
+.hub-map-screen .world-card[aria-pressed=true],.hub-map-screen .stage-button[aria-pressed=true] {
+  border-color:#b6bc80; box-shadow:inset 3px 0 #cad29a;
+}
+.hub-menu-screen .goal-grid { grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr)); gap:13px; }
+.hub-menu-screen .goal-card {
+  grid-template-rows:auto auto 1fr auto auto; padding:clamp(13px,1.8vw,22px);
+  background:linear-gradient(150deg,var(--menu-tint),#1c2922 62%); border-color:#486050;
+}
+.hub-menu-screen .goal-card[data-goal-status="ready"] { border-color:#d2ab65; }
+.goal-top { display:flex; align-items:center; justify-content:space-between; gap:9px; color:var(--menu-accent); }
+.goal-top .hub-icon { width:30px; height:30px; padding:5px; background:#17251e; border:1px solid #71847180; border-radius:8px; }
+.goal-top span { color:#d2dfd0; font-size:.72rem; }
+[data-goal-status="done"] .goal-top span,[data-goal-status="ready"] .goal-top span { color:var(--menu-accent); font-weight:740; }
+.hub-menu-screen .goal-progress progress { accent-color:var(--menu-accent); }
+.hub-menu-screen .goal-card .reward-label { color:#f6cc85; }
+.hub-collection .collection-tabs { display:flex; border-bottom:1px solid #4a5d50; padding-bottom:10px; }
+.hub-collection .collection-tabs button { min-height:41px; }
+.hub-collection .collection-tabs button[aria-pressed=true] { color:var(--menu-accent); border-color:#a389ba; background:#382c45; }
+.hub-collection .collection-layout { grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:16px; align-items:start; }
+.hub-collection .cosmetic-preview {
+  display:grid; align-content:start; justify-items:stretch; text-align:left; padding:clamp(12px,1.8vw,20px);
+  background:radial-gradient(ellipse at top left,#403746,#202e26 66%); border-color:#5c6c59;
+}
+.hub-collection .collection-preview-heading .hub-kicker { margin:0 0 3px; color:var(--menu-accent); font-size:.68rem; }
+.hub-collection .collection-preview-heading h2 { font-size:clamp(20px,2.4vw,29px); }
+.hub-collection .cosmetic-shop-link { justify-self:start; }
+@media(max-width:760px) {
+  .dashboard-section .hub-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+  .dashboard-shell .hub-nav :is(button,a) { min-width:0; min-height:42px; padding:5px 4px; gap:4px; font-size:.72rem; white-space:normal; text-align:center; }
+  .dashboard-shell .hub-nav .hub-icon { width:16px; height:16px; }
+  .hub-map-screen .adventure-layout,.hub-collection .collection-layout { grid-template-columns:minmax(0,1fr); }
+  .hub-map-screen .stage-detail { order:0; }
+}
+@media(max-width:460px) {
+  .dashboard-section .hub-nav .hub-icon { width:14px; height:14px; }
+  .hub-menu-title { grid-template-columns:auto minmax(0,1fr); align-items:start; }
+  .hub-title-aside { grid-column:2; justify-self:start; }
+}

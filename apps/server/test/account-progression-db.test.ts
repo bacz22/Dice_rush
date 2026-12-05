@@ -1,0 +1,192 @@
+import 'reflect-metadata';
+import { randomInt, randomUUID } from 'node:crypto';
+import { Module, type INestApplication } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { PrismaClient } from '@prisma/client';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AuthController, PlayersController } from '../src/account/account.controller';
+import { AuthService } from '../src/account/auth.service';
+import { DB, withPlayerLock } from '../src/database';
+import { InventoryService } from '../src/progression/inventory.service';
+import { ProgressionController } from '../src/progression/progression.controller';
+import { ProgressionService } from '../src/progression/progression.service';
+
+const databaseUrl = process.env.DICE_RUSH_TEST_DATABASE_URL;
+
+describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () => {
+  const emails: string[] = [];
+  const worldId = `account-test-${randomUUID()}`;
+  const stageId = `${worldId}-stage`;
+  const password = 'test password 42';
+  let db: PrismaClient;
+  let app: INestApplication;
+  let base: string;
+
+  beforeAll(async () => {
+    db = new PrismaClient({ datasourceUrl: databaseUrl });
+    @Module({
+      providers: [{ provide: DB, useValue: db }, AuthService, ProgressionService, InventoryService],
+      controllers: [AuthController, PlayersController, ProgressionController],
+    }) class TestAccountModule {}
+    app = await NestFactory.create(TestAccountModule, { logger: false });
+    await app.listen(0, '127.0.0.1');
+    base = `${await app.getUrl()}/api/v1`;
+    await db.adventureWorld.create({ data: { id: worldId, title: 'Test world', description: '', sortOrder: randomInt(1_000_000, 2_000_000) } });
+    await db.adventureStage.create({ data: {
+      id: stageId, worldId, title: 'Test stage', description: '', sortOrder: 0, board: {}, mapVersion: 1,
+      maxTurns: 24, twoStarTurnLimit: 14, threeStarMinRunCoins: 2,
+      firstWinGold: 30, firstWinXp: 20, repeatWinGold: 10, repeatWinXp: 10,
+    } });
+  });
+
+  afterAll(async () => {
+    if (!db) return;
+    try {
+      await db.user.deleteMany({ where: { email: { in: emails } } });
+      await db.adventureStage.deleteMany({ where: { id: stageId } });
+      await db.adventureWorld.deleteMany({ where: { id: worldId } });
+    } finally {
+      await app?.close();
+      await db.$disconnect();
+    }
+  });
+
+  function request(path: string, method = 'GET', body?: object, headers?: Record<string, string>) {
+    return fetch(`${base}${path}`, { method, headers: { ...headers, ...(body && { 'Content-Type': 'application/json' }) },
+      body: body && JSON.stringify(body) });
+  }
+
+  async function account() {
+    const email = `test+${randomUUID()}@dice-rush.local`;
+    emails.push(email);
+    const created = await request('/auth/register', 'POST', { email: email.toUpperCase(), password, displayName: 'Rail Racer' });
+    expect(created.status).toBe(201);
+    const { profile } = await created.json() as { profile: { id: string; email: string } };
+    expect(profile.email).toBe(email);
+    const login = await request('/auth/login', 'POST', { email, password });
+    expect(login.status).toBe(200);
+    const body = await login.json() as { accessToken: string };
+    expect(body).not.toHaveProperty('refreshToken');
+    const cookie = login.headers.get('set-cookie') ?? '';
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Strict');
+    return { playerId: profile.id, email, cookie: cookie.split(';')[0], auth: { Authorization: `Bearer ${body.accessToken}` } };
+  }
+
+  it('rotates refresh credentials, updates only public profile fields and rejects revoked sessions', async () => {
+    const { email, playerId, auth, cookie } = await account();
+    const duplicate = await request('/auth/register', 'POST', { email, password, displayName: 'Second user' });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ code: 'EMAIL_TAKEN' });
+    expect((await request('/auth/login', 'POST', { email, password: 'incorrect password' })).status).toBe(401);
+    expect(await (await request('/auth/me', 'GET', undefined, auth)).json()).toMatchObject({ id: playerId, xp: 0, level: 1 });
+    const updated = await request('/players/me', 'PATCH', { displayName: '  Rail Two  ', xp: 500 }, auth);
+    expect(await updated.json()).toMatchObject({ id: playerId, displayName: 'Rail Two', xp: 0 });
+
+    const refresh = await request('/auth/refresh', 'POST', undefined, { Cookie: cookie });
+    expect(refresh.status).toBe(200);
+    expect((await request('/auth/refresh', 'POST', undefined, { Cookie: cookie })).status).toBe(401);
+    expect((await request('/auth/me', 'GET', undefined, auth)).status).toBe(401);
+    const { accessToken } = await refresh.json() as { accessToken: string };
+    const nextAuth = { Authorization: `Bearer ${accessToken}` };
+    const nextCookie = (refresh.headers.get('set-cookie') ?? '').split(';')[0];
+    expect((await request('/auth/logout', 'POST', undefined, { Cookie: nextCookie, ...nextAuth })).status).toBe(204);
+    expect((await request('/auth/me', 'GET', undefined, nextAuth)).status).toBe(401);
+    expect((await request('/auth/refresh', 'POST', undefined, { Cookie: nextCookie })).status).toBe(401);
+  });
+
+  it('rejects refresh credentials once the stored expiry has passed', async () => {
+    const { playerId, cookie } = await account();
+    await db.authSession.updateMany({ where: { playerId }, data: { refreshExpiresAt: new Date(0) } });
+    const refresh = await request('/auth/refresh', 'POST', undefined, { Cookie: cookie });
+    expect(refresh.status).toBe(401);
+    expect(refresh.headers.get('set-cookie')).toBeNull();
+  });
+
+  it.each(['cookie', 'bearer'] as const)('revokes the rotated session when an overlapping logout sends the old %s', async (credential) => {
+    const { auth, cookie } = await account();
+    const logoutHeaders = credential === 'cookie' ? { Cookie: cookie } : auth;
+    // Force the refresh-first interleaving with the credentials a logout
+    // request can have captured before the replacement arrived.
+    const refreshed = await request('/auth/refresh', 'POST', undefined, { Cookie: cookie });
+    expect(refreshed.status).toBe(200);
+    const { accessToken } = await refreshed.json() as { accessToken: string };
+    const replacementCookie = (refreshed.headers.get('set-cookie') ?? '').split(';')[0];
+    expect((await request('/auth/logout', 'POST', undefined, logoutHeaders)).status).toBe(204);
+    expect((await request('/auth/me', 'GET', undefined, { Authorization: `Bearer ${accessToken}` })).status).toBe(401);
+    expect((await request('/auth/refresh', 'POST', undefined, { Cookie: replacementCookie })).status).toBe(401);
+  });
+
+  it('leaves no usable session after concurrent refresh and logout requests', async () => {
+    const { auth, cookie } = await account();
+    const [refresh, logout] = await Promise.all([
+      request('/auth/refresh', 'POST', undefined, { Cookie: cookie }),
+      request('/auth/logout', 'POST', undefined, { Cookie: cookie, ...auth }),
+    ]);
+    expect(logout.status).toBe(204);
+    expect([200, 401]).toContain(refresh.status);
+    expect((await request('/auth/me', 'GET', undefined, auth)).status).toBe(401);
+    expect((await request('/auth/refresh', 'POST', undefined, { Cookie: cookie })).status).toBe(401);
+    if (refresh.ok) {
+      const { accessToken } = await refresh.json() as { accessToken: string };
+      expect((await request('/auth/me', 'GET', undefined, { Authorization: `Bearer ${accessToken}` })).status).toBe(401);
+    }
+  });
+
+  it('does not let superseded credentials revoke a session past the overlap window', async () => {
+    const { playerId, auth, cookie } = await account();
+    const refreshed = await request('/auth/refresh', 'POST', undefined, { Cookie: cookie });
+    expect(refreshed.status).toBe(200);
+    const { accessToken } = await refreshed.json() as { accessToken: string };
+    await db.authSession.updateMany({ where: { playerId }, data: { previousLogoutExpiresAt: new Date(0) } });
+    expect((await request('/auth/logout', 'POST', undefined, { Cookie: cookie, ...auth })).status).toBe(204);
+    expect((await request('/auth/me', 'GET', undefined, { Authorization: `Bearer ${accessToken}` })).status).toBe(200);
+  });
+
+  it('deduplicates UTC quest progress and allows a paid receipt to be retrieved after rollover', async () => {
+    const { playerId } = await account();
+    const service = app.get(ProgressionService);
+    const before = new Date('2026-12-04T23:59:59.900Z');
+    const after = new Date('2026-12-05T00:00:00.000Z');
+    await withPlayerLock(db, playerId, async (tx) => {
+      for (let index = 0; index < 20; index++) {
+        await service.recordRoll(tx, { playerId, eventKey: `roll-${index}`, at: before });
+      }
+      await service.recordRoll(tx, { playerId, eventKey: 'roll-19', at: after });
+      await service.recordRoll(tx, { playerId, eventKey: 'new-day', at: after });
+    });
+    expect((await service.listQuests(playerId, before)).quests[0]).toMatchObject({ progress: 20, canClaim: true });
+    expect((await service.listQuests(playerId, after)).quests[0]).toMatchObject({ progress: 1, canClaim: false });
+    const claims = await Promise.all([
+      service.claim(playerId, 'roll-20', '2026-12-04', before),
+      service.claim(playerId, 'roll-20', '2026-12-04', before),
+    ]);
+    expect(claims[0]).toEqual(claims[1]);
+    expect(await service.claim(playerId, 'roll-20', '2026-12-04', after)).toEqual(claims[0]);
+    await expect(service.claim(playerId, 'win-2', '2026-12-04', after)).rejects.toMatchObject({ status: 409 });
+    expect(await db.wallet.findUnique({ where: { playerId } })).toMatchObject({ gold: 25 });
+    expect(await db.walletTransaction.count({ where: { playerId, reason: 'DAILY_QUEST' } })).toBe(1);
+  });
+
+  it('pays an achievement once without granting a Shop skin', async () => {
+    const { playerId, auth } = await account();
+    const service = app.get(ProgressionService);
+    expect((await request('/inventory/equip', 'PATCH', { itemId: 'pawn-ember' }, auth)).status).toBe(403);
+    expect((await request('/inventory/equip', 'PATCH', { itemId: 'pawn-classic', slot: 'dice' }, auth)).status).toBe(400);
+    await withPlayerLock(db, playerId, async (tx) => {
+      await tx.adventureProgress.create({ data: { playerId, stageId, bestStars: 3, bestTurns: 12, wins: 1 } });
+      await service.recordWin(tx, { playerId, matchId: 'test-win', at: new Date() });
+      await service.recordWin(tx, { playerId, matchId: 'test-win', at: new Date() });
+    });
+    expect(await db.walletTransaction.count({ where: { playerId, reason: 'ACHIEVEMENT', referenceId: 'first-finish' } })).toBe(1);
+    const data = await (await request('/achievements', 'GET', undefined, auth)).json() as { achievements: { id: string }[] };
+    expect(data.achievements).toHaveLength(6);
+    expect(data.achievements.find(({ id }) => id === 'first-finish')).toMatchObject({ progress: 1, rewardedAt: expect.any(String) });
+    expect((await service.listQuests(playerId)).quests[1]).toMatchObject({ progress: 1 });
+    expect((await request('/inventory/equip', 'PATCH', { itemId: 'pawn-ember' }, auth)).status).toBe(403);
+    expect(await (await request('/inventory', 'GET', undefined, auth)).json()).toMatchObject({
+      equipped: { pawn: 'pawn-classic', dice: 'dice-classic', board: 'board-classic' },
+      items: expect.arrayContaining([expect.objectContaining({ id: 'pawn-ember', owned: false, price: 130 })]),
+    });
+  });
+});

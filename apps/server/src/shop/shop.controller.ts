@@ -1,0 +1,50 @@
+import { BadRequestException, Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, NotFoundException, Post } from '@nestjs/common';
+import type { PrismaClient } from '@prisma/client';
+import { AuthService } from '../account/auth.service';
+import { DB, withPlayerLock } from '../database';
+import { shopCosmetics } from '../progression/inventory.service';
+import { changeGold } from '../wallet/wallet.service';
+
+const shopReason = 'SHOP_PURCHASE:';
+const requestIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+@Controller('api/v1/shop')
+export class ShopController {
+  constructor(@Inject(DB) private readonly db: PrismaClient, @Inject(AuthService) private readonly auth: AuthService) {}
+
+  @Get()
+  async catalog(@Headers('authorization') authorization?: string) {
+    const { id: playerId } = await this.auth.requirePlayer(authorization);
+    const owned = await this.db.playerCosmetic.findMany({ where: { playerId }, select: { cosmeticId: true } });
+    const ids = new Set(owned.map((row) => row.cosmeticId));
+    return { currency: 'GOLD', items: shopCosmetics.map((item) => ({ ...item, owned: ids.has(item.id) })) };
+  }
+
+  @Post('purchase')
+  @HttpCode(200)
+  async purchase(@Headers('authorization') authorization: string | undefined, @Body() body: unknown) {
+    const { id: playerId } = await this.auth.requirePlayer(authorization);
+    if (!body || typeof body !== 'object' || !('requestId' in body) || typeof body.requestId !== 'string' ||
+      !requestIdPattern.test(body.requestId) || !('itemId' in body) || typeof body.itemId !== 'string' ||
+      !('expectedPrice' in body) || typeof body.expectedPrice !== 'number' || !Number.isSafeInteger(body.expectedPrice)) {
+      throw new BadRequestException({ code: 'INVALID_PURCHASE' });
+    }
+    const { requestId, itemId, expectedPrice } = body;
+    return withPlayerLock(this.db, playerId, async (tx) => {
+      const reason = shopReason + itemId;
+      const receipt = await tx.walletTransaction.findFirst({ where: { playerId, currency: 'GOLD', referenceId: requestId, reason: { startsWith: shopReason } } });
+      if (receipt) {
+        if (receipt.reason !== reason || receipt.amount !== -expectedPrice) throw new ConflictException({ code: 'REQUEST_ID_CONFLICT' });
+        return { itemId, price: -receipt.amount, gold: receipt.balance };
+      }
+      const item = shopCosmetics.find((entry) => entry.id === itemId);
+      if (!item) throw new NotFoundException({ code: 'COSMETIC_NOT_FOR_SALE' });
+      if (item.price !== expectedPrice) throw new ConflictException({ code: 'PRICE_CHANGED', price: item.price });
+      const existing = await tx.playerCosmetic.findUnique({ where: { playerId_cosmeticId: { playerId, cosmeticId: itemId } } });
+      if (existing) throw new ConflictException({ code: 'COSMETIC_ALREADY_OWNED' });
+      const gold = await changeGold(tx, playerId, -item.price, reason, requestId);
+      await tx.playerCosmetic.create({ data: { playerId, cosmeticId: itemId } });
+      return { itemId, price: item.price, gold };
+    });
+  }
+}

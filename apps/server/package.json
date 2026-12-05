@@ -1,0 +1,31 @@
+{
+  "name": "@dice-rush/server",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.cjs",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && tsup",
+    "test": "vitest run --root ../.. apps/server",
+    "test:browser-server": "tsx test/browser-fixture.ts"
+  },
+  "dependencies": {
+    "@dice-rush/game-config": "workspace:*",
+    "@dice-rush/game-rules": "workspace:*",
+    "@dice-rush/shared-types": "workspace:*",
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@prisma/client": "6.19.0",
+    "@socket.io/redis-adapter": "8.3.0",
+    "ioredis": "^5.4.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.0",
+    "socket.io": "4.8.1"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.0",
+    "tsx": "^4.20.0"
+  }
+}

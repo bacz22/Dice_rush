@@ -1,0 +1,22 @@
+.cosmetic-model-preview { display: grid; gap: 8px; }
+.cosmetic-shop-link { display: inline-block; text-decoration: none; font-size: 12px; }
+.cosmetic-map-stage,.cosmetic-dice-stage,.cosmetic-loading {
+  position: relative; overflow: hidden; border: 1px solid #b8d4c44c; border-radius: 12px;
+}
+.cosmetic-map-stage { height: clamp(235px, 26vw, 319px); }
+.cosmetic-map-stage .board-render { width: 100%; height: 100%; min-height: 0; border-radius: 0; }
+.cosmetic-map-stage .flat-board { width: min(100%, 230px); }
+.cosmetic-loading { min-height: 230px; display: grid; place-items: center; margin: 0; }
+.cosmetic-model-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.cosmetic-model-actions .quiet { min-height: 39px; font-size: 12px; }
+.cosmetic-model-actions [aria-pressed=true] { border-color: #fed385; color: #ffe0a4; }
+.cosmetic-model-preview .cosmetic-model-note { margin: 0; color: #c0d2c7; font-size: 12px; line-height: 1.4; text-align: center; }
+.cosmetic-dice-stage { min-height: 225px; display: grid; place-items: center; perspective: 550px;
+  background: radial-gradient(ellipse at 50% 42%,#604c78,#2a243d 58%,#171923 100%);
+}
+.cosmetic-dice-stage::after { content: ''; position: absolute; bottom: 12%; width: min(170px,60%); height: 20px;
+  background: radial-gradient(ellipse,#100f18a8,transparent 72%); pointer-events: none;
+}
+.cosmetic-dice-stand { --die-size: 91px; --die-half: calc(var(--die-size) / 2); width: var(--die-size); height: var(--die-size); transform-style: preserve-3d; }
+.cosmetic-dice-stand .dice-drop-cube { animation: none; transform: rotateX(-23deg) rotateY(var(--sample-angle)); transition: transform 350ms ease; }
+@media (prefers-reduced-motion: reduce) { .cosmetic-dice-stand .dice-drop-cube { transition: none; } }

@@ -1,0 +1,73 @@
+.dice-drop {
+  --die-size:clamp(68px, 15cqw, 116px);
+  --die-half:calc(var(--die-size) / 2);
+  position:absolute; inset:0; z-index:7; pointer-events:none; display:grid; place-items:center;
+  contain:layout paint; color:#ffe9bf;
+}
+.dice-drop-glow { position:absolute; inset:0; background:radial-gradient(ellipse 220px 170px at 50% 48%,#3a224bd9 0%,#221a35a1 44%,transparent 100%); }
+.dice-drop-motion { position:absolute; top:42%; left:50%; width:var(--die-size); height:var(--die-size); perspective:530px;
+  animation:dice-fall var(--drop-ms) both; }
+.dice-drop-cube { position:relative; width:100%; height:100%; transform-style:preserve-3d; animation:dice-turn var(--drop-ms) both; }
+.dice-drop-face {
+  position:absolute; inset:0; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
+  padding:17%; gap:10%; border-radius:19%; backface-visibility:hidden;
+  background:linear-gradient(155deg,#fff7e0,var(--dice-skin) 46%,color-mix(in srgb,var(--dice-skin),#795054 40%));
+  color:var(--dice-mark); box-shadow:inset 0 0 0 3px #fff0c884,inset 0 -5px 9px #50233d34, 0 0 4px var(--dice-skin);
+}
+.dice-drop-face i { border-radius:50%; background:currentColor; opacity:0; box-shadow:inset 0 2px 2px #38201880; }
+.dice-drop-face i.lit { opacity:1; }
+.dice-drop-face.face-front { transform:translateZ(var(--die-half)); }
+.dice-drop-face.face-back { transform:rotateY(180deg) translateZ(var(--die-half)); }
+.dice-drop-face.face-right { transform:rotateY(90deg) translateZ(var(--die-half)); }
+.dice-drop-face.face-left { transform:rotateY(-90deg) translateZ(var(--die-half)); }
+.dice-drop-face.face-top { transform:rotateX(90deg) translateZ(var(--die-half)); }
+.dice-drop-face.face-bottom { transform:rotateX(-90deg) translateZ(var(--die-half)); }
+.dice-drop-shadow { position:absolute; left:50%; top:calc(42% + var(--die-size)*.48); width:calc(var(--die-size)*1.65); height:22px;
+  background:radial-gradient(ellipse,#171023bd 12%,transparent 72%); animation:dice-shadow var(--drop-ms) both; }
+.dice-drop-impact { position:absolute; left:50%; top:calc(42% + var(--die-size)*.53); width:var(--die-size); height:28px; border:2px solid #ffe3a6;
+  border-radius:50%; box-shadow:0 0 14px #ffb65999; animation:dice-impact var(--drop-ms) ease-out both; }
+.dice-drop-card { position:absolute; top:calc(42% + var(--die-size)*.85); left:50%; transform:translateX(-50%);
+  display:grid; justify-items:center; gap:3px; min-width:124px; max-width:85%; border:1px solid #ffc988a6; border-radius:12px; padding:7px 14px;
+  background:#211b36ee; box-shadow:0 5px 18px #20132982; text-align:center; }
+.dice-drop[data-phase="pending"] .dice-drop-card { top:50%; transform:translate(-50%, -50%); }
+.dice-drop[data-phase="pending"] .dice-drop-shadow,.dice-drop[data-phase="pending"] .dice-drop-impact { display:none; }
+.dice-drop-kicker { text-transform:uppercase; letter-spacing:.12em; color:#ffcf92; font-size:10px; font-weight:760; }
+.dice-drop-wait { font-size:14px; font-weight:750; }
+.dice-drop-card strong { color:#fff3d9; font:900 clamp(27px, 6cqw, 43px)/1 system-ui; white-space:nowrap; text-shadow:0 2px #7f5939; }
+@keyframes dice-fall {
+  0% { transform:translate(-90%, -57dvh) scale(.68); opacity:0; }
+  16% { opacity:1; }
+  54% { transform:translate(-72%, -44%) scale(.95); }
+  64% { transform:translate(-61%, -48%) scale(1.04,.91); }
+  77% { transform:translate(-52%, -76%) scale(.97,1.04); }
+  91% { transform:translate(-47%, -45%) scale(1.02,.96); }
+  100% { transform:translate(-50%, -50%) scale(1); }
+}
+@keyframes dice-turn {
+  0% { transform:rotateX(-370deg) rotateY(20deg) rotateZ(52deg); }
+  62% { transform:rotateX(235deg) rotateY(290deg) rotateZ(-32deg); }
+  100% { transform:rotateX(362deg) rotateY(-9deg) rotateZ(-6deg) rotateX(var(--stop-x)) rotateY(var(--stop-y)); }
+}
+@keyframes dice-shadow {
+  0% { transform:translateX(-50%) scale(.35); opacity:.15; }
+  63% { transform:translateX(-50%) scale(1.15); opacity:.95; }
+  76% { transform:translateX(-50%) scale(.8); opacity:.55; }
+  100% { transform:translateX(-50%) scale(1); opacity:.83; }
+}
+@keyframes dice-impact {
+  0%,54% { opacity:0; transform:translate(-50%,-50%) scale(.48); }
+  65% { opacity:.76; }
+  100% { opacity:0; transform:translate(-50%,-50%) scale(1.86); }
+}
+@media (max-height:480px) {
+  .dice-drop { --die-size:64px; }
+  .dice-drop-motion { top:35%; }
+  .dice-drop-card { top:calc(35% + var(--die-size)*.76); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .dice-drop-motion,.dice-drop-cube,.dice-drop-shadow,.dice-drop-impact { animation:none; }
+  .dice-drop-motion { transform:translate(-50%,-50%); }
+  .dice-drop-cube { transform:rotateX(2deg) rotateY(-9deg) rotateZ(-6deg) rotateX(var(--stop-x)) rotateY(var(--stop-y)); }
+  .dice-drop-shadow { transform:translateX(-50%); }
+  .dice-drop-impact { display:none; }
+}

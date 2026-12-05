@@ -1,0 +1,24 @@
+node_modules/
+.turbo/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.local
+.pnpm-store/
+
+# Local-only files and tooling
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.sqlite*
+*.tsbuildinfo
+/.agents/
+/.codex/
+/DICE_RUSH_GDD_v1.0.docx
+/AGENTS.md

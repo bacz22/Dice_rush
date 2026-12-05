@@ -1,0 +1,54 @@
+.mp-shell { max-width: 1180px; }
+.mp-main { padding-block: 26px 70px; }
+.mp-header-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+.mp-header-actions a { text-decoration: none; }
+.mp-intro { display: grid; gap: 8px; margin-block: 16px 28px; }
+.mp-intro h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.6rem); letter-spacing: -.06em; line-height: 1; }
+.mp-intro p { margin: 0; color: #adbab0; }
+.mp-intro .hub-kicker { color: #e7ad55; }
+.mp-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.mp-card { padding: clamp(20px, 4vw, 34px); border-radius: 22px; border: 1px solid #34493c; background: #19251e; }
+.mp-card h2 { margin: 16px 0 8px; font-size: clamp(1.35rem, 3vw, 1.7rem); letter-spacing: -.03em; }
+.mp-card p { margin: 0 0 22px; color: #afbdb3; line-height: 1.5; }
+.mp-card .primary, .mp-card .secondary { justify-content: center; min-height: 42px; }
+.mp-card .primary span { margin-left: 12px; }
+.mp-icon { width: 48px; height: 48px; display: grid; place-items: center; font-size: 1.5rem; font-weight: 900; border-radius: 13px; background: #332c1e; color: #ffbd55; }
+.mp-quick .mp-icon { color: #83ddb1; background: #273d32; }
+.mp-join { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 22px; padding-top: 20px; border-top: 1px solid #34493c; align-items: end; }
+.mp-join label { grid-column: 1 / -1; }
+.mp-join label, .mp-code label { color: #b7c8bc; font-size: .85rem; font-weight: 650; }
+.mp-join input, .mp-code input { width: 100%; min-width: 0; min-height: 42px; border-radius: 9px; border: 1px solid #516457; color: #f5f9f2; background: #101b15; padding: 8px 12px; font: inherit; }
+.mp-join input:focus-visible, .mp-code input:focus-visible { outline: 2px solid #ffbd55; outline-offset: 2px; }
+.mp-waiting { display: flex; align-items: center; gap: 10px; }
+.mp-waiting i { width: 8px; height: 8px; border-radius: 50%; background: #83ddb1; box-shadow: 0 0 0 4px #273d32; }
+.mp-room-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 24px; }
+.mp-room-head h1 { margin-top: 8px; }
+.mp-code { display: grid; gap: 6px; max-width: 100%; }
+.mp-code div { display: flex; gap: 8px; align-items: center; }
+.mp-code input { width: 145px; font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: .15em; }
+.mp-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.mp-section-head h2 { margin-top: 0; }
+.mp-section-head span { color: #a4b5aa; font-variant-numeric: tabular-nums; }
+.mp-members { list-style: none; margin: 12px 0 20px; padding: 0; display: grid; gap: 8px; }
+.mp-members li { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; border: 1px solid #364a3d; background: #1d2c22; border-radius: 13px; min-height: 58px; padding: 8px 12px; overflow-wrap: anywhere; }
+.mp-members li:has(button) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.mp-members strong { display: block; }
+.mp-members small { color: #a5b7ab; font-size: .78rem; }
+.mp-member-color { align-self: center; background: #364a3d; color: #101b15; border-radius: 8px; width: 30px; height: 30px; display: grid; place-items: center; font-size: .82rem; font-style: normal; font-weight: 800; }
+.mp-ready-state { padding: .32rem .55rem; border-radius: 6px; background: #2a3930; color: #cad8ce; font-size: .78rem; }
+.mp-ready-state.mp-is-ready { background: #244335; color: #a4ebc7; }
+.mp-room-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.mp-room-actions .mp-exit { margin-left: auto; }
+.mp-confirm { position: fixed; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100% - 28px)); max-height: calc(100dvh - 28px); overflow: auto; display: grid; gap: 10px; padding: 22px; border-radius: 16px; background: #19251e; border: 1px solid #516457; box-shadow: 0 12px 40px #0009; }
+.mp-confirm h2, .mp-confirm p { margin: 0; }
+.mp-confirm > div { display: flex; flex-wrap: wrap; justify-content: end; gap: 10px; }
+.launch .multiplayer-entry { margin-left: 6px; }
+@media (max-width: 640px) {
+  .mp-mode-grid { grid-template-columns: 1fr; gap: 14px; }
+  .mp-main { padding-top: 14px; }
+  .mp-intro { margin-block: 12px 22px; }
+  .mp-header-actions { gap: 2px; }
+  .mp-members li, .mp-members li:has(button) { gap: 6px; padding-inline: 7px; }
+  .mp-members li button { padding-inline: 7px; }
+  .mp-ready-state { font-size: .68rem; }
+}

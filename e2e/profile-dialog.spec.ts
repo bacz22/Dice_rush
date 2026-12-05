@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test';
+import { signIn } from './signed-race';
+
+test('avatar opens a profile popup without replacing the map or its selected stage', async ({ page }, info) => {
+  await signIn(page);
+  await page.goto('/adventure');
+  const nav = page.getByRole('navigation', { name: 'Điều hướng Adventure' });
+  const avatar = page.getByTestId('nav-profile');
+  await expect(nav.getByRole('button')).toHaveCount(6);
+  await expect(nav.getByText('Hồ sơ', { exact: true })).toHaveCount(0);
+  await expect(nav.getByText('Nhiều người', { exact: true })).toHaveCount(0);
+  const stage = page.getByTestId('adventure-stage-green-2');
+  await stage.click();
+  await expect(stage).toHaveAttribute('aria-pressed', 'true');
+  const url = page.url();
+  await avatar.click();
+  const profile = page.getByRole('dialog', { name: 'Hồ sơ' });
+  await expect(profile).toBeVisible();
+  await expect(avatar).toHaveAttribute('aria-expanded', 'true');
+  await expect(page).toHaveURL(url);
+  await expect(stage).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: info.outputPath('profile-desktop.jpg'), type: 'jpeg' });
+  await profile.getByTestId('profile-name').fill('Tay đua Mới');
+  await profile.getByTestId('profile-save').click();
+  await expect(profile.getByRole('status')).toHaveText('Đã lưu tên hiển thị.');
+  await page.keyboard.press('Escape');
+  await expect(profile).toHaveCount(0);
+  await expect(avatar).toBeFocused();
+  await expect(avatar).toContainText('Tay đua Mới');
+  await expect(stage).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(avatar).toContainText('Tay đua Mới');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await avatar.click();
+  await expect(profile.getByTestId('profile-name')).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('profile-mobile.jpg'), type: 'jpeg' });
+  await page.mouse.click(2, 2);
+  await expect(profile).toHaveCount(0);
+  await nav.getByTestId('nav-lobby').click();
+  await page.getByTestId('lobby-mode-open').click();
+  const modes = page.getByRole('dialog', { name: 'Chọn chế độ' });
+  await modes.getByTestId('lobby-multiplayer').click();
+  await expect(page).toHaveURL(/\/multiplayer$/);
+});

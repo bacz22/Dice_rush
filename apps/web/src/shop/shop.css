@@ -1,0 +1,112 @@
+.shop-screen {
+  --shop-brass:#f4c880;
+  --shop-frame:#394a3d;
+  --shop-surface:#19231d;
+  --shop-muted:#bac8bc;
+  display:grid; gap:18px;
+}
+.shop-heading {
+  display:flex; align-items:end; justify-content:space-between; gap:14px;
+  padding:19px 22px; border:1px solid var(--shop-frame); border-radius:18px;
+  background:radial-gradient(ellipse at 0 0,#443928 0%,transparent 66%),linear-gradient(110deg,#252d22,#18221c);
+}
+.shop-heading h1 {
+  color:var(--paper); margin:0; font-size:clamp(32px,4vw,53px); line-height:1;
+  letter-spacing:-.06em; font-weight:850;
+}
+.shop-heading p { margin:9px 0 0; color:#d3d7cc; line-height:1.5; font-size:.91rem; }
+.shop-collection { display:inline-flex; min-height:40px; align-items:center; text-decoration:none; font-size:.82rem; white-space:nowrap; }
+.shop-layout { display:grid; grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr); gap:18px; align-items:start; }
+.shop-catalog,.shop-item-detail {
+  min-width:0; display:grid; align-content:start; gap:12px; padding:15px;
+  border:1px solid var(--shop-frame); border-radius:16px; background:var(--shop-surface);
+}
+.shop-groups {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; padding:5px;
+  border:1px solid #3e4b3d; border-radius:12px; background:#121c17;
+}
+.shop-groups button {
+  min-height:44px; min-width:0; padding:7px 8px; display:flex; align-items:center; justify-content:center; gap:8px;
+  background:transparent; border:1px solid transparent; border-radius:8px; color:#c0cdc2; font-size:.87rem; font-weight:750;
+}
+.shop-groups button svg { flex:none; width:19px; height:19px; }
+.shop-groups button:hover { background:#243429; color:#fff0d6; }
+.shop-groups button[aria-pressed="true"] {
+  color:#ffdfaa; border-color:#7a6548; background:linear-gradient(120deg,#483b2a,#312c22);
+  box-shadow:0 3px 9px #0003;
+}
+.shop-group-hint,.shop-empty { margin:0; color:var(--shop-muted); font-size:.82rem; line-height:1.4; }
+.shop-items { margin:0; padding:0; list-style:none; display:grid; gap:8px; }
+.shop-preview {
+  width:100%; min-width:0; text-align:left; color:inherit; cursor:pointer;
+  display:grid; align-items:center; grid-template-columns:84px minmax(0,1fr) auto; gap:12px; padding:8px;
+  background:#1f2d25; border:1px solid #394d3f; border-radius:11px;
+}
+.shop-preview:hover { background:#29382d; border-color:#607466; }
+.shop-preview[aria-pressed="true"] {
+  border-color:#b38b52; background:linear-gradient(108deg,#354034,#293229);
+  box-shadow:inset 3px 0 var(--shop-brass);
+}
+.shop-screen button:focus-visible,.shop-screen a:focus-visible { outline:2px solid var(--shop-brass); outline-offset:2px; }
+.shop-thumb {
+  display:grid; place-items:center; aspect-ratio:1.52; overflow:hidden; border-radius:8px;
+  background:radial-gradient(ellipse at 50% 44%,color-mix(in srgb,var(--skin) 56%,#202029),#22212a);
+}
+.shop-thumb .pawn-portrait { width:48px; height:48px; filter:drop-shadow(0 3px 3px #171418a6); }
+.shop-thumb .map-skin-cover { width:100%; height:100%; border:0; border-radius:0; }
+.shop-card-copy { min-width:0; display:grid; gap:4px; }
+.shop-card-copy strong { font-size:.92rem; line-height:1.2; overflow-wrap:anywhere; }
+.shop-card-copy small { color:var(--shop-muted); font-size:.72rem; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.shop-card-price {
+  white-space:nowrap; color:#ffda96; font-size:.75rem; font-weight:740; padding:4px 7px;
+  background:#372f22; border-radius:6px;
+}
+.shop-die { color:var(--skin-trim); font-size:19px; line-height:1; }
+.shop-back-to-catalog { display:none; }
+.shop-item-detail { position:sticky; top:12px; scroll-margin-top:12px; gap:13px; }
+.shop-detail-heading,.shop-detail-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.shop-detail-heading p { margin:0 0 3px; color:var(--shop-brass); font-size:.67rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+.shop-detail-heading h2 { margin:0; font-size:clamp(1.1rem,2vw,1.65rem); line-height:1.2; letter-spacing:-.026em; }
+.shop-live-pill { flex:none; padding:4px 8px; border:1px solid #415c4b; border-radius:999px; color:#c7dfcf; font-size:.69rem; white-space:nowrap; }
+.shop-detail-footer { border-top:1px solid #3b4a3e; padding-top:12px; }
+.shop-detail-footer p { margin:0; color:var(--shop-muted); font-size:.79rem; line-height:1.4; }
+.shop-detail-footer small { display:block; color:#ffcb85; margin-top:4px; font-size:.74rem; }
+.shop-detail-footer .primary { flex:none; justify-content:center; }
+.shop-item-detail .pawn-preview { border-color:#445046; }
+.shop-item-detail .pawn-preview-stage { height:clamp(200px,24vw,284px); }
+.shop-item-detail .cosmetic-map-stage { height:clamp(235px,27vw,345px); }
+.shop-screen > .notice,.shop-screen > .success-note { margin:0; }
+.shop-screen .success-note a { color:inherit; }
+.shop-loading { padding:15px; }
+.shop-confirm {
+  color:var(--paper); margin:auto; padding:20px;
+  width:min(432px,calc(100vw - 28px)); max-height:calc(100dvh - 24px);
+  background:#202c23; border:1px solid #806344; border-radius:15px; box-shadow:0 15px 55px #0009;
+}
+.shop-confirm::backdrop { background:#0b110bd4; }
+.shop-confirm h2 { margin:0; font-size:1.25rem; }
+.shop-confirm p { line-height:1.5; }
+.shop-confirm > div { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:7px; }
+.shop-confirm > div .quiet { min-height:42px; }
+@media (max-width:1020px) {
+  .shop-preview { grid-template-columns:62px minmax(0,1fr) auto; gap:8px; }
+  .shop-thumb .pawn-portrait { width:37px; height:37px; }
+}
+@media (max-width:760px) {
+  .shop-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .shop-item-detail { position:static; }
+  .shop-catalog { scroll-margin-top:12px; }
+  .shop-live-pill { display:none; }
+  .shop-back-to-catalog { display:inline-block; flex:none; padding:6px 8px; font-size:.73rem; min-height:38px; }
+  .shop-screen { gap:12px; }
+  .shop-heading,.shop-catalog,.shop-item-detail { padding:12px; }
+  .shop-item-detail .cosmetic-map-stage { height:clamp(240px,54vw,340px); }
+}
+@media (max-width:440px) {
+  .shop-heading { flex-wrap:wrap; align-items:start; gap:8px; }
+  .shop-heading p { font-size:.8rem; }
+  .shop-collection { min-height:35px; }
+  .shop-groups button { flex-direction:column; gap:4px; font-size:.73rem; padding:5px 3px; line-height:1.1; }
+  .shop-detail-footer { flex-wrap:wrap; }
+  .shop-detail-footer .primary { width:100%; }
+}

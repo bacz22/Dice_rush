@@ -1,0 +1,288 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model FoundationCheck {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+
+  @@map("foundation_checks")
+}
+
+model User {
+  id           String               @id @default(uuid())
+  email        String               @unique
+  passwordHash String
+  createdAt    DateTime             @default(now())
+  profile      PlayerProfile?
+  sessions     AuthSession[]
+  wallet       Wallet?
+  ledger       WalletTransaction[]
+  progress     AdventureProgress[]
+  matches      AdventureMatch[]
+  quests       QuestProgress[]
+  questEvents  QuestEvent[]
+  achievements PlayerAchievement[]
+  cosmetics    PlayerCosmetic[]
+  equipment    PlayerEquipment[]
+
+  @@map("users")
+}
+
+model PlayerProfile {
+  playerId    String @id
+  user        User   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  displayName String
+  xp          Int    @default(0)
+
+  @@map("player_profiles")
+}
+
+model AuthSession {
+  id               String    @id @default(uuid())
+  playerId         String
+  user             User      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  accessHash       String    @unique
+  refreshHash      String    @unique
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+  revokedAt        DateTime?
+  previousAccessHash      String?   @unique
+  previousRefreshHash     String?   @unique
+  previousLogoutExpiresAt DateTime?
+
+  @@index([playerId])
+  @@map("auth_sessions")
+}
+
+model Wallet {
+  playerId        String   @id
+  user            User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  gold            Int      @default(0)
+  energy          Int      @default(10)
+  energyUpdatedAt DateTime @default(now())
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id          String   @id @default(uuid())
+  playerId    String
+  user        User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  currency    String
+  amount      Int
+  balance     Int
+  reason      String
+  referenceId String
+  createdAt   DateTime @default(now())
+
+  @@unique([playerId, currency, reason, referenceId])
+  @@index([playerId, createdAt, id])
+  @@map("wallet_transactions")
+}
+
+model AdventureWorld {
+  id          String           @id
+  title       String
+  description String
+  sortOrder   Int              @unique
+  stages      AdventureStage[]
+
+  @@map("adventure_worlds")
+}
+
+model AdventureStage {
+  id                   String              @id
+  worldId              String
+  world                AdventureWorld      @relation(fields: [worldId], references: [id], onDelete: Restrict)
+  title                String
+  description          String
+  sortOrder            Int
+  board                Json
+  mapVersion           Int
+  maxTurns             Int
+  twoStarTurnLimit     Int
+  threeStarMinRunCoins Int
+  firstWinGold         Int
+  firstWinXp           Int
+  repeatWinGold        Int
+  repeatWinXp          Int
+  progress             AdventureProgress[]
+  matches              AdventureMatch[]
+
+  @@unique([worldId, sortOrder])
+  @@map("adventure_stages")
+}
+
+model AdventureProgress {
+  playerId  String
+  stageId   String
+  user      User           @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  stage     AdventureStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  bestStars Int            @default(0)
+  bestTurns Int?
+  wins      Int            @default(0)
+
+  @@id([playerId, stageId])
+  @@map("adventure_progress")
+}
+
+model AdventureMatch {
+  id             String         @id @default(uuid())
+  playerId       String
+  stageId        String
+  user           User           @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  stage          AdventureStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  startRequestId String
+  status         String
+  game           Json
+  batches        Json
+  receipts       Json
+  result         Json?
+  deadlineAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([playerId, startRequestId])
+  @@index([status, deadlineAt])
+  @@map("adventure_matches")
+}
+
+model QuestProgress {
+  playerId  String
+  questId   String
+  periodId  String
+  user      User      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  count     Int       @default(0)
+  claimedAt DateTime?
+
+  @@id([playerId, questId, periodId])
+  @@map("quest_progress")
+}
+
+model QuestEvent {
+  playerId String
+  questId  String
+  eventKey String
+  user     User   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, questId, eventKey])
+  @@map("quest_events")
+}
+
+model PlayerAchievement {
+  playerId      String
+  achievementId String
+  user          User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  unlockedAt    DateTime
+  rewardedAt    DateTime
+
+  @@id([playerId, achievementId])
+  @@map("player_achievements")
+}
+
+model PlayerCosmetic {
+  playerId   String
+  cosmeticId String
+  user       User   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, cosmeticId])
+  @@map("player_cosmetics")
+}
+
+model PlayerEquipment {
+  playerId   String
+  slot       String
+  cosmeticId String
+  user       User   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, slot])
+  @@map("player_equipment")
+}
+
+model MultiplayerRoom {
+  id        String              @id @default(uuid())
+  code      String              @unique
+  hostId    String?
+  status    String
+  mode      String
+  revision  Int                 @default(1)
+  matchId   String?             @unique
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  members   MultiplayerMember[]
+  match     MultiplayerMatch?
+
+  @@index([status, updatedAt])
+  @@map("multiplayer_rooms")
+}
+
+model MultiplayerMember {
+  id              String          @id @default(uuid())
+  roomId          String
+  room            MultiplayerRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  playerId        String?
+  displayName     String
+  slot            Int
+  isBot           Boolean         @default(false)
+  ready           Boolean         @default(false)
+  connected       Boolean         @default(false)
+  disconnectUntil DateTime?
+  joinedAt        DateTime        @default(now())
+  active          Boolean         @default(true)
+
+  @@unique([roomId, slot])
+  @@unique([roomId, playerId])
+  @@index([playerId, active])
+  @@index([disconnectUntil])
+  @@map("multiplayer_members")
+}
+
+model MultiplayerMatch {
+  id         String          @id @default(uuid())
+  roomId     String          @unique
+  room       MultiplayerRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  status     String
+  game       Json
+  batches    Json
+  receipts   Json
+  result     Json?
+  deadlineAt DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([status, deadlineAt])
+  @@map("multiplayer_matches")
+}
+
+model MatchmakingEntry {
+  playerId    String   @id
+  displayName String
+  joinedAt    DateTime @default(now())
+  sequence    BigInt   @unique @default(autoincrement())
+  roomId      String?
+
+  @@index([roomId, sequence])
+  @@map("matchmaking_entries")
+}
+
+model TelemetryEvent {
+  id          String   @id @default(uuid())
+  name        String
+  playerId    String?
+  matchId     String?
+  stageId     String?
+  roomId      String?
+  dedupeKey   String?  @unique
+  occurredAt  DateTime @default(now())
+  data        Json?
+
+  @@index([name, occurredAt])
+  @@index([playerId, occurredAt])
+  @@map("telemetry_events")
+}

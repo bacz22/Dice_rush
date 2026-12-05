@@ -1,0 +1,28 @@
+{
+  "name": "dice-rush",
+  "private": true,
+  "packageManager": "pnpm@10.18.3",
+  "engines": { "node": ">=20.19.0" },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "playtest:exact-finish": "tsx scripts/playtest-exact-finish.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1",
+    "@types/node": "22.15.3",
+    "prisma": "6.19.0",
+    "tsx": "4.20.6",
+    "turbo": "2.5.8",
+    "typescript": "5.8.3",
+    "vitest": "3.2.6"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.0"
+  }
+}
