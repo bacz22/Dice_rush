@@ -23,7 +23,7 @@
 .expansion-cloud path + path { fill:none; stroke:#fff4d1; stroke-width:2; opacity:.74; }
 @keyframes golden-clouds {
   from { transform:translateX(-110%); opacity:0; }
-  23%,72% { opacity:.70; }
+  23%,72% { opacity:.28; }
   to { transform:translateX(100cqw); opacity:0; }
 }
 .expansion-tet .expansion-mote { background:#ffd576; border-radius:65% 25% 65% 18%; box-shadow:0 0 6px #ffc96967;

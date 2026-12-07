@@ -17,13 +17,47 @@ test('four new maps preview their original 3D scenes and unique ambient animatio
   ]) {
     await page.getByTestId('shop-item-board-' + id).click();
     await expect(sample).toHaveAttribute('data-skin-theme', id);
-    await expect(sample.locator('canvas')).toBeVisible();
+    await expect(sample.locator('.board-render canvas:not(.scenic-actor-art)')).toBeVisible();
     const scenery = sample.locator(`[data-atmosphere="${vibe}"]`);
     await expect(scenery.locator(animated).first()).toHaveCSS('animation-name', motion);
     await expect(scenery).toHaveCSS('pointer-events', 'none');
     const actor = sample.locator(`[data-scenic-actor="${id}"]`);
-    await expect(actor.locator('svg.scenic-actor-art')).toBeVisible();
-    await expect(actor).toHaveCSS('animation-name', id === 'tet' ? 'scenic-lion-parade' : 'scenic-flight');
+    if (id === 'dragon') {
+      const art = actor.locator('canvas.scenic-actor-art');
+      await expect(art).toBeVisible();
+      const hasPaintedPixels = () => art.evaluate((node: HTMLCanvasElement) => {
+        const pixels = node.getContext('2d')?.getImageData(0, 0, node.width, node.height).data;
+        return pixels?.some((value, index) => index % 4 === 3 && value > 200) ?? false;
+      });
+      await expect.poll(hasPaintedPixels).toBe(true);
+      const first = await art.evaluate((node: HTMLCanvasElement) => node.toDataURL());
+      await expect.poll(() => art.evaluate((node: HTMLCanvasElement, previous) => node.toDataURL() !== previous, first)).toBe(true);
+    } else {
+      const art = actor.locator('img.scenic-actor-art');
+      const source = { future: 'future-scout', journey: 'wukong-cloud', tet: 'tet-lion' }[id];
+      await expect(art).toBeVisible();
+      await expect(art).toHaveAttribute('src', new RegExp(`${source}(?:-[\\w-]+)?[.]webp(?:[?#].*)?$`));
+      await expect.poll(() => art.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThanOrEqual(400);
+      await expect(actor.locator('[data-joint]')).toHaveCount(0);
+      if (id !== 'future') {
+        const imagePose = await art.evaluate((node) => getComputedStyle(node).transform);
+        await expect.poll(() => art.evaluate((node) => getComputedStyle(node).transform)).not.toBe(imagePose);
+      }
+    }
+    await expect(sample.locator('.board-render')).toHaveCSS('background-image', /(?:data:image\/svg[+]xml|[a-z]+-sky[^"]*[.]svg)/);
+    const choreography = {
+      dragon: ['scenic-dragon-flight', 'none', 'ember-wake', 'scenic-dragon-ember'],
+      future: ['scenic-future-flight', 'scenic-ship-bank', 'ion-thrust', 'scenic-ion-spark'],
+      journey: ['journey-flight', 'none', 'cloud-wake', 'scenic-cloud-fleck'],
+      tet: ['scenic-lion-parade', 'none', 'festival-steps', 'scenic-lion-confetti'],
+    } as const;
+    const [flight, pose, effect, particleMotion] = choreography[id];
+    await expect(actor).toHaveCSS('animation-name', flight);
+    await expect(actor.locator('.scenic-pose')).toHaveCSS('animation-name', pose);
+    const fx = actor.locator(`[data-scenic-fx="${effect}"]`);
+    await expect(fx).toHaveCSS('pointer-events', 'none');
+    const particle = fx.locator('.scenic-fx-particle').first();
+    await expect(particle).toHaveCSS('animation-name', particleMotion);
     const before = await actor.evaluate((node) => getComputedStyle(node).transform);
     await expect.poll(() => actor.evaluate((node) => getComputedStyle(node).transform)).not.toBe(before);
     if (id === 'journey') {
@@ -44,22 +78,35 @@ test('four new maps preview their original 3D scenes and unique ambient animatio
     const oldActor = await actor.elementHandle();
     await page.getByRole('button', { name: 'Phát lại cảnh' }).click();
     await expect.poll(() => oldActor!.evaluate((node) => node.isConnected)).toBe(false);
-    await actor.evaluate((node) => {
+    await actor.evaluate((node, theme) => {
       for (const anim of node.getAnimations({ subtree: true })) {
+        const effect = anim.effect as KeyframeEffect;
+        const target = effect.target as HTMLElement;
+        const timing = effect.getTiming();
+        const span = Number(timing.duration);
         anim.pause();
-        if ((anim.effect as KeyframeEffect).target === node) anim.currentTime = 1300;
+        if (target === node) anim.currentTime = theme === 'journey' ? span * .3 : 1300;
+        else if (target.classList.contains('scenic-pose')) anim.currentTime = span * .36;
+        else if (target.classList.contains('scenic-actor-art')) anim.currentTime = span * .36;
+        else if (target.closest('.scenic-effects')) anim.currentTime = timing.delay + span * .36;
       }
-    });
+    }, id);
+    await expect.poll(() => particle.evaluate((node) => Number(getComputedStyle(node).opacity))).toBeGreaterThan(.4);
     const frame = await sample.screenshot({ path: info.outputPath('expansion-' + id + '.jpg'), type: 'jpeg' });
     expect(frames.some((other) => other.equals(frame))).toBe(false);
     frames.push(frame);
   }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(sample.locator('.expansion-atmo')).toBeHidden();
+  await expect(sample.locator('.scenic-effects')).toBeHidden();
+  await expect(sample.locator('[data-scenic-actor="tet"] img.scenic-actor-art')).toHaveCSS('animation-name', 'none');
   await expect(page.getByRole('button', { name: 'Phát lại cảnh' })).toHaveCount(0);
+  await page.getByTestId('shop-item-board-journey').click();
+  await expect(sample.locator('.board-render canvas')).toBeVisible();
+  await expect(sample.locator('[data-scenic-actor="journey"]')).toBeHidden();
 });
 
-test('purchased Future and Journey skins equip without changing the race graph', async ({ page }) => {
+test('all four expansion skins equip without changing the race graph', async ({ page }) => {
   const databaseUrl = process.env.DICE_RUSH_TEST_DATABASE_URL!;
   if (!/^dice_rush(?:_\w+)*_test$/.test(new URL(databaseUrl).pathname.slice(1))) throw new Error('Isolated test database required');
   const db = new PrismaClient({ datasourceUrl: databaseUrl });
@@ -91,7 +138,7 @@ test('purchased Future and Journey skins equip without changing the race graph',
     expect(afterBoard.edges).toEqual(beforeBoard.edges);
     await expect(page.locator('[data-map-theme="future"] .board-render canvas')).toBeVisible();
     await expect(page.locator('[data-map-theme="future"] [data-atmosphere="neon-signals"]')).toBeVisible();
-    await expect(page.locator('[data-map-theme="future"] [data-scenic-actor="future"] svg')).toBeVisible();
+    await expect(page.locator('[data-map-theme="future"] [data-scenic-actor="future"] img.scenic-actor-art')).toBeVisible();
     await expect(page.locator('[data-map-theme="future"] [data-scenic-actor="future"]')).toHaveCSS('pointer-events', 'none');
 
     // Buy Journey in the same isolated test account and check the themed destination in a real race.
@@ -115,6 +162,32 @@ test('purchased Future and Journey skins equip without changing the race graph',
     expect(snapshot.board.finishNodeId).toBe(beforeBoard.finishNodeId);
     expect(snapshot.board.edges).toEqual(beforeBoard.edges);
     await expect(page.getByTestId('journey-finish-label')).toBeVisible();
+    await expect(page.locator('[data-map-theme="journey"] [data-scenic-actor="journey"] img.scenic-actor-art')).toBeVisible();
+    for (const [theme, price] of [['dragon', 420], ['tet', 350]] as const) {
+      await db.wallet.update({ where: { playerId: player.id }, data: { gold: price } });
+      const itemId = 'board-' + theme;
+      const authenticated = await page.request.post('/api/v1/auth/login', { data: credentials });
+      expect(authenticated.ok()).toBeTruthy();
+      const { accessToken: themedToken } = await authenticated.json();
+      const purchase = await page.request.post('/api/v1/shop/purchase', {
+        headers: { authorization: `Bearer ${themedToken}` },
+        data: { itemId, expectedPrice: price, requestId: randomUUID() },
+      });
+      expect(purchase.ok(), `Purchase for ${itemId}: HTTP ${purchase.status()}`).toBeTruthy();
+      await page.goto('/adventure?view=collection');
+      await page.getByRole('button', { name: 'Skin bản đồ', exact: true }).click();
+      await page.getByTestId('cosmetic-equip-' + itemId).click();
+      await expect(page.getByTestId('cosmetic-equip-' + itemId)).toHaveText('Đã trang bị');
+      const themedMatch = page.waitForResponse((res) => res.url().endsWith('/api/demo/matches') && res.request().method() === 'POST');
+      await page.goto('/play?course=standard');
+      const themedBoard = (await (await themedMatch).json()).snapshot.board;
+      expect(themedBoard.nodes).toEqual(beforeBoard.nodes);
+      expect(themedBoard.edges).toEqual(beforeBoard.edges);
+      const live = page.locator(`[data-map-theme="${theme}"]`);
+      await expect(live.locator('.board-render canvas:not(.scenic-actor-art)')).toBeVisible();
+      const artElement = theme === 'tet' ? 'img' : 'canvas';
+      await expect(live.locator(`[data-scenic-actor] ${artElement}.scenic-actor-art`)).toBeVisible();
+    }
   } finally {
     try { await db.user.deleteMany({ where: { email: credentials.email } }); }
     finally { await db.$disconnect(); }

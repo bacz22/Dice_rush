@@ -4,6 +4,7 @@ import { DragonFlyby } from './DragonFlyby';
 import { SpaceshipFlyby } from './SpaceshipFlyby';
 import { MonkeyCloudFlyby } from './MonkeyCloudFlyby';
 import { LionDanceActor } from './LionDanceActor';
+import { ScenicEffects } from './ScenicEffects';
 import type { NewTheme } from './style-catalog';
 import './scenic-actors.css';
 
@@ -52,6 +53,10 @@ export function ScenicActor({ theme, replay, anchor, project }: {
   }, [theme, replay, anchor, project]);
   return <div ref={actor} className={`scenic-actor scenic-${theme}`} data-scenic-actor={theme} aria-hidden="true" key={replay}>
     {theme === 'tet' && <span className="scenic-lion-shadow" />}
-    <div className="scenic-pose"><Art /></div>
+    <div className="scenic-pose">
+      {theme !== 'tet' && <ScenicEffects theme={theme} />}
+      <Art />
+    </div>
+    {theme === 'tet' && <ScenicEffects theme={theme} />}
   </div>;
 }

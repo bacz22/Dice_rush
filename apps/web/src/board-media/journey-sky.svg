@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="sky" x2=".18" y2="1"><stop stop-color="#233d51"/><stop offset=".49" stop-color="#789996"/><stop offset="1" stop-color="#e8c69b"/></linearGradient>
+    <radialGradient id="sun"><stop stop-color="#ffedbc" stop-opacity=".88"/><stop offset="1" stop-color="#ffe3ac" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#234c54" stop-opacity=".8"/><stop offset="1" stop-color="#547d79" stop-opacity=".33"/></linearGradient>
+    <linearGradient id="mist" x2="0" y2="1"><stop stop-color="#f8deba" stop-opacity="0"/><stop offset=".63" stop-color="#f8deba" stop-opacity=".65"/><stop offset="1" stop-color="#d3b28e" stop-opacity="0"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1200v540H0z"/>
+  <ellipse cx="975" cy="125" rx="270" ry="205" fill="url(#sun)"/>
+  <circle cx="975" cy="125" r="38" fill="#ffe0a6" opacity=".9"/>
+  <path fill="#4a7377" opacity=".4" d="M0 300l38-23 26-59 22-13 17 16 30 55 25 10 37-18 29-63 23-12 18 14 19 46 29 18 29-16 15-43 18-14 21 32 42 44 51-9 36-63 27-21 27 7 28 62 39 13 46-20 37-66 22-13 24 28 16 44 28 10 31-29 31-59 21-14 18 19 30 62 28 1 34-35 20-26 28 5 30 48 28-20 41-83 29-20 44 74 35 24v178H0Z"/>
+  <path fill="url(#ridge)" d="M0 312l32-38 27-86 12-9 15 24 15 66 20 27 25-22 16-52 14-6 16 34 20 44 38 23 30-18 16-35 14-6 31 48 57 28 69 20 77-17 27-25 29 14 32 17 57-8 54-33 28-53 21-16 20 12 18 49 40 13 25-29 24-68 19-15 27 29 20 60 41 15 37-23 31-77 22-22 21 18 32 69 38 29 29-10 33-41 32-20v211H0Z"/>
+  <path fill="url(#mist)" d="M0 321q126-30 279 4t310 4q133-29 311 2t300-9v128q-150-31-313 3t-306 6q-152-28-301-1T0 447Z"/>
+  <path fill="#e9d1aa" opacity=".25" d="M0 447q152-32 325-1t302-1 308 8 265-8v95H0Z"/>
+</svg>

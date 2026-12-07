@@ -1,0 +1,114 @@
+.scenic-effects, .scenic-effects > * {
+  position:absolute; pointer-events:none;
+}
+.scenic-effects { inset:0; }
+.scenic-fx-particle {
+  width:var(--fx-size); height:var(--fx-size); color:var(--fx-color);
+  background:currentColor; border-radius:50%; opacity:0;
+}
+
+/* Warm embers peel off the dragon's tail while two currents flow underneath. */
+.scenic-dragon-stream {
+  width:67%; height:32%; left:-20%; top:52%; border-radius:50%;
+  border-bottom:2px solid #b7ffd0a0; border-left:1px solid #b7ffd036;
+  box-shadow:0 4px 4px -5px #82efcb;
+  clip-path:polygon(0 44%,100% 58%,100% 100%,0 100%);
+  transform-origin:94% 52%; animation:scenic-dragon-air 1.6s ease-out infinite;
+}
+.scenic-dragon-stream.secondary { top:60%; width:49%; border-color:#ffc475b2; animation-delay:-.8s; }
+.scenic-effects-dragon .scenic-fx-particle {
+  left:18%; top:var(--fx-row); box-shadow:0 0 6px currentColor;
+  animation:scenic-dragon-ember 1.32s linear var(--fx-delay) infinite;
+}
+@keyframes scenic-dragon-air {
+  0% { transform:translate(7%,-8%) rotate(-3deg) scale(.52,.66); opacity:0; }
+  27% { opacity:.86; }
+  100% { transform:translate(-46%,22%) rotate(14deg) scale(1.33,1.15); opacity:0; }
+}
+@keyframes scenic-dragon-ember {
+  0% { transform:translate(5px,5px) scale(.45); opacity:0; }
+  20% { opacity:.97; }
+  100% { transform:translate(calc(-36px - var(--fx-index) * 3px),var(--fx-y)) scale(.15); opacity:0; }
+}
+
+/* Separate animated exhaust extends the light already painted into the sprite. */
+.scenic-thruster {
+  left:-24%; top:44%; width:45%; height:16%; transform-origin:88% 50%; border-radius:60% 10% 30% 65%;
+  background:linear-gradient(90deg,transparent,#427dff18 16%,#4179ffb0 56%,#62dcffef 78%,#e3feff 94%,transparent);
+  box-shadow:5px 0 12px -6px #78eaff;
+  animation:scenic-ion-pulse .56s cubic-bezier(.24,.78,.26,1) infinite alternate;
+}
+.scenic-thruster.lower { top:58%; left:-21%; width:42%; height:11%; animation-delay:-.25s; }
+.scenic-shock-ring {
+  width:21%; height:31%; left:0; top:42%; border:1px solid #72edffb5; border-radius:50%;
+  animation:scenic-ion-ring 1.36s ease-out -.25s infinite;
+}
+.scenic-effects-future .scenic-fx-particle {
+  top:var(--fx-row); left:14%; height:1px; width:calc(var(--fx-size) * 3.4);
+  box-shadow:0 0 5px currentColor; animation:scenic-ion-spark .68s linear var(--fx-delay) infinite;
+}
+@keyframes scenic-ion-pulse {
+  from { transform:skewY(-4deg) scale(.66,.78); opacity:.56; }
+  to { transform:skewY(3deg) scale(1.28,1.35); opacity:1; }
+}
+@keyframes scenic-ion-ring {
+  0% { transform:translateX(24%) scale(.45,.65); opacity:0; }
+  16% { opacity:.9; }
+  100% { transform:translateX(-175%) scale(.55,1.5); opacity:0; }
+}
+@keyframes scenic-ion-spark {
+  0% { opacity:0; transform:translateX(0) scaleX(.5); }
+  16% { opacity:.98; }
+  100% { opacity:0; transform:translate(calc(-48px - var(--fx-index) * 3px),calc(var(--fx-y) * .21)) scaleX(1.45); }
+}
+
+/* Glowing cloud curls slip backwards as Wukong changes height. */
+.scenic-cloud-streak {
+  left:-16%; bottom:5%; width:64%; height:21%; border-radius:50%;
+  background:radial-gradient(ellipse at 78% 48%,#fff3cbbd,#ffcc7b81 36%,transparent 72%);
+  transform-origin:94% 50%; filter:blur(1px);
+  animation:scenic-cloud-roll 1.8s ease-out infinite;
+}
+.scenic-cloud-streak.secondary { left:-8%; bottom:12%; width:46%; animation-delay:-.9s; }
+.scenic-effects-journey .scenic-fx-particle {
+  top:74%; left:29%; height:2px; width:calc(var(--fx-size) * 2); box-shadow:0 0 6px #ffd17a;
+  animation:scenic-cloud-fleck 1.8s ease-out var(--fx-delay) infinite;
+}
+@keyframes scenic-cloud-roll {
+  0% { transform:scale(.62,.6); opacity:.18; }
+  26% { opacity:.91; }
+  100% { transform:translate(-55%,34%) scale(1.24,1.48); opacity:0; }
+}
+@keyframes scenic-cloud-fleck {
+  0% { transform:translateX(10px) scale(.6); opacity:0; }
+  21% { opacity:.95; }
+  100% { transform:translate(calc(-30px - var(--fx-index) * 2px),calc(var(--fx-y) * -.40)) scale(.46); opacity:0; }
+}
+
+/* Two ground contacts per drum phrase eject gold dust and confetti. */
+.scenic-landing-ring {
+  width:55%; height:18%; bottom:0; left:26%; border:2px solid #ffe0a2;
+  box-shadow:0 0 9px #ffb865a3, inset 0 0 6px #ffcf8594;
+  border-radius:50%; animation:scenic-lion-ripple var(--step-time) ease-out infinite;
+}
+.scenic-landing-ring.outer { left:21%; width:64%; border-style:dotted; }
+.scenic-effects-tet .scenic-fx-particle {
+  top:91%; left:calc(44% + var(--fx-index) * 1.1%); width:calc(var(--fx-size) + 1px);
+  height:calc(var(--fx-size) + 1px); border-radius:1px 70% 15% 65%;
+  box-shadow:0 0 4px #ffc35783; animation:scenic-lion-confetti var(--step-time) linear infinite;
+}
+@keyframes scenic-lion-ripple {
+  0%,26%,52%,70%,100% { opacity:0; transform:scale(.45,.55); }
+  27%,71% { opacity:.85; transform:scale(.55,.62); }
+  46%,90% { opacity:0; transform:scale(1.48,1.46); }
+}
+@keyframes scenic-lion-confetti {
+  0%,26%,52%,70%,100% { opacity:0; transform:translate(0,0) rotate(0deg); }
+  27%,71% { opacity:1; }
+  36%,80% { opacity:.95; transform:translate(calc(var(--fx-x) * .82),calc(var(--fx-y) * 1.24)) rotate(82deg); }
+  51%,97% { opacity:0; transform:translate(var(--fx-x),calc(var(--fx-y) * .25)) rotate(170deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scenic-effects { display:none; }
+}

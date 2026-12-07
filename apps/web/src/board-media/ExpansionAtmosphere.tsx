@@ -5,7 +5,7 @@ import './expansion-atmosphere.css';
 import { ScenicActor } from './ScenicActor';
 
 const motifs = { dragon: 'dragon-sparks', future: 'neon-signals', journey: 'golden-clouds', tet: 'spring-lanterns' } as const;
-const cloudBands = [18, 73, 87];
+const cloudBands = [68, 83, 94];
 
 export function ExpansionAtmosphere({ theme, replay, anchor, project }: {
   theme: NewTheme; replay: number; anchor: MutableRefObject<AtmospherePoint | null>;

@@ -5,10 +5,15 @@ import { boardThemes, type ThemeId, type NewTheme } from './style-catalog';
 import { DragonLandmark } from './DragonLandmark';
 import { FutureLandmark } from './FutureLandmark';
 import { JourneyTrials } from './JourneyTrials';
+import dragonSky from './dragon-sky.svg';
+import futureSky from './future-sky.svg';
+import journeySky from './journey-sky.svg';
+import tetSky from './tet-sky.svg';
 import { journeySites } from './journey-sites';
 import { TetLandmark } from './TetLandmark';
 
 const newLandmarks = { dragon: DragonLandmark, future: FutureLandmark, tet: TetLandmark } as const;
+const scenicSkies = { dragon: dragonSky, future: futureSky, journey: journeySky, tet: tetSky } as const;
 const isNewTheme = (theme: ThemeId): theme is NewTheme =>
   theme === 'journey' || Object.prototype.hasOwnProperty.call(newLandmarks, theme);
 
@@ -23,13 +28,14 @@ const landscapes = {
   forest: { top: '#6eab57', rock: '#526541', road: '#5b4130', shoulder: '#a1b867', water: '#448e91', foliage: '#2f704d', twig: '#594332', bg: '#3c7363', cloud: '#dbe4ad' },
   frost: { top: '#e0f5fa', rock: '#5079a6', road: '#386380', shoulder: '#a9e1ed', water: '#57bee8', foliage: '#81c6de', twig: '#466988', bg: '#829cdb', cloud: '#eaf8ff' },
   ember: { top: '#66505a', rock: '#332c3d', road: '#583b42', shoulder: '#a56b56', water: '#ff692d', foliage: '#704450', twig: '#483240', bg: '#773d55', cloud: '#f5b18b' },
-  dragon: { top: '#2f7568', rock: '#484346', road: '#392b33', shoulder: '#b67847', water: '#79eed7', foliage: '#4ca887', twig: '#d3a34f', bg: '#1d3441', cloud: '#a6b895' },
-  future: { top: '#526598', rock: '#242644', road: '#211c54', shoulder: '#56dbea', water: '#52f2ff', foliage: '#506bad', twig: '#a186ff', bg: '#131a3c', cloud: '#747cbf' },
-  journey: { top: '#81905f', rock: '#6a5f51', road: '#584638', shoulder: '#ddae66', water: '#ffc86c', foliage: '#8d956b', twig: '#b96845', bg: '#456b82', cloud: '#ede0b5' },
-  tet: { top: '#a36150', rock: '#602e35', road: '#483435', shoulder: '#f6b958', water: '#ffd572', foliage: '#aa544b', twig: '#f1ac42', bg: '#48273e', cloud: '#df8c76' },
+  dragon: { top: '#427c69', rock: '#363e43', road: '#382f38', shoulder: '#bd8d5f', water: '#79eed7', foliage: '#4ca887', twig: '#d3a34f', bg: '#1d3441', cloud: '#a6b895' },
+  future: { top: '#455c83', rock: '#2f3451', road: '#242442', shoulder: '#64d7e9', water: '#52f2ff', foliage: '#506bad', twig: '#a186ff', bg: '#131a3c', cloud: '#747cbf' },
+  journey: { top: '#779a73', rock: '#505d62', road: '#644942', shoulder: '#edbd7b', water: '#ffc86c', foliage: '#497664', twig: '#824d3d', bg: '#334f59', cloud: '#eadabe' },
+  tet: { top: '#a56655', rock: '#673946', road: '#4b353b', shoulder: '#efb686', water: '#ffd572', foliage: '#aa544b', twig: '#f1ac42', bg: '#48273e', cloud: '#df8c76' },
 } as const;
 
 export const dioramaSky = (theme: ThemeId) => {
+  if (isNewTheme(theme)) return `url("${scenicSkies[theme]}") center / cover no-repeat ${landscapes[theme].bg}`;
   const p = landscapes[theme];
   return `radial-gradient(ellipse at 76% 6%, ${p.cloud}b3 0%, transparent 28%), radial-gradient(ellipse at 9% 51%, ${p.cloud}c9 0%, transparent 27%), radial-gradient(ellipse at 97% 76%, ${p.cloud}e0 0%, transparent 27%), radial-gradient(ellipse at 4% 100%, ${p.cloud} 0%, transparent 26%), linear-gradient(155deg, ${p.bg}, ${boardThemes[theme].sky} 132%)`;
 };
@@ -182,18 +188,30 @@ export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atm
       if (isNewTheme(themeId) && seed % 3 === 0) {
         const tint = new Color(palette.water);
         if (themeId === 'future') {
-          stamp('box', outer, groundY + .28, far, .14, .56, .14, yaw, rock);
-          stamp('box', outer, groundY + .47, far, .17, .06, .17, yaw, tint);
+          // Small illuminated terminals mark the outer ledges, never the lane.
+          stamp('box', outer, groundY + .06, far, .23, .13, .23, yaw, rock);
+          stamp('box', outer, groundY + .28, far, .13, .42, .13, yaw, wood);
+          stamp('box', outer, groundY + .48, far, .17, .045, .17, yaw, tint);
+          stamp('box', outer - dx * .069, groundY + .31, far - dz * .069, .057, .17, .017, yaw, tint);
+          stamp('post', outer, groundY + .54, far, .033, .11, .033, yaw, shoulder);
         } else if (themeId === 'tet') {
-          stamp('post', outer, groundY + .22, far, .035, .45, .035, yaw, shoulder);
-          stamp('stone', outer, groundY + .43, far, .17, .21, .17, yaw, new Color('#f84e36'));
-          stamp('post', outer, groundY + .30, far, .07, .05, .07, yaw, tint);
+          const lacquer = new Color('#a5493c'), redPaper = new Color('#d94e36');
+          stamp('post', outer, groundY + .23, far, .04, .46, .04, yaw, lacquer);
+          stamp('stone', outer, groundY + .47, far, .15, .19, .15, yaw, redPaper);
+          stamp('post', outer, groundY + .56, far, .083, .033, .083, yaw, tint);
+          stamp('post', outer, groundY + .39, far, .07, .033, .07, yaw, shoulder);
+          stamp('post', outer, groundY + .345, far, .026, .065, .025, yaw, redPaper);
         } else if (themeId === 'journey') {
-          stamp('post', outer, groundY + .27, far, .14, .54, .14, yaw, rock, .24);
-          stamp('cone', outer, groundY + .53, far, .19, .19, .19, yaw, shoulder);
+          const lacquer = new Color('#963d36');
+          stamp('post', outer, groundY + .18, far, .09, .36, .09, yaw, lacquer);
+          stamp('stone', outer, groundY + .35, far, .145, .17, .145, yaw, new Color('#e59658'));
+          stamp('cone', outer, groundY + .47, far, .18, .13, .18, yaw, new Color('#375f57'));
+          stamp('post', outer, groundY + .27, far, .085, .025, .085, yaw, shoulder);
         } else {
-          stamp('gem', outer, groundY + .24, far, .18, .49, .16, yaw, tint, .24);
-          stamp('stone', outer + .12, groundY + .09, far, .19, .16, .13, yaw, rock);
+          stamp('gem', outer, groundY + .235, far, .164, .47, .149, yaw, tint, .24);
+          stamp('gem', outer + dz * .112, groundY + .132, far - dx * .112, .108, .27, .102, yaw + .8, foliage, .37);
+          stamp('gem', outer - dz * .075 + dx * .045, groundY + .088, far + dx * .075 + dz * .045, .085, .18, .082, yaw - .4, tint, .32);
+          stamp('stone', outer, groundY + .052, far, .24, .12, .21, yaw, rock);
         }
       } else if (landmark) {
         placed.push({ x: outer, z: far });
