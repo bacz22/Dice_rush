@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { openRaceMenu } from './race-menu';
 import { signIn } from './signed-race';
 
 test('skin samples show different animated effects, anchored to the volcano where applicable', async ({ page }, info) => {
@@ -46,22 +45,29 @@ test('skin samples show different animated effects, anchored to the volcano wher
   await expect(page.locator('[data-atmosphere]')).toBeHidden();
 });
 
-test('theme effects are cosmetic, do not block rolls, and may be switched off', async ({ page }) => {
+test('race effect quality controls decorative density without blocking rolls', async ({ page }) => {
   await signIn(page);
   await page.goto('/play?course=standard');
   const layer = page.locator('[data-atmosphere="fireflies"]');
   await expect(layer.locator('i').first()).toHaveCSS('animation-name', 'atmo-rise');
   await expect(layer.locator('[data-atmo-accent="sunbeams"] span').first()).toHaveCSS('animation-name', 'atmo-sunbeam');
-  await openRaceMenu(page);
-  const toggle = page.getByTestId('board-atmosphere-toggle');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await toggle.click();
+  const particles = layer.locator('.atmo-particle');
+  const highCount = await particles.count();
+  const settings = page.getByTestId('effect-settings-open');
+  const panel = page.getByRole('dialog', { name: 'Cài đặt hiệu ứng' });
+  await settings.click();
+  await panel.getByRole('radio', { name: 'Trung', exact: true }).check();
+  await expect.poll(() => particles.count()).toBeLessThan(highCount);
+  expect(await particles.count()).toBeGreaterThan(0);
+  await panel.getByRole('radio', { name: 'Thấp', exact: true }).check();
   await expect(layer).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId('roll-normal')).toBeEnabled();
   await expect(layer).toHaveCount(0);
-  await openRaceMenu(page);
-  await toggle.click();
+  await settings.click();
+  await expect(panel.getByRole('radio', { name: 'Thấp', exact: true })).toBeChecked();
+  await panel.getByRole('radio', { name: 'Cao', exact: true }).check();
+  await panel.getByRole('button', { name: 'Đóng cài đặt' }).click();
   await expect(layer).toBeVisible();
   await page.getByTestId('roll-normal').click();
   await expect(page.getByTestId('dice-drop-result')).toHaveText('4');

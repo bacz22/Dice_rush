@@ -90,8 +90,9 @@ function sceneryBrush(builder: Builder) {
   return { stamp, dispose: () => Object.values(shapes).forEach((shape) => shape.dispose()) };
 }
 
-export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atmosphereVent }: {
+export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atmosphereVent, passageId }: {
   board: Board; spacing: number; themeId: ThemeId; activeEdges: readonly { id: string; color: string }[]; skin?: { primary: string; accent: string }; atmosphereVent?: MutableRefObject<readonly [number, number, number] | null>;
+  passageId?: string;
 }) {
   const palette = landscapes[themeId];
   const Landmark = isNewTheme(themeId) && themeId !== 'journey' ? newLandmarks[themeId] : undefined;
@@ -110,11 +111,14 @@ export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atm
     const y = (x: number, z: number) => terrainHeight(x, z, goal?.wx ?? 0, goal?.wz ?? 0, themeId);
     const top = new Color(palette.top), rock = new Color(palette.rock), road = new Color(palette.road), shoulder = new Color(palette.shoulder);
     if (skin) { top.lerp(new Color(skin.primary), .12); rock.lerp(new Color(skin.primary), .16); shoulder.lerp(new Color(skin.accent), .18); }
+    const frostTop = new Color(landscapes.frost.top), frostRock = new Color(landscapes.frost.rock);
+    const frostRoad = new Color(landscapes.frost.road), frostShoulder = new Color(landscapes.frost.shoulder);
+    const frostFoliage = new Color(landscapes.frost.foliage);
     const wood = new Color(palette.twig);
     const foliage = new Color(palette.foliage);
     const jewel = new Color(themeId === 'ember' ? '#ffb451' : themeId === 'forest' ? '#c3ec8d' : '#78e1ff');
     const cloth = new Color(themeId === 'forest' ? '#fcc86b' : themeId === 'frost' ? '#5157a0' : '#c95858');
-    const sites: { x: number; z: number; h: number; seed: number; dx: number; dz: number }[] = [];
+    const sites: { x: number; z: number; h: number; seed: number; dx: number; dz: number; iced: boolean }[] = [];
     const neighbors = new Map<string, Node[]>();
     for (const { from, to } of board.edges) {
       const a = nodes.get(from), b = nodes.get(to);
@@ -124,6 +128,9 @@ export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atm
     }
     for (const n of nodes.values()) {
       const { wx: x, wz: z, index: i } = n;
+      const iced = n.journeyMap === 2;
+      const groundTop = iced ? frostTop : top;
+      const groundRock = iced ? frostRock : rock;
       const h = y(x, z);
       const spread = Math.min(themeId === 'forest' ? 1.05 : .96, spacing * ((themeId === 'forest' ? .66 : .56) + .075 * hash(i + 8)));
       const layers = themeId === 'future' || themeId === 'tet' ? [
@@ -153,17 +160,17 @@ export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atm
       }));
       for (let j = 0; j < sides; j++) {
         const k = (j + 1) % sides;
-        tri(ground, [x, h, z], rings[7][k], rings[7][j], top.clone().multiplyScalar(.79 + .27 * hash(i * 29 + j)));
+        tri(ground, [x, h, z], rings[7][k], rings[7][j], groundTop.clone().multiplyScalar(.79 + .27 * hash(i * 29 + j)));
         for (let l = 0; l < 7; l++) {
-          const stone = rock.clone().multiplyScalar([.52, .66, 1.04, .62, 1.17, .71, .98][l] + hash(i * 11 + j * 7 + l) * .18);
-          if (l === 6 || l === 4) stone.lerp(top, themeId === 'frost' ? .56 : .32);
+          const stone = groundRock.clone().multiplyScalar([.52, .66, 1.04, .62, 1.17, .71, .98][l] + hash(i * 11 + j * 7 + l) * .18);
+          if (l === 6 || l === 4) stone.lerp(groundTop, iced || themeId === 'frost' ? .56 : .32);
           if (l === 5 && (themeId === 'future' || themeId === 'tet')) stone.lerp(shoulder, .9);
           if (themeId === 'ember' && l === 4 && hash(i * 23 + j) > .74) stone.lerp(new Color('#ff6122'), .64);
-          if (themeId === 'forest' && l === 5) stone.lerp(foliage, .35);
+          if (themeId === 'forest' && l === 5) stone.lerp(iced ? frostFoliage : foliage, .35);
           quad(ground, rings[l][j], rings[l + 1][j], rings[l + 1][k], rings[l][k], stone);
         }
       }
-      if (n.id === board.startNodeId || n.id === board.finishNodeId) continue;
+      if (n.id === board.startNodeId || n.id === board.finishNodeId || n.id === passageId) continue;
       for (let j = 0; j < 12; j++) {
         const a = (j + hash(i * 71)) * TAU / 12;
         const dx = Math.cos(a), dz = Math.sin(a);
@@ -171,12 +178,12 @@ export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atm
           const ox = (other.x - n.x) * spacing, oz = (other.y - n.y) * spacing;
           return (dx * ox + dz * oz) / Math.hypot(ox, oz) < .66;
         });
-        if (free) { const px = x + dx * .52, pz = z + dz * .52; sites.push({ x: px, z: pz, h: y(px, pz), seed: i, dx, dz }); break; }
+        if (free) { const px = x + dx * .52, pz = z + dz * .52; sites.push({ x: px, z: pz, h: y(px, pz), seed: i, dx, dz, iced }); break; }
       }
     }
     const placed: { x: number; z: number }[] = [];
     const positions = [...nodes.values()];
-    for (const { x, z, h, seed, dx, dz } of sites) {
+    for (const { x, z, h, seed, dx, dz, iced } of sites) {
       const yaw = Math.atan2(dx, dz);
       const outer = x + dx * .19, far = z + dz * .19;
       const groundY = y(outer, far);
@@ -185,7 +192,13 @@ export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atm
         && seed % 6 < 3;
       stamp('stone', x, h + .046, z, .10, .12, .11, yaw, rock);
       stamp('stone', x - dz * .15, h + .025, z + dx * .15, .06, .07, .075, yaw, shoulder);
-      if (isNewTheme(themeId) && seed % 3 === 0) {
+      if (iced) {
+        stamp('stone', outer, groundY + .035, far, .16, .16, .15, yaw, frostRock);
+        for (let c = 0; c < 3; c++) {
+          stamp('gem', outer + (c - 1) * .097 * dz, groundY + .12 + c * .045, far - (c - 1) * .097 * dx,
+            .088, .23 + c * .09, .088, yaw + c, frostFoliage, .23);
+        }
+      } else if (isNewTheme(themeId) && seed % 3 === 0) {
         const tint = new Color(palette.water);
         if (themeId === 'future') {
           // Small illuminated terminals mark the outer ledges, never the lane.
@@ -261,6 +274,9 @@ export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atm
       const dx = b.wx - a.wx, dz = b.wz - a.wz, distance = Math.hypot(dx, dz);
       if (!distance) continue;
       const sideX = -dz / distance, sideZ = dx / distance;
+      const iced = a.journeyMap === 2 && b.journeyMap === 2;
+      const edgeRoad = iced ? frostRoad : road;
+      const edgeShoulder = iced ? frostShoulder : shoulder;
       const highlight: Builder = { xyz: [], rgb: [] };
       const v = (step: number, width: number, offset: number): V => {
         const t = step / 9;
@@ -270,8 +286,8 @@ export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atm
       };
       for (let step = 0; step < 9; step++) {
         const w1 = .31 + .038 * Math.sin(step * 2.4 + a.index), w2 = .31 + .038 * Math.sin((step + 1) * 2.4 + a.index);
-        quad(paths, v(step, -w1, .025), v(step + 1, -w2, .025), v(step + 1, w2, .025), v(step, w1, .025), shoulder);
-        quad(paths, v(step, -.165, .034), v(step + 1, -.165, .034), v(step + 1, .165, .034), v(step, .165, .034), road.clone().multiplyScalar(.84 + .15 * hash(step + a.index)));
+        quad(paths, v(step, -w1, .025), v(step + 1, -w2, .025), v(step + 1, w2, .025), v(step, w1, .025), edgeShoulder);
+        quad(paths, v(step, -.165, .034), v(step + 1, -.165, .034), v(step + 1, .165, .034), v(step, .165, .034), edgeRoad.clone().multiplyScalar(.84 + .15 * hash(step + a.index)));
         quad(paths, v(step, w1, -.38), v(step, w1, .018), v(step + 1, w2, .018), v(step + 1, w2, -.38), rock);
         quad(paths, v(step + 1, -w2, -.38), v(step + 1, -w2, .018), v(step, -w1, .018), v(step, -w1, -.38), rock);
         quad(highlight, v(step, -.14, .086), v(step + 1, -.14, .086), v(step + 1, .14, .086), v(step, .14, .086), new Color('#ffda78'));
@@ -504,7 +520,7 @@ export function DioramaTerrain({ board, spacing, themeId, activeEdges, skin, atm
     }
     brush.dispose();
     return { eruptionVent, landmark, land: meshData(ground), roads: meshData(paths), streams: meshData(water), scenery: meshData(decoration), roadById: new Map([...byId].map(([id, b]) => [id, meshData(b)])) };
-  }, [board, spacing, palette, skin, themeId, trialSites]);
+  }, [board, spacing, palette, skin, themeId, trialSites, passageId]);
   useLayoutEffect(() => {
     if (!atmosphereVent) return;
     atmosphereVent.current = eruptionVent;

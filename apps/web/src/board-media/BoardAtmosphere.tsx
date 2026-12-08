@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type MutableRefObject } from 'react';
+import type { EffectQuality } from '../effect-settings/preferences';
 import type { ThemeId } from './style-catalog';
 import { ExpansionAtmosphere } from './ExpansionAtmosphere';
 import './board-atmosphere.css';
@@ -97,15 +98,19 @@ function Eruption({ vent, project }: {
   </div>;
 }
 
-export function BoardAtmosphere({ theme, vent, project, scenicReplay = 0 }: {
-  theme: ThemeId; scenicReplay?: number; vent: MutableRefObject<AtmospherePoint | null>;
+export function BoardAtmosphere({ theme, vent, project, quality = 'high', scenicReplay = 0 }: {
+  theme: ThemeId; quality?: Exclude<EffectQuality, 'low'>; scenicReplay?: number; vent: MutableRefObject<AtmospherePoint | null>;
   project: (point: AtmospherePoint) => readonly [number, number] | undefined;
 }) {
-  if (theme === 'dragon' || theme === 'future' || theme === 'journey' || theme === 'tet') return <ExpansionAtmosphere theme={theme} replay={scenicReplay} anchor={vent} project={project} />;
+  if (theme === 'dragon' || theme === 'future' || theme === 'journey' || theme === 'tet') {
+    return <ExpansionAtmosphere theme={theme} quality={quality} replay={scenicReplay} anchor={vent} project={project} />;
+  }
   const kind = weather[theme];
+  const full = quality === 'high';
+  const particles = full ? fxNodes[kind] : fxNodes[kind].filter((_, index) => index % 2 === 0);
   return <div className={`board-atmosphere atmo-${kind}`} data-atmosphere={kind} aria-hidden="true">
-    <ScenicAccent kind={kind} />
-    {fxNodes[kind].map((style, index) => <i key={index} className="atmo-particle" style={style}>{kind === 'clouds' && <Cloud />}</i>)}
-    {kind === 'embers' && <Eruption vent={vent} project={project} />}
+    {full && <ScenicAccent kind={kind} />}
+    {particles.map((style, index) => <i key={index} className="atmo-particle" style={style}>{kind === 'clouds' && <Cloud />}</i>)}
+    {full && kind === 'embers' && <Eruption vent={vent} project={project} />}
   </div>;
 }

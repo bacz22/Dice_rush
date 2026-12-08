@@ -11,7 +11,7 @@ const MAX_TILE_ACTIVATIONS = 3;
 
 type Participant = Pick<PlayerState, 'id' | 'name' | 'isBot'>;
 type RandomIndex = (maxExclusive: number) => number;
-type MatchOptions = { roomId: string; matchId: string; board: Board; players: Participant[]; now: number; maxTurns?: number; rollWindowMs?: number; shieldEnabled?: boolean };
+type MatchOptions = { roomId: string; matchId: string; board: Board; players: Participant[]; now: number; maxTurns?: number; rollWindowMs?: number; shieldEnabled?: boolean; journey?: boolean };
 type TurnContext = { playerIndex: number; visitedTiles: string[]; pathTimeRemaining: number; pathOpenedAt: number };
 type MatchProgress = { state: GameState; nodeHistory: string[][]; turn: TurnContext };
 export type Match = {
@@ -62,9 +62,10 @@ export function createMatch(options: MatchOptions): Match {
   distanceFrom(board.startNodeId);
 
   const state: GameState = {
-    version: 1, phase: 'WAITING_ROLL', turnNumber: 1, currentPlayerId: players[0].id, deadlineAt: now + rollWindowMs,
-    players: players.map((player) => ({ ...player, nodeId: board.startNodeId, doubleUses: 1, runCoins: 0,
-      ...(options.shieldEnabled ? { shieldUses: 1, shielded: false } : {}) })),
+    version: 1, phase: 'WAITING_ROLL', turnNumber: 1, currentPlayerId: players[0].id, deadlineAt: options.journey ? null : now + rollWindowMs,
+    players: players.map((player) => ({ ...player, nodeId: board.startNodeId, doubleUses: options.journey ? 0 : 1, runCoins: 0,
+      ...(!options.journey && options.shieldEnabled ? { shieldUses: 1, shielded: false } : {}) })),
+    ...(options.journey ? { journey: { completedMaps: 0, collectedDiceNodeIds: [] } } : {}),
   };
   const progress: MatchProgress = {
     state,
@@ -88,7 +89,7 @@ export function serializeMatch(match: Match): SerializedMatch {
 
 export function restoreMatch(saved: SerializedMatch): Match {
   const { roomId, matchId, board, maxTurns, rollWindowMs, progress } = saved;
-  const match = createMatch({ roomId, matchId, board, maxTurns, rollWindowMs, players: progress.state.players, now: 0 });
+  const match = createMatch({ roomId, matchId, board, maxTurns, rollWindowMs, players: progress.state.players, now: 0, journey: Boolean(progress.state.journey) });
   match.progress = structuredClone(progress);
   return match;
 }
@@ -117,27 +118,31 @@ export function setPlayerControl(match: Match, playerId: string, isBot: boolean)
     version: state.version, events: [{ type: 'PLAYER_CONTROL_CHANGED', playerId, isBot }], state });
 }
 
-export function executeCommand(match: Match, actorId: string, command: GameCommand, now: number, randomInt: RandomIndex): CommandResult {
+export function validateCommand(match: Match, actorId: string, command: GameCommand, now: number): CommandErrorCode | undefined {
   const { state } = match.progress;
   const actor = state.players.find((player) => player.id === actorId);
   if (command.matchId !== match.matchId || command.roomId !== match.roomId || !actor || actor.isBot) {
-    return { ok: false, code: 'FORBIDDEN' };
+    return 'FORBIDDEN';
   }
-  if (state.phase === 'FINISHED' || state.phase === 'ABANDONED') return { ok: false, code: 'MATCH_ENDED' };
-  if (state.currentPlayerId !== actorId) return { ok: false, code: 'NOT_YOUR_TURN' };
-  if (command.turnNumber !== state.turnNumber || command.expectedVersion !== state.version) return { ok: false, code: 'STALE_STATE' };
+  if (state.phase === 'FINISHED' || state.phase === 'ABANDONED') return 'MATCH_ENDED';
+  if (state.currentPlayerId !== actorId) return 'NOT_YOUR_TURN';
+  if (command.turnNumber !== state.turnNumber || command.expectedVersion !== state.version) return 'STALE_STATE';
   const phase = command.type === 'ROLL_DICE' ? 'WAITING_ROLL' : 'WAITING_PATH';
-  if (state.phase !== phase) return { ok: false, code: 'INVALID_PHASE' };
-  if (state.deadlineAt === null || now >= state.deadlineAt) return { ok: false, code: 'DEADLINE_PASSED' };
+  if (state.phase !== phase) return 'INVALID_PHASE';
+  if (!state.journey && (state.deadlineAt === null || now >= state.deadlineAt)) return 'DEADLINE_PASSED';
   if (command.type === 'ROLL_DICE' && ((command.diceType === 'DOUBLE' && !actor.doubleUses)
     || (command.diceType === 'SHIELD' && !actor.shieldUses))) {
-    return { ok: false, code: 'SKILL_UNAVAILABLE' };
+    return 'SKILL_UNAVAILABLE';
   }
   if (command.type === 'CHOOSE_PATH' && (state.pathSelection?.selectionId !== command.selectionId
       || !state.pathSelection.allowedPathIds.includes(command.pathId))) {
-    return { ok: false, code: 'INVALID_PATH' };
+    return 'INVALID_PATH';
   }
-  return { ok: true, batches: [applyAction(match, command, now, randomInt)] };
+}
+
+export function executeCommand(match: Match, actorId: string, command: GameCommand, now: number, randomInt: RandomIndex): CommandResult {
+  const code = validateCommand(match, actorId, command, now);
+  return code ? { ok: false, code } : { ok: true, batches: [applyAction(match, command, now, randomInt)] };
 }
 
 export function advanceMatch(match: Match, now: number, randomInt: RandomIndex): GameEventBatch[] {
@@ -154,6 +159,7 @@ export function advanceMatch(match: Match, now: number, randomInt: RandomIndex):
 function applyAction(match: Match, action: Action, now: number, randomInt: RandomIndex): GameEventBatch {
   const progress = structuredClone(match.progress);
   const { state, turn } = progress;
+  const journey = state.journey;
   const player = state.players[turn.playerIndex];
   const history = progress.nodeHistory[turn.playerIndex];
   const events: GameEvent[] = [];
@@ -162,7 +168,8 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
   const viableAt = new Map<string, boolean>();
   function canMove(nodeId: string, steps: number): boolean {
     if (steps === 0) return true;
-    if (steps >= match.nodes.size || nodeId === match.board.finishNodeId) return false;
+    if (nodeId === match.board.finishNodeId) return Boolean(journey);
+    if (steps >= match.nodes.size && !journey) return false;
     const key = JSON.stringify([nodeId, steps]);
     const cached = viableAt.get(key);
     if (cached !== undefined) return cached;
@@ -173,11 +180,15 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
 
   function land(): void {
     state.phase = 'TILE_EVENT';
+    const node = match.nodes.get(player.nodeId)!;
+    if (journey && node.dicePickup && !journey.collectedDiceNodeIds.includes(node.id)) {
+      journey.collectedDiceNodeIds.push(node.id);
+      events.push({ type: 'DICE_PICKED_UP', playerId: player.id, nodeId: node.id });
+    }
     if (turn.visitedTiles.length >= MAX_TILE_ACTIVATIONS || turn.visitedTiles.includes(player.nodeId)) {
       finishTurn();
       return;
     }
-    const node = match.nodes.get(player.nodeId)!;
     turn.visitedTiles.push(node.id);
     if (node.tile === 'NORMAL') {
       finishTurn();
@@ -204,19 +215,31 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
       return;
     }
     const path = [player.nodeId];
+    const completedMaps = journey?.completedMaps;
     function append(edge: BoardEdge): void {
       player.nodeId = edge.to;
       history.push(edge.to);
       path.push(edge.to);
       steps--;
+      if (journey && !journey.completedMaps && match.nodes.get(edge.to)?.journeyMap === 2) {
+        journey.completedMaps = 1;
+        // The second map starts here. Future trap movement may return to this checkpoint.
+        history.splice(0, history.length - 1);
+      }
+    }
+    function recordForwardMovement() {
+      recordMovement(path);
+      if (journey?.completedMaps === 1 && completedMaps === 0) {
+        events.push({ type: 'JOURNEY_MAP_COMPLETED', playerId: player.id, map: 1, nodeId: history[0] });
+      }
     }
     if (firstEdge) append(firstEdge);
-    while (steps > 0) {
+    while (steps > 0 && player.nodeId !== match.board.finishNodeId) {
       const viable = (match.outgoing.get(player.nodeId) ?? []).filter((edge) => canMove(edge.to, steps - 1));
-      if (viable.length > 1 && !player.isBot && turn.pathTimeRemaining > 0) {
-        recordMovement(path);
+      if (viable.length > 1 && !player.isBot && (journey || turn.pathTimeRemaining > 0)) {
+        recordForwardMovement();
         const selectionId = `${state.turnNumber}-${state.version + 1}`;
-        const deadlineAt = now + turn.pathTimeRemaining;
+        const deadlineAt = journey ? null : now + turn.pathTimeRemaining;
         state.phase = 'WAITING_PATH';
         state.deadlineAt = deadlineAt;
         state.pathSelection = { selectionId, nodeId: player.nodeId, remainingSteps: steps,
@@ -227,7 +250,7 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
       }
       append(viable[0]);
     }
-    recordMovement(path);
+    recordForwardMovement();
     land();
   }
 
@@ -259,7 +282,7 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
     state.phase = 'TURN_END';
     delete state.pathSelection;
     const reachedFinish = player.nodeId === match.board.finishNodeId;
-    if (reachedFinish || state.turnNumber >= match.maxTurns) {
+    if (reachedFinish || (!journey && state.turnNumber >= match.maxTurns)) {
       const ordered = state.players.map((pawn) => ({ playerId: pawn.id, distance: match.distance.get(pawn.nodeId)! }))
         .sort((a, b) => a.distance - b.distance);
       let rank = 0;
@@ -270,7 +293,13 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
       const result: GameResult = reachedFinish
         ? { winnerId: player.id, reason: 'EXACT_FINISH', rankings }
         : { reason: 'TURN_LIMIT', rankings };
-      if (reachedFinish) events.push({ type: 'PLAYER_FINISHED', playerId: player.id });
+      if (reachedFinish) {
+        if (journey) {
+          journey.completedMaps = 2;
+          events.push({ type: 'JOURNEY_MAP_COMPLETED', playerId: player.id, map: 2, nodeId: player.nodeId });
+        }
+        events.push({ type: 'PLAYER_FINISHED', playerId: player.id });
+      }
       state.phase = 'FINISHED';
       state.currentPlayerId = null;
       state.deadlineAt = null;
@@ -285,7 +314,7 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
     state.phase = 'WAITING_ROLL';
     state.turnNumber++;
     state.currentPlayerId = nextPlayer.id;
-    state.deadlineAt = now + match.rollWindowMs;
+    state.deadlineAt = journey ? null : now + match.rollWindowMs;
     events.push({ type: 'TURN_CHANGED', playerId: nextPlayer.id, turnNumber: state.turnNumber });
   }
 

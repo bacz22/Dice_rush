@@ -10,7 +10,7 @@ type Vec = [number, number, number];
 type Paint = 'main' | 'trim' | 'dark' | 'silver' | 'leather' | 'skin' | 'cloak' | 'light';
 const zero: Vec = [0, 0, 0];
 const one: Vec = [1, 1, 1];
-const faceCamera = -2.22;
+export const DIORAMA_PAWN_BASE_YAW = -2.22;
 
 function buildPawn(shape: PawnShape, primary: string, accent: string) {
   const paints: Record<Paint, Color> = {
@@ -169,7 +169,7 @@ function buildPawn(shape: PawnShape, primary: string, accent: string) {
 export function DioramaPawn({ shape, primary, accent, turn = 0 }: { shape: PawnShape; primary: string; accent: string; turn?: number }) {
   const { solid, light } = useMemo(() => buildPawn(shape, primary, accent), [shape, primary, accent]);
   useEffect(() => () => { solid.dispose(); light.dispose(); }, [solid, light]);
-  return <group rotation={[0, faceCamera + turn, 0]}>
+  return <group rotation={[0, DIORAMA_PAWN_BASE_YAW + turn, 0]}>
     <mesh geometry={solid} castShadow><meshStandardMaterial vertexColors roughness={.62} metalness={.12} /></mesh>
     <mesh geometry={light}><meshBasicMaterial vertexColors toneMapped={false} /></mesh>
   </group>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pawnPathSeconds, PAWN_STEP_SECONDS, samplePawnHop } from './movement';
+import { closestEquivalentHeading, pawnPathSeconds, PAWN_STEP_SECONDS, planPreviewMove, samplePawnHop, samplePreviewMove } from './movement';
 
 describe('pawn hops along authoritative steps', () => {
   const path = [[0, 0], [2, 0], [2, 2]] as const;
@@ -31,4 +31,31 @@ describe('pawn hops along authoritative steps', () => {
     expect(pawnPathSeconds(6)).toBeCloseTo(2.88);
     expect(pawnPathSeconds(12)).toBeCloseTo(4.2);
   });
+});
+
+it('holds at the same bend whether its edges fall within one preview roll or across two', () => {
+  const route = [[0, 0], [1, 0], [2, 0], [2, 1]] as const;
+  const full = planPreviewMove(route);
+  const beforeBend = planPreviewMove(route.slice(0, 3));
+  const afterBend = planPreviewMove(route.slice(2), beforeBend.heading);
+  expect(full.hops[1].takeoff).toBe(full.hops[0].end);
+  expect(full.seconds).toBeCloseTo(beforeBend.seconds + afterBend.seconds);
+  expect(samplePreviewMove(full, beforeBend.seconds + .11, -2.22)).toMatchObject({ position: [2, 0], hop: 0 });
+  expect(samplePreviewMove(afterBend, .11, Math.PI / 2)?.heading).toBeCloseTo(Math.PI / 4);
+  expect(samplePreviewMove(full, full.seconds, -2.22)).toMatchObject({ position: [2, 1], heading: 0, done: true });
+  const longStraight = Array.from({ length: 13 }, (_, x) => [x, 0] as const);
+  expect(planPreviewMove(longStraight, Math.PI / 2).seconds).toBeCloseTo(pawnPathSeconds(12));
+});
+
+it('keeps CSS keyframe angles close together when a route crosses the angle wrap', () => {
+  const plan = planPreviewMove([[0, 0], [-1, 0], [-2, 0], [-2, 1]]);
+  const initialHeading = Math.PI;
+  let previous = initialHeading;
+  for (let frame = 0; frame <= 60; frame++) {
+    const sample = samplePreviewMove(plan, frame * plan.seconds / 60, initialHeading)!;
+    const next = closestEquivalentHeading(sample.heading, previous);
+    expect(Math.abs(next - previous)).toBeLessThan(Math.PI / 4);
+    previous = next;
+  }
+  expect(previous).toBeCloseTo(2 * Math.PI);
 });

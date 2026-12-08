@@ -21,7 +21,7 @@ export function BoardSkinScene({ id, colors: { primary, accent }, zoom = 100, on
 }) {
   const appearance = useMemo(() => ({ board: { id, primary, accent } }), [id, primary, accent]);
   return <BoardView snapshot={sample} events={[]} epoch={0} routes={[]} themeId={themeForBoard(id)}
-    appearance={appearance} preview zoom={zoom} onZoom={onZoom} decorative={decorative} scenicReplay={scenicReplay} />;
+    appearance={appearance} preview zoom={zoom} onZoom={onZoom} decorative={decorative} scenicReplay={scenicReplay} effectQuality="high" />;
 }
 
 export function MapSkinPreview({ id, colors }: { id: string; colors: Palette }) {

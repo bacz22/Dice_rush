@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Dice, RaceView } from '../GameView';
 import type { RaceGold } from '../board-media/RaceReward';
 import { errorMessage, RequestError } from '../api';
+import { MAIN_LOBBY_PATH } from '../routes';
 import type { useAccount } from '../adventure/useAccount';
 import type { Profile } from '../adventure/types';
 import { useRoomSocket } from './useRoomSocket';
@@ -19,13 +20,16 @@ function describe(error: unknown) {
   return error instanceof RequestError ? multiplayerError(error.code) ?? errorMessage(error) : errorMessage(error);
 }
 
-function Frame({ children, profile, logout }: { children: ReactNode; profile?: Profile; logout?: () => void }) {
+function Frame({ children, profile, logout, syncingMatch = false }: {
+  children: ReactNode; profile?: Profile; logout?: () => void; syncingMatch?: boolean;
+}) {
+  const brand = <><Dice /><span>DICE<span>RUSH</span></span></>;
   return <div className="app-shell mp-shell">
     <header className="topbar hub-topbar">
-      <a href="/" className="wordmark" aria-label="Dice Rush, về sảnh"><Dice /><span>DICE<span>RUSH</span></span></a>
-      <div className="mp-header-actions"><a className="quiet" href="/">Về sảnh</a>
+      {syncingMatch ? <span className="wordmark">{brand}</span> : <a href={MAIN_LOBBY_PATH} className="wordmark" aria-label="Dice Rush, về sảnh">{brand}</a>}
+      {!syncingMatch && <div className="mp-header-actions"><a className="quiet" href={MAIN_LOBBY_PATH}>Về sảnh</a>
         {profile && logout && <button className="quiet" type="button" data-testid="mp-logout" onClick={logout}>Đăng xuất</button>}
-      </div>
+      </div>}
     </header>
     <main className="mp-main">{children}</main>
   </div>;
@@ -128,7 +132,7 @@ export default function MultiplayerHub({ account, profile }: { account: Account;
     });
   }
 
-  return <Frame profile={profile} logout={logout}>
+  return <Frame profile={profile} logout={logout} syncingMatch={loading}>
     <section className="mp-intro"><p className="hub-kicker">{profile.displayName}</p><h1>Chơi nhiều người</h1><p>Đua theo lượt cho 2–4 người. Mỗi trận không tiêu năng lượng.</p></section>
     {failure && <p className="notice" role="alert">{failure} <button className="quiet" onClick={() => void restore()} disabled={unavailable}>Tải lại</button></p>}
     {loading && <p role="status">Đang kiểm tra phòng hiện tại…</p>}
@@ -191,27 +195,32 @@ function RoomSession({ room, profile, account, onRoom, onExit, logout }: { room:
   const reward = useCallback((id: string) => account.authorized<RaceGold>(
     `/api/v1/multiplayer/matches/${encodeURIComponent(id)}/reward`), [account.authorized]);
 
+  function returnToLobby() {
+    window.location.assign(MAIN_LOBBY_PATH);
+  }
+
   if (match.snapshot) {
     return <>
       <RaceView match={match} multiplayer={{ playerId, roomCode: room.code, name: room.mode === 'QUICK' ? 'Ghép trận nhanh' : 'Phòng riêng',
-        reward, onBack: () => match.finished ? onExit() : setConfirmAbandon(true) }} />
+        reward, onBack: () => match.finished ? returnToLobby() : setConfirmAbandon(true) }} />
       {confirmAbandon && <section className="mp-confirm" role="dialog" aria-labelledby="mp-abandon-title">
         <h2 id="mp-abandon-title">Rời trận đang chơi?</h2><p>Bot có thể tiếp quản quân cờ của bạn.</p>
         {match.message && <p className="notice" role="status">{match.message}</p>}
-        <div><button className="quiet" onClick={() => setConfirmAbandon(false)}>Ở lại</button><button className="primary" data-testid="mp-abandon-confirm" disabled={!match.online || match.sending} onClick={async () => {
-          if (match.finished || await match.abandon()) onExit();
+        <div><button className="quiet" onClick={() => setConfirmAbandon(false)}>Ở lại</button><button className="primary" data-testid="mp-abandon-confirm" disabled={!match.finished && (!match.online || match.sending)} onClick={async () => {
+          if (match.finished || await match.abandon()) returnToLobby();
         }}>Rời trận</button></div>
       </section>}
     </>;
   }
 
   const waiting = room.status === 'WAITING';
+  const syncingMatch = room.status === 'ACTIVE' || room.status === 'STARTING';
   const canEdit = waiting && match.online && !busy;
   const ready = room.members.filter((member) => !member.isBot).every((member) => member.connected && member.ready);
   const canStart = canEdit && host && ready && room.members.length >= 2;
   const connectionStatus = room.status === 'CLOSED' ? 'Phòng đã đóng.' : match.syncing ? 'Đang kết nối lại với phòng…' : waiting ? 'Đang chờ người chơi' : 'Đang mở trận…';
 
-  return <Frame profile={profile} logout={logout}>
+  return <Frame profile={profile} logout={logout} syncingMatch={syncingMatch}>
     <section className="mp-intro mp-room-head"><div><p className="hub-kicker" data-testid="mp-status" role="status">{connectionStatus}</p><h1>{room.mode === 'QUICK' ? 'Ghép trận nhanh' : 'Phòng riêng'}</h1></div>
       {room.mode === 'PRIVATE' && <div className="mp-code"><label htmlFor="mp-display-code">Mã phòng</label><div><input id="mp-display-code" value={room.code} readOnly onFocus={(event) => event.currentTarget.select()} data-testid="mp-room-code" /><button className="quiet" onClick={() => void copyCode()}>{copied ? 'Đã sao chép' : 'Sao chép'}</button></div></div>}
     </section>
@@ -233,7 +242,7 @@ function RoomSession({ room, profile, account, onRoom, onExit, logout }: { room:
       <div className="mp-room-actions">
         {waiting && accountMember && <button className={host ? 'secondary' : 'primary'} data-testid="mp-ready" disabled={!canEdit || !accountMember.connected} onClick={() => void change('/ready', { ready: !accountMember.ready })}>{accountMember.ready ? 'Hủy sẵn sàng' : 'Sẵn sàng'}</button>}
         {waiting && host && <><button className="quiet" data-testid="mp-add-bot" disabled={!canEdit || room.members.length >= 4} onClick={() => void change('/bots')}>Thêm bot</button><button className="primary" data-testid="mp-start" disabled={!canStart} onClick={() => void change('/start')}>Bắt đầu trận</button></>}
-        <button className="quiet mp-exit" data-testid="mp-leave" disabled={busy} onClick={() => room.status === 'CLOSED' ? onExit() : void change('/leave', undefined, true)}>Rời phòng</button>
+        {!syncingMatch && <button className="quiet mp-exit" data-testid="mp-leave" disabled={busy} onClick={() => room.status === 'CLOSED' ? onExit() : void change('/leave', undefined, true)}>Rời phòng</button>}
       </div>
     </section>
   </Frame>;

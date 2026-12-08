@@ -3,6 +3,7 @@ export type Point = readonly [x: number, z: number];
 export const PAWN_STEP_SECONDS = .48;
 const AIR_TIME = .76;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+const previewTurnSeconds = .22;
 
 export function pawnPathSeconds(steps: number) {
   if (steps <= 0) return 0;
@@ -31,5 +32,56 @@ export function samplePawnHop(path: readonly [Point, ...Point[]], seconds: numbe
     leanX: travel < 1 ? (dz / length) * Math.sin(travel * Math.PI) * .17 : 0,
     leanZ: travel < 1 ? (-dx / length) * Math.sin(travel * Math.PI) * .17 : 0,
     landing, done };
+}
+
+export function routeHeading(from: Point, to: Point) {
+  return Math.atan2(to[0] - from[0], to[1] - from[1]);
+}
+
+export function closestEquivalentHeading(heading: number, reference: number) {
+  const difference = heading - reference;
+  return reference + Math.atan2(Math.sin(difference), Math.cos(difference));
+}
+
+type PreviewHop = {
+  path: [Point, Point];
+  fromHeading?: number;
+  heading: number;
+  start: number;
+  takeoff: number;
+  end: number;
+};
+
+export function planPreviewMove(path: readonly Point[], incomingHeading?: number) {
+  const hops: PreviewHop[] = [];
+  const stepSeconds = pawnPathSeconds(path.length - 1) / Math.max(1, path.length - 1);
+  let seconds = 0;
+  let heading = incomingHeading;
+  for (let index = 1; index < path.length; index++) {
+    const from = path[index - 1], to = path[index];
+    if (from[0] === to[0] && from[1] === to[1]) continue;
+    const nextHeading = routeHeading(from, to);
+    const straight = heading !== undefined && Math.cos(nextHeading - heading) > 1 - 1e-8;
+    const takeoff = seconds + (straight ? 0 : previewTurnSeconds);
+    const end = takeoff + stepSeconds;
+    hops.push({ path: [from, to], fromHeading: heading, heading: nextHeading, start: seconds, takeoff, end });
+    heading = nextHeading;
+    seconds = end;
+  }
+  return { hops, seconds, heading, stepSeconds };
+}
+
+export function samplePreviewMove(plan: ReturnType<typeof planPreviewMove>, seconds: number, initialHeading: number) {
+  const hop = plan.hops.find(({ end }) => seconds < end) ?? plan.hops.at(-1);
+  if (!hop) return;
+  const done = seconds >= plan.seconds;
+  const from = hop.fromHeading ?? initialHeading;
+  const delta = closestEquivalentHeading(hop.heading, from) - from;
+  const turnSeconds = hop.takeoff - hop.start;
+  const progress = turnSeconds ? clamp01((seconds - hop.start) / turnSeconds) : 1;
+  const eased = progress * progress * (3 - 2 * progress);
+  const heading = from + delta * eased;
+  const hopSeconds = done ? PAWN_STEP_SECONDS : (seconds - hop.takeoff) * PAWN_STEP_SECONDS / plan.stepSeconds;
+  return { ...samplePawnHop(hop.path, hopSeconds), heading, done };
 }
 

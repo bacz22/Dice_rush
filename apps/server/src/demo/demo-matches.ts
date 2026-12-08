@@ -4,11 +4,10 @@ import type { PrismaClient } from '@prisma/client';
 import { defaultEquipment } from '../progression/inventory.service';
 import { DEMO_RACE_REWARD, raceGold, recentlyRolled } from '../progression/race-gold';
 import { changeGold } from '../wallet/wallet.service';
-import type { CosmeticLoadout } from '@dice-rush/shared-types';
 import { createProceduralRaceBoard, demoTurnLimit, proceduralRaceTurnLimit } from '@dice-rush/game-config';
 import { advanceMatch, createMatch, executeCommand, getSnapshot } from '@dice-rush/game-rules';
 import { parseGameCommand } from '@dice-rush/shared-types';
-import type { Board, CommandErrorCode, GameCommand, GameEventBatch, GameSnapshot, RaceLength, RaceTheme } from '@dice-rush/shared-types';
+import type { Board, CommandErrorCode, CosmeticLoadout, GameCommand, GameEventBatch, GameSnapshot, RaceLength, RaceTheme } from '@dice-rush/shared-types';
 
 export interface DemoOptions {
   random?: (maxExclusive: number) => number;
@@ -221,7 +220,7 @@ export class DemoMatches {
     const { state } = getSnapshot(session.match);
     if (state.deadlineAt === null) {
       if (state.phase === 'FINISHED' && session.accountId) {
-        void this.settle(session).catch(() => this.logger.warn('Solo race gold could not be settled; the result can be retried.'));
+        void this.settle(session).catch(() => this.logger.warn('Demo race gold could not be settled; the result can be retried.'));
       }
       return;
     }

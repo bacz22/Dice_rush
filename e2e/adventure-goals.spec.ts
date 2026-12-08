@@ -3,7 +3,7 @@ import { signIn } from './signed-race';
 
 test('shows the current Adventure stage requirements and live progress above the track', async ({ page }, info) => {
   await signIn(page);
-  await page.goto('/adventure');
+  await page.goto('/adventure?view=map');
   await page.getByTestId('adventure-stage-green-1').click();
   const started = page.waitForResponse((response) => response.url().endsWith('/stages/green-1/start') && response.ok());
   await page.getByTestId('adventure-start').click();

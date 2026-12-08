@@ -54,18 +54,19 @@ function SignGroup({ kind, locations }: { kind: TileSign; locations: Location[] 
   </instancedMesh>;
 }
 
-export function TileSigns3D({ board, spacing, lift, selected }: {
-  board: Board; spacing: number; lift: (x: number, z: number) => number; selected: Set<string>;
+export function TileSigns3D({ board, spacing, lift, selected, collected, passageId }: {
+  board: Board; spacing: number; lift: (x: number, z: number) => number; selected: Set<string>; collected?: ReadonlySet<string>; passageId?: string;
 }) {
   const locations = useMemo(() => {
     const byKind = new Map<TileSign, Location[]>(tileSignKinds.map((kind) => [kind, []]));
     for (const node of board.nodes) {
+      if (node.id === passageId) continue;
       const x = node.x * spacing, z = node.y * spacing;
-      const kind = signForNode(board, node);
+      const kind = signForNode(board, node, collected);
       byKind.get(kind)!.push([x, lift(x, z) + (kind === 'NORMAL' ? .057 : .123), z]);
     }
     return byKind;
-  }, [board, spacing, lift]);
+  }, [board, spacing, lift, collected, passageId]);
   return <>
     {tileSignKinds.map((kind) => {
       const group = locations.get(kind)!;

@@ -10,6 +10,8 @@ import { AuthController, PlayersController } from './account/account.controller'
 import { AuthService } from './account/auth.service';
 import { AdventureController } from './adventure/adventure.controller';
 import { ADVENTURE_OPTIONS, AdventureService, type AdventureOptions } from './adventure/adventure.service';
+import { JourneyController } from './adventure/journey.controller';
+import { JourneyService } from './adventure/journey.service';
 import { Database, DB } from './database';
 import { InventoryService } from './progression/inventory.service';
 import { ProgressionController } from './progression/progression.controller';
@@ -24,7 +26,7 @@ import { MultiplayerGateway } from './multiplayer/multiplayer.gateway';
 export type MultiplayerOptions = { lobby?: MultiplayerLobbyOptions; match?: MultiplayerMatchOptions };
 
 @Module({ controllers: [HealthController, DemoController, AuthController, PlayersController,
-  AdventureController, ProgressionController, WalletController, ShopController, MultiplayerRoomsController, MatchmakingController, MultiplayerRewardController] })
+  AdventureController, JourneyController, ProgressionController, WalletController, ShopController, MultiplayerRoomsController, MatchmakingController, MultiplayerRewardController] })
 export class AppModule {
   static withDemo(options: DemoOptions = {}, adventure: AdventureOptions = {}, multiplayer: MultiplayerOptions = {}): DynamicModule {
     return {
@@ -35,7 +37,7 @@ export class AppModule {
         { provide: ADVENTURE_OPTIONS, useValue: adventure },
         { provide: MULTIPLAYER_LOBBY_OPTIONS, useValue: multiplayer.lobby ?? {} },
         { provide: MULTIPLAYER_MATCH_OPTIONS, useValue: multiplayer.match ?? {} },
-        AuthService, AdventureService, InventoryService, ProgressionService, MultiplayerLobbyService, MultiplayerMatchService, MultiplayerGateway,
+        AuthService, AdventureService, JourneyService, InventoryService, ProgressionService, MultiplayerLobbyService, MultiplayerMatchService, MultiplayerGateway,
       ],
     };
   }

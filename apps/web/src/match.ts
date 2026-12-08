@@ -22,6 +22,7 @@ const errors: Record<string, string> = {
   DEADLINE_PASSED: 'Đã hết thời gian cho thao tác này.',
   INVALID_PATH: 'Nhánh này đã thay đổi. Hãy chọn lại nếu còn lượt.',
   SKILL_UNAVAILABLE: 'Lượt dùng xúc xắc kép đã hết.',
+  INSUFFICIENT_DICE: 'Đã hết xúc xắc. Bạn có thể tiếp tục ở đúng ô này khi xúc xắc hồi lại.',
   NOT_YOUR_TURN: 'Hiện đang là lượt đối thủ.',
   INVALID_PHASE: 'Lượt chơi đã chuyển sang bước tiếp theo.',
   MATCH_ENDED: 'Trận đấu đã kết thúc.',

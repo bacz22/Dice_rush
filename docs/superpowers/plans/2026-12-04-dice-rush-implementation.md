@@ -183,7 +183,7 @@ GDD §2.3, §5.3–5.4, §8–10, §12, §14 và §15.1. Private Room hoàn tấ
 
 `M33` áp dụng trước kiểm thử beta nhiều instance. Một instance local có thể chứng minh đường chơi trước khi làm task này.
 
-**Kết quả Multiplayer cục bộ** — Đã chạy ba ca Chromium của `M25` và `M34`: Private Room 2 người (timeout, tải lại và tung Shield Dice), Private Room 4 người và Quick Match (hủy, vào lại hàng đợi, ghép hai người và có kết quả chung). 96 ca Vitest đạt với PostgreSQL thử nghiệm, gồm khóa tranh chấp giữa worker và lưu kết quả. Chưa nghiệm thu `M33` trên hai server cùng Redis, và chưa dùng kết quả một instance thay cho tải staging ở `P20`.
+**Kết quả Multiplayer cục bộ** — Đã chạy ba ca Chromium của `M25` và `M34`: Private Room 2 người (timeout, tải lại và tung Shield Dice), Private Room 4 người và Quick Match (hủy, vào lại hàng đợi, ghép hai người và có kết quả chung). Kiểm thử PostgreSQL bao gồm khóa tranh chấp giữa worker và lưu kết quả. Ca `M33` chạy hai máy chủ cục bộ cùng Redis và PostgreSQL. Hai yêu cầu tung cùng lượt chỉ áp dụng một lần. Gửi lại yêu cầu đã nhận qua máy chủ còn lại trả cùng kết quả. Đóng máy chủ thứ nhất giữ kết nối ở máy chủ thứ hai, cho phép client mới khôi phục trận và người chơi thực hiện lượt tiếp theo. `P20` vẫn cần kiểm thử tải trên staging.
 
 ## 4. Shop, polish, telemetry và beta
 

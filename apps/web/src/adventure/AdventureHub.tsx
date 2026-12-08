@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dice, GameView } from '../GameView';
-import { errorMessage, newRequestId, type Requester } from '../api';
+import { errorMessage, newRequestId } from '../api';
+import { MAIN_LOBBY_PATH } from '../routes';
 import { createStageStarter, toGameAppearance } from './flow';
 import { equippedAppearance } from '../board-media/style-catalog';
-import { AchievementScreen, CollectionScreen, ProfileDialog, QuestScreen, StageList, Stars } from './Screens';
+import { AchievementScreen, CollectionScreen, ProfileButton, ProfileDialog, QuestScreen, StageList, Stars } from './Screens';
 import type { Achievement, AdventureOutcome, AdventureSession, Cosmetic, Inventory, Profile, QuestList, Stage, Wallet, World } from './types';
 import type { useAccount } from './useAccount';
-import { Lobby } from './Lobby';
+import { useResource } from './useResource';
 import { WalletBar } from './WalletBar';
 import { HubIcon, HubMenuTitle } from './HubMenu';
 import { createShopCheckout, type PurchaseReceipt } from '../shop/checkout';
@@ -16,30 +17,14 @@ import './adventure.css';
 const api = '/api/v1';
 const adventure = `${api}/adventure`;
 const navigation = [
-  ['lobby', 'Sảnh'], ['adventure', 'Bản đồ'], ['quests', 'Nhiệm vụ'],
+  ['adventure', 'Bản đồ'], ['quests', 'Nhiệm vụ'],
   ['achievements', 'Thành tựu'], ['collection', 'Bộ sưu tập'], ['shop', 'Cửa hàng'],
 ] as const;
 type View = (typeof navigation)[number][0];
 
-function useResource<T>(url: string | null, load: Requester) {
-  const [data, setData] = useState<T>();
-  const [failure, setFailure] = useState('');
-  const [revision, setRevision] = useState(0);
-  const reload = useCallback(() => setRevision((value) => value + 1), []);
-
-  useEffect(() => {
-    if (!url) return;
-    const controller = new AbortController();
-    setFailure('');
-    load<T>(url, { signal: controller.signal }).then((response) => {
-      if (!controller.signal.aborted) setData(response);
-    }, (error: unknown) => {
-      if (!controller.signal.aborted) setFailure(errorMessage(error));
-    });
-    return () => controller.abort();
-  }, [url, load, revision]);
-
-  return { data, setData, failure, reload };
+function currentView(): View {
+  const requested = new URLSearchParams(location.search).get('view');
+  return navigation.find(([id]) => id === requested)?.[0] ?? 'adventure';
 }
 
 function ResourceNotice({ failure, reload }: { failure: string; reload: () => void }) {
@@ -47,15 +32,12 @@ function ResourceNotice({ failure, reload }: { failure: string; reload: () => vo
 }
 
 function Logo() {
-  return <a href="/" className="wordmark" aria-label="Dice Rush, về sảnh"><Dice /><span>DICE<span>RUSH</span></span></a>;
+  return <a href={MAIN_LOBBY_PATH} className="wordmark" aria-label="Dice Rush, về sảnh"><Dice /><span>DICE<span>RUSH</span></span></a>;
 }
 
 export default function AdventureHub({ account, profile }: { account: ReturnType<typeof useAccount>; profile: Profile }) {
   const { authorized, reloadProfile } = account;
-  const [view, setView] = useState<View>(() => {
-    const requested = new URLSearchParams(location.search).get('view');
-    return navigation.find(([id]) => id === requested)?.[0] ?? (location.pathname.replace(/\/$/, '') === '/adventure' ? 'adventure' : 'lobby');
-  });
+  const [view, setView] = useState<View>(currentView);
   const [profileOpen, setProfileOpen] = useState(() => new URLSearchParams(location.search).get('view') === 'profile');
   const avatar = useRef<HTMLButtonElement>(null);
   const [worldId, setWorldId] = useState('');
@@ -68,9 +50,11 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
   const results = useRef(new Map<string, Promise<AdventureOutcome>>());
 
   const wallet = useResource<Wallet>(`${api}/wallet`, authorized);
-  const worlds = useResource<World[]>(`${adventure}/worlds`, authorized);
-  const active = useResource<AdventureSession | null>(`${adventure}/matches/active`, authorized);
-  const quests = useResource<QuestList>(view === 'quests' ? `${api}/quests` : null, authorized);
+  const legacyMap = view === 'adventure';
+  const worlds = useResource<World[]>(legacyMap ? `${adventure}/worlds` : null, authorized);
+  const active = useResource<AdventureSession | null>(legacyMap ? `${adventure}/matches/active` : null, authorized);
+  const showQuestStatus = view === 'quests';
+  const quests = useResource<QuestList>(showQuestStatus ? `${api}/quests` : null, authorized);
   const achievements = useResource<{ achievements: Achievement[] }>(view === 'achievements' ? `${api}/achievements` : null, authorized);
   const inventory = useResource<Inventory>(`${api}/inventory`, authorized);
   const world = worlds.data?.find(({ id }) => id === worldId) ?? worlds.data?.[0];
@@ -79,12 +63,25 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
   const stage = stageDetails.data?.id === selected?.id ? stageDetails.data : selected;
 
   useEffect(() => {
-    if (view !== 'quests' || !quests.data) return;
+    if (!showQuestStatus || !quests.data) return;
     const untilReset = new Date(quests.data.resetAt).getTime() - Date.now();
     if (!Number.isFinite(untilReset)) return;
     const timer = window.setTimeout(quests.reload, Math.max(0, untilReset) + 250);
     return () => window.clearTimeout(timer);
-  }, [view, quests.data, quests.reload]);
+  }, [showQuestStatus, quests.data, quests.reload]);
+
+  useEffect(() => {
+    function syncLocation() {
+      setView(currentView());
+      setGame(null);
+      setConfirmAbandon(false);
+      setNotice('');
+      setProfileOpen(new URLSearchParams(location.search).get('view') === 'profile');
+      active.reload();
+    }
+    window.addEventListener('popstate', syncLocation);
+    return () => window.removeEventListener('popstate', syncLocation);
+  }, [active.reload]);
 
   const refreshProgress = useCallback(() => {
     wallet.reload();
@@ -116,6 +113,11 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
   }, [authorized, gameId, refreshProgress]);
 
   function select(next: View) {
+    const url = new URL(location.href);
+    url.pathname = '/adventure';
+    url.searchParams.delete('resume');
+    url.searchParams.set('view', next === 'adventure' ? 'map' : next);
+    if (url.href !== location.href) window.history.pushState(null, '', url);
     setView(next);
     setConfirmAbandon(false);
     setNotice('');
@@ -137,12 +139,21 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
     }
   }
 
-  function enter(session: AdventureSession) {
+  const enter = useCallback((session: AdventureSession) => {
     setWorldId(session.stage.worldId);
     setStageId(session.stage.id);
     setGame(session);
     setConfirmAbandon(false);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (view !== 'adventure' || active.data === undefined) return;
+    const url = new URL(location.href);
+    if (url.searchParams.get('resume') !== '1') return;
+    url.searchParams.delete('resume');
+    window.history.replaceState(window.history.state, '', url);
+    if (active.data) enter(active.data);
+  }, [active.data, enter, view]);
 
   function startStage(id: string) {
     void run(async () => {
@@ -203,27 +214,22 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
     onBack: () => { setGame(null); select('adventure'); refreshProgress(); },
   }} />;
 
-  const inLobby = view === 'lobby';
-  const initials = profile.displayName.trim().split(/\s+/).slice(-2).map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('vi') || 'DR';
-  return <div className={`app-shell dashboard-shell${inLobby ? ' dashboard-lobby' : ' dashboard-section'}`}>
-    <header className="topbar hub-topbar">
-      <Logo />
-      <div className="hub-account">
-        <WalletBar wallet={wallet.data} failure={wallet.failure} reload={wallet.reload} />
-        <button type="button" ref={avatar} className="lobby-profile" onClick={() => setProfileOpen(true)}
-          data-testid="nav-profile" aria-label="Hồ sơ người chơi" aria-haspopup="dialog" aria-expanded={profileOpen}>
-          <span className="lobby-profile-name"><strong>{profile.displayName}</strong><small>Cấp {profile.level}</small></span>
-          <span className="lobby-avatar" aria-hidden="true">{initials}</span>
-        </button>
-      </div>
-    </header>
+  const accountControls = <div className="hub-account">
+    <WalletBar wallet={wallet.data} failure={wallet.failure} reload={wallet.reload} legacyEnergy={legacyMap} />
+    <ProfileButton profile={profile} buttonRef={avatar} open={profileOpen} onOpen={() => setProfileOpen(true)} />
+  </div>;
+  const feedback = notice && <p className={`hub-message ${failed ? 'notice' : 'success-note'}`} role={failed ? 'alert' : 'status'}>{notice}</p>;
+
+  return <div className="app-shell dashboard-shell dashboard-section">
+    <header className="topbar hub-topbar"><Logo />{accountControls}</header>
     <nav className="hub-nav" aria-label="Điều hướng Adventure">
-      {navigation.map(([id, label]) => <button key={id} data-testid={`nav-${id}`} aria-current={view === id ? 'page' : undefined} onClick={() => select(id)}><HubIcon name={id} /><span>{label}</span></button>)}
+      <a href={MAIN_LOBBY_PATH} data-testid="nav-lobby"><HubIcon name="lobby" /><span>Sảnh</span></a>
+      {navigation.map(([id, label]) => id === 'adventure' && !legacyMap
+        ? <a key={id} href="/adventure" data-testid="nav-adventure"><HubIcon name={id} /><span>Adventure</span></a>
+        : <button key={id} data-testid={`nav-${id}`} aria-current={view === id ? 'page' : undefined} onClick={() => select(id)}><HubIcon name={id} /><span>{label}</span></button>)}
     </nav>
-    <main className="hub-main" id="hub-main">
-      {notice && <p className={`hub-message ${failed ? 'notice' : 'success-note'}`} role={failed ? 'alert' : 'status'}>{notice}</p>}
-      {view === 'lobby' && <Lobby profile={profile} inventory={inventory.data} continues={Boolean(active.data)}
-        adventure={() => select('adventure')} collection={() => select('collection')} />}
+    <main className="hub-main" id="hub-main" tabIndex={-1}>
+      {feedback}
       {view === 'adventure' && <section className="hub-menu-screen hub-map-screen" data-menu-tone="adventure">
         <HubMenuTitle icon="adventure" title="Bản đồ Adventure" aside={worlds.data ? <strong>{worlds.data.length} thế giới</strong> : undefined}>
           Chọn thế giới, xem mục tiêu và vượt từng chặng để thu thập sao.

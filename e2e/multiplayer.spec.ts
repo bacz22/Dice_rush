@@ -73,8 +73,10 @@ test('centers the leave-race confirmation on desktop and mobile', async ({ brows
     await guest.page.getByTestId('mp-join-code').fill(await code.inputValue());
     await guest.page.getByTestId('mp-join-room').click();
     await expect(guest.page.getByTestId('mp-room-code')).toBeVisible();
+    await expect(guest.page.getByTestId('effect-settings-open')).toHaveCount(0);
     await Promise.all([host, guest].map(({ page }) => page.getByTestId('mp-ready').click()));
     await host.page.getByTestId('mp-start').click();
+    await expect(guest.page.getByTestId('effect-settings-open')).toBeVisible();
     await guest.page.getByTestId('mp-game-back').click();
     const confirm = guest.page.getByRole('dialog', { name: 'Rời trận đang chơi?' });
     await expect(confirm).toBeVisible();
@@ -89,6 +91,11 @@ test('centers the leave-race confirmation on desktop and mobile', async ({ brows
     await confirm.getByRole('button', { name: 'Ở lại' }).click();
     await expect(confirm).toHaveCount(0);
     await expect(guest.page.getByTestId('mp-game-back')).toBeVisible();
+    await guest.page.getByTestId('mp-game-back').click();
+    await confirm.getByTestId('mp-abandon-confirm').click();
+    await expect(guest.page).toHaveURL(new URL('/?view=modes', baseURL!).href);
+    await expect(guest.page.getByTestId('lobby-mode-screen')).toBeVisible();
+    await expect(host.page.getByTestId('current-turn')).toBeVisible();
   } finally {
     await Promise.all([host, guest].map(({ context }) => context.close()));
   }
@@ -127,6 +134,9 @@ for (const count of [2, 4]) {
         await expect(host.getByTestId('current-turn')).toHaveAttribute('data-turn-number', '3');
       }
       await finishRace(pages);
+      await host.getByTestId('mp-result-back').click();
+      await expect(host).toHaveURL(new URL('/?view=modes', baseURL!).href);
+      await expect(host.getByTestId('lobby-mode-screen')).toBeVisible();
     } finally {
       await Promise.all(clients.map(({ context }) => context.close()));
     }
@@ -153,7 +163,7 @@ test('Quick Match matches two waiting browsers and shows a shared result', async
 test('Private Room preserves the mobile lobby and race after rotation and reload', async ({ browser, baseURL }) => {
   const host = await enter(browser, baseURL!, 'Mobile Host');
   try {
-    const guest = await enter(browser, baseURL!, 'Mobile Guest', { viewport: { width: 390, height: 844 }, hasTouch: true });
+    const guest = await enter(browser, baseURL!, 'Mobile Guest', { viewport: { width: 844, height: 390 }, hasTouch: true });
     try {
       await host.page.getByTestId('mp-create-room').click();
       const roomCode = host.page.getByTestId('mp-room-code');
@@ -163,11 +173,16 @@ test('Private Room preserves the mobile lobby and race after rotation and reload
       await guest.page.getByTestId('mp-join-room').tap();
       await expect(guest.page.getByTestId('mp-room-code')).toHaveValue(code);
 
-      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
-        await guest.page.setViewportSize(viewport);
-        await expect(guest.page.getByTestId('mp-ready')).toBeEnabled();
-        await expect.poll(() => guest.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
-      }
+      const rotate = guest.page.getByTestId('rotate-device');
+      await guest.page.setViewportSize({ width: 390, height: 844 });
+      await expect(rotate).toBeVisible();
+      await expect(guest.page.locator('.orientation-game')).toHaveAttribute('inert', '');
+      await expect(rotate.getByRole('heading', { name: 'Xoay ngang điện thoại' })).toBeFocused();
+      await guest.page.setViewportSize({ width: 844, height: 390 });
+      await expect(rotate).toBeHidden();
+      await expect(guest.page.getByTestId('mp-ready')).toBeEnabled();
+      await expect(guest.page.getByTestId('mp-room-code')).toHaveValue(code);
+      await expect.poll(() => guest.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 
       await guest.page.reload();
       await expect(guest.page.getByTestId('mp-room-code')).toHaveValue(code);
@@ -183,7 +198,11 @@ test('Private Room preserves the mobile lobby and race after rotation and reload
       const turn = guest.page.getByTestId('current-turn');
       await expect(turn).toHaveAttribute('data-turn-number', '1');
       await guest.page.setViewportSize({ width: 390, height: 844 });
+      await expect(rotate).toBeVisible();
       await guest.page.reload();
+      await expect(rotate).toBeVisible();
+      await guest.page.setViewportSize({ width: 844, height: 390 });
+      await expect(rotate).toBeHidden();
       await expect(turn).toBeVisible();
       await expect.poll(() => guest.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
       await expect(guest.page.getByTestId('roll-normal')).toBeEnabled({ timeout: 18_000 });

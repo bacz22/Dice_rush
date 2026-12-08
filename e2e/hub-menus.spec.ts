@@ -13,7 +13,7 @@ for (const viewport of [{ width: 1904, height: 927 }, { width: 390, height: 844 
   test(`all five lobby menus have a themed screen at ${viewport.width}px`, async ({ page }, info) => {
     await page.setViewportSize(viewport);
     await signIn(page);
-    await page.goto('/');
+    await page.goto('/adventure?view=map');
     for (const [id, title] of menus) {
       const button = page.getByTestId('nav-' + id);
       await expect(button.locator('svg')).toBeVisible();

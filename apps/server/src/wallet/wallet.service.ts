@@ -1,13 +1,15 @@
 import { ConflictException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, Wallet } from '@prisma/client';
 import { lockPlayer } from '../database';
-import { ENERGY_CAP, ENERGY_INTERVAL, recoverEnergy } from './energy';
+import { ENERGY_CAP, ENERGY_INTERVAL, recoverEnergy, recoverSupply } from './energy';
 
 type Tx = Prisma.TransactionClient;
-type Currency = 'GOLD' | 'ENERGY';
+type Currency = 'GOLD' | 'ENERGY' | 'DICE';
+export const DICE_CAP = 25;
+export const DICE_INTERVAL = 10 * 60_000;
 
 export function ensureWallet(tx: Tx, playerId: string, now: Date = new Date()) {
-  return tx.wallet.upsert({ where: { playerId }, create: { playerId, energyUpdatedAt: now }, update: {} });
+  return tx.wallet.upsert({ where: { playerId }, create: { playerId, energyUpdatedAt: now, diceUpdatedAt: now }, update: {} });
 }
 
 function findEntry(tx: Tx, playerId: string, currency: Currency, reason: string, referenceId: string) {
@@ -21,19 +23,56 @@ function recordEntry(tx: Tx, playerId: string, currency: Currency, reason: strin
 // Caller holds the player lock for the Adventure operation or a wallet read.
 export async function readWallet(tx: Tx, playerId: string, now: Date = new Date()) {
   const wallet = await ensureWallet(tx, playerId, now);
+  const energy = await refreshEnergy(tx, wallet, now);
+  const dice = await refreshDice(tx, wallet, now);
+  return { gold: wallet.gold, energy: energy.energy, energyCap: ENERGY_CAP, nextEnergyAt: energy.nextEnergyAt,
+    dice: dice.balance, diceCap: DICE_CAP, nextDiceAt: dice.nextAt };
+}
+
+async function refreshEnergy(tx: Tx, wallet: Wallet, now: Date) {
+  const { playerId } = wallet;
   const recovery = recoverEnergy(wallet.energy, wallet.energyUpdatedAt, now);
   if (recovery.energy !== wallet.energy) {
     await tx.wallet.update({ where: { playerId }, data: { energy: recovery.energy, energyUpdatedAt: recovery.anchor } });
     await recordEntry(tx, playerId, 'ENERGY', 'ENERGY_REGEN', wallet.energyUpdatedAt.toISOString(), recovery.energy - wallet.energy, recovery.energy, now);
   }
-  return { gold: wallet.gold, energy: recovery.energy, energyCap: ENERGY_CAP, nextEnergyAt: recovery.nextEnergyAt };
+  return recovery;
+}
+
+async function refreshDice(tx: Tx, wallet: Wallet, now: Date) {
+  const { playerId } = wallet;
+  const recovery = recoverSupply(wallet.dice, wallet.diceUpdatedAt, now, DICE_CAP, DICE_INTERVAL);
+  if (recovery.balance !== wallet.dice) {
+    await tx.wallet.update({ where: { playerId }, data: { dice: recovery.balance, diceUpdatedAt: recovery.anchor } });
+    await recordEntry(tx, playerId, 'DICE', 'DICE_REGEN', wallet.diceUpdatedAt.toISOString(), recovery.balance - wallet.dice, recovery.balance, now);
+  }
+  return recovery;
+}
+
+// Journey commands call these inside the player lock and persist state with the same transaction.
+export async function spendJourneyDice(tx: Tx, playerId: string, requestId: string, now: Date): Promise<boolean> {
+  const dice = await refreshDice(tx, await ensureWallet(tx, playerId, now), now);
+  if (dice.balance === 0) return false;
+  const remaining = dice.balance - 1;
+  await tx.wallet.update({ where: { playerId }, data: { dice: remaining, diceUpdatedAt: dice.nextAt === null ? now : dice.anchor } });
+  await recordEntry(tx, playerId, 'DICE', 'JOURNEY_ROLL', requestId, -1, remaining, now);
+  return true;
+}
+
+export async function awardJourneyDice(tx: Tx, playerId: string, referenceId: string, now: Date): Promise<0 | 1> {
+  const dice = await refreshDice(tx, await ensureWallet(tx, playerId, now), now);
+  if (dice.balance === DICE_CAP) return 0;
+  const balance = dice.balance + 1;
+  await tx.wallet.update({ where: { playerId }, data: { dice: balance, diceUpdatedAt: balance === DICE_CAP ? now : dice.anchor } });
+  await recordEntry(tx, playerId, 'DICE', 'JOURNEY_PICKUP', referenceId, 1, balance, now);
+  return 1;
 }
 
 export async function spendEnergy(tx: Tx, playerId: string, referenceId: string, now: Date = new Date()): Promise<void> {
   await lockPlayer(tx, playerId);
   const reason = 'ADVENTURE_START';
   if (await findEntry(tx, playerId, 'ENERGY', reason, referenceId)) return;
-  const wallet = await readWallet(tx, playerId, now);
+  const wallet = await refreshEnergy(tx, await ensureWallet(tx, playerId, now), now);
   if (wallet.energy <= 0) throw new ConflictException({ code: 'INSUFFICIENT_ENERGY', message: 'Not enough Energy' });
   const anchor = wallet.nextEnergyAt === null ? now : new Date(wallet.nextEnergyAt - ENERGY_INTERVAL);
   const remaining = wallet.energy - 1;

@@ -50,6 +50,7 @@ describe('demo HTTP API', () => {
     const created = await fetch(`${base}/api/demo/matches`, { method: 'POST' });
     expect(created.status).toBe(201);
     const { token, snapshot } = await created.json();
+    expect(snapshot.state.players.map(({ isBot }: { isBot: boolean }) => isBot)).toEqual([false, true]);
     const path = `${base}/api/demo/matches/${snapshot.matchId}`;
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     expect((await fetch(path)).status).toBe(404);

@@ -23,6 +23,7 @@ export const ADVENTURE_OPTIONS = Symbol('ADVENTURE_OPTIONS');
 export type AdventureOptions = {
   now?: () => Date;
   random?: (maxExclusive: number) => number;
+  journeyRandom?: (maxExclusive: number) => number;
   createSeed?: () => number;
   createBoard?: (authored: Board) => Board;
   rollWindowMs?: number;

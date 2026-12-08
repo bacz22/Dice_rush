@@ -19,8 +19,7 @@ test('Gold shop confirms the price, debits once and keeps ownership after reload
     const login = await page.request.post('/api/v1/auth/login', { data: credentials });
     expect(login.ok()).toBeTruthy();
 
-    await page.goto('/adventure');
-    await page.getByTestId('nav-shop').click();
+    await page.goto('/adventure?view=shop');
     await page.getByTestId('shop-item-pawn-jade').click();
     const buy = page.getByTestId('shop-buy-pawn-jade');
     const gold = page.getByTestId('wallet-gold');

@@ -25,6 +25,7 @@ model User {
   ledger       WalletTransaction[]
   progress     AdventureProgress[]
   matches      AdventureMatch[]
+  journey      AdventureJourney?
   quests       QuestProgress[]
   questEvents  QuestEvent[]
   achievements PlayerAchievement[]
@@ -66,6 +67,8 @@ model Wallet {
   gold            Int      @default(0)
   energy          Int      @default(10)
   energyUpdatedAt DateTime @default(now())
+  dice            Int      @default(25)
+  diceUpdatedAt   DateTime @default(now())
 
   @@map("wallets")
 }
@@ -151,6 +154,17 @@ model AdventureMatch {
   @@unique([playerId, startRequestId])
   @@index([status, deadlineAt])
   @@map("adventure_matches")
+}
+
+model AdventureJourney {
+  id       String @id @default(uuid())
+  playerId String @unique
+  user     User   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  game     Json
+  batches  Json
+  receipts Json
+
+  @@map("adventure_journeys")
 }
 
 model QuestProgress {

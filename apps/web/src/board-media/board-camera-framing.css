@@ -1,0 +1,3 @@
+@media (prefers-reduced-motion: no-preference) {
+  .flat-board[data-camera-framing='balanced'] { transition: translate 180ms ease-out; }
+}

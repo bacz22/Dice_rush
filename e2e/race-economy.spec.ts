@@ -29,8 +29,9 @@ test('a completed signed-in race earns Gold, then paid map and pawn equip for th
         schedule(fn, ms === 920 ? 120 : ms, ...args)) as typeof window.setTimeout;
     });
     await page.goto('/');
-    await expect(page.getByTestId('wallet-gold')).toHaveAttribute('data-value', '0');
     await page.getByTestId('lobby-mode-open').click();
+    await expect(page.getByTestId('wallet-gold')).toHaveAttribute('data-value', '0');
+    await page.getByTestId('lobby-bot').click();
     await page.getByTestId('lobby-play-short').click();
     await expect(page.locator('[data-map-theme]')).toHaveAttribute('data-map-theme', 'forest');
     const matchResult = page.getByTestId('match-result');
@@ -68,7 +69,7 @@ test('a completed signed-in race earns Gold, then paid map and pawn equip for th
     await page.getByRole('link', { name: 'Dice Rush, về sảnh' }).click();
     await expect(page.getByTestId('race-loadout')).toHaveAttribute('data-board', 'board-frost');
     await expect(page.getByTestId('race-loadout')).toHaveAttribute('data-pawn', 'pawn-jade');
-    await page.getByTestId('lobby-mode-open').click();
+    await page.getByTestId('lobby-bot').click();
     await page.getByTestId('lobby-play-short').click();
     const course = page.locator('[data-map-theme]');
     await expect(course).toHaveAttribute('data-map-theme', 'frost');

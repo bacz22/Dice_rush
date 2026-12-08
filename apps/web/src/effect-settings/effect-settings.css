@@ -1,0 +1,207 @@
+.effect-settings-trigger,
+.effect-settings-close,
+.effect-sound-toggle,
+.effect-sound-preview {
+  font: inherit;
+  cursor: pointer;
+}
+
+.effect-settings-trigger {
+  display: grid;
+  box-sizing: border-box;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  padding: 0;
+  color: #ffe0a2;
+  background: linear-gradient(155deg, #3b5447, #182b23 74%);
+  border: 1px solid #d4ad698c;
+  border-radius: 17px;
+  box-shadow: inset 0 1px #ffebba32, 0 5px 14px #0c181a63;
+  pointer-events: auto;
+  transition: color 160ms, background-color 160ms, border-color 160ms, transform 160ms;
+}
+
+.effect-settings-trigger:hover,
+.effect-settings-trigger[aria-expanded='true'] {
+  color: #fff4d8;
+  background: #3b5344;
+  border-color: #f9d28a;
+  transform: translateY(-1px);
+}
+
+.effect-settings-trigger svg { width: 23px; height: 23px; }
+
+.effect-settings-trigger--hub {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--preview-ready-top) + 58px);
+  right: max(var(--preview-edge), env(safe-area-inset-right));
+}
+
+.effect-settings-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(456px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #ba9a62;
+  border-radius: 22px;
+  color: #fff4db;
+  background: #172922;
+  box-shadow: 0 20px 72px #050e0bdd;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.effect-settings-dialog::backdrop { background: #091610b5; backdrop-filter: blur(3px); }
+
+.effect-settings-content {
+  display: grid;
+  gap: 19px;
+  padding: 20px;
+  background: radial-gradient(ellipse at 15% 0, #455a447d, transparent 66%), linear-gradient(150deg, #223b31, #162820 73%);
+}
+
+.effect-settings-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e5ca8c36;
+}
+
+.effect-settings-heading h2 { margin: 0; font-size: clamp(1.19rem, 5vw, 1.53rem); line-height: 1.1; letter-spacing: -.035em; }
+
+.effect-settings-emblem,
+.effect-sound-emblem {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border: 1px solid #dfb86a66;
+  border-radius: 11px;
+  background: #fbd99113;
+  color: #ffe0a2;
+}
+
+.effect-settings-emblem svg, .effect-sound-emblem svg { width: 21px; height: 21px; }
+.effect-settings-close {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #ddf5dc29;
+  border-radius: 10px;
+  background: #dceada0c;
+  color: #fff2d4;
+}
+.effect-settings-close:hover { background: #dceada22; }
+.effect-settings-close svg { width: 21px; height: 21px; }
+
+.effect-quality { min-width: 0; margin: 0; padding: 0; border: 0; }
+.effect-quality legend { margin-bottom: 9px; padding: 0; color: #f4e8cd; font-size: .88rem; font-weight: 760; }
+.effect-quality-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.effect-quality-option { display: grid; position: relative; min-width: 0; cursor: pointer; }
+.effect-quality-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.effect-quality-card {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid #c1dfc238;
+  border-radius: 12px;
+  background: #bcd6be0b;
+}
+.effect-quality-card strong { font-size: .94rem; }
+.effect-quality-card small, .effect-sound-label small { color: #ccdaca; font-size: .74rem; line-height: 1.25; }
+.effect-quality-option:hover .effect-quality-card { background: #c7dfc71b; }
+.effect-quality-option input:checked + .effect-quality-card {
+  background: linear-gradient(155deg, #ddbb7036, #8d875226);
+  border-color: #e9c178;
+  box-shadow: inset 0 1px #ffefb02b;
+  color: #ffe2a6;
+}
+.effect-quality-bars { display: flex; align-items: end; gap: 3px; height: 18px; color: #e1bb74; }
+.effect-quality-bars i { width: 4px; border-radius: 2px; background: currentColor; }
+.effect-quality-bars i:nth-child(1) { height: 6px; }
+.effect-quality-bars i:nth-child(2) { height: 11px; }
+.effect-quality-bars i:nth-child(3) { height: 17px; }
+.effect-quality-bars[data-bars='1'] i:nth-child(n+2), .effect-quality-bars[data-bars='2'] i:nth-child(3) { opacity: .23; }
+
+.effect-sound {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'icon label switch' '. preview preview' '. status status';
+  align-items: center;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid #c6dcc438;
+  border-radius: 13px;
+  background: #0f211bb0;
+}
+.effect-sound-emblem { grid-area: icon; width: 35px; height: 35px; }
+.effect-sound-label { grid-area: label; display: grid; gap: 3px; }
+.effect-sound-label strong { font-size: .88rem; }
+.effect-sound-toggle {
+  grid-area: switch;
+  display: flex;
+  align-items: center;
+  width: 50px;
+  height: 29px;
+  padding: 3px;
+  border: 1px solid #bdd2bb6b;
+  border-radius: 99px;
+  background: #2b473c;
+}
+.effect-sound-toggle span { width: 21px; height: 21px; border-radius: 50%; background: #d0dcca; transition: translate 160ms ease; }
+.effect-sound-toggle[aria-checked='true'] { background: #f1cd83; border-color: #ffe3a1; }
+.effect-sound-toggle[aria-checked='true'] span { background: #2a392b; translate: 20px 0; }
+.effect-sound-preview {
+  grid-area: preview;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 3px 9px;
+  border: 1px solid #e9c37b70;
+  border-radius: 8px;
+  background: #ecc67515;
+  color: #ffe1a6;
+  font-size: .78rem;
+  font-weight: 740;
+}
+.effect-sound-preview svg { width: 15px; height: 15px; }
+.effect-sound-preview:hover:not(:disabled) { background: #ecc6752e; }
+.effect-sound :disabled { opacity: .55; cursor: default; }
+.effect-sound-status { grid-area: status; color: #d2e2ce; font-size: .75rem; }
+.effect-sound-status:empty { display: none; }
+
+.effect-settings-trigger:focus-visible,
+.effect-settings-content button:focus-visible,
+.effect-quality-option input:focus-visible + .effect-quality-card {
+  outline: 2px solid #ffe19a;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .effect-settings-dialog[open] { animation: effect-settings-in 180ms ease-out both; }
+  @keyframes effect-settings-in { from { opacity: 0; transform: translateY(7px) scale(.99); } to { opacity: 1; transform: none; } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .effect-settings-trigger, .effect-sound-toggle span { transition: none; }
+}
+
+@media (max-height: 430px), (max-width: 440px) {
+  .effect-settings-content { padding: 14px; gap: 14px; }
+  .effect-settings-heading { padding-bottom: 9px; }
+  .effect-quality-card { padding: 8px 7px; }
+}

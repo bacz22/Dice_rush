@@ -3,10 +3,11 @@ import { signIn } from './signed-race';
 
 test('avatar opens a profile popup without replacing the map or its selected stage', async ({ page }, info) => {
   await signIn(page);
-  await page.goto('/adventure');
+  await page.goto('/adventure?view=map');
   const nav = page.getByRole('navigation', { name: 'Điều hướng Adventure' });
   const avatar = page.getByTestId('nav-profile');
-  await expect(nav.getByRole('button')).toHaveCount(6);
+  await expect(nav.getByRole('button')).toHaveCount(5);
+  await expect(nav.getByRole('link', { name: 'Sảnh', exact: true })).toHaveAttribute('href', '/?view=modes');
   await expect(nav.getByText('Hồ sơ', { exact: true })).toHaveCount(0);
   await expect(nav.getByText('Nhiều người', { exact: true })).toHaveCount(0);
   const stage = page.getByTestId('adventure-stage-green-2');
@@ -38,8 +39,11 @@ test('avatar opens a profile popup without replacing the map or its selected sta
   await page.mouse.click(2, 2);
   await expect(profile).toHaveCount(0);
   await nav.getByTestId('nav-lobby').click();
-  await page.getByTestId('lobby-mode-open').click();
-  const modes = page.getByRole('dialog', { name: 'Chọn chế độ' });
-  await modes.getByTestId('lobby-multiplayer').click();
+  await expect(page).toHaveURL(/\/\?view=modes$/);
+  await expect(page.getByTestId('lobby-mode-screen')).toBeVisible();
+  await page.getByTestId('lobby-multiplayer').click();
   await expect(page).toHaveURL(/\/multiplayer$/);
+  await page.getByRole('link', { name: 'Về sảnh', exact: true }).click();
+  await expect(page).toHaveURL(/\/\?view=modes$/);
+  await expect(page.getByTestId('lobby-mode-screen')).toBeVisible();
 });

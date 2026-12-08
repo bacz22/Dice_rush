@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { GameEvent } from '@dice-rush/shared-types';
+import { useEffectSettings } from '../effect-settings/preferences';
 import type { TileImpact } from './tile-impacts';
 
 type Sound = 'roll' | 'boost' | 'trap' | 'coin' | 'mystery' | 'shield' | 'finish';
 type PlaybackEvent = { key: string; event: GameEvent };
 type Tone = readonly [frequency: number, duration: number, offset: number];
 type AudioBus = { context: AudioContext; volume: GainNode };
-const preferenceKey = 'dice-rush.sound-enabled';
+const gainLevel = 0.32;
 const tones: Record<Sound, { wave: OscillatorType; notes: readonly Tone[] }> = {
   roll: { wave: 'triangle', notes: [[147, 0.055, 0], [196, 0.055, 0.05], [261.63, 0.09, 0.1]] },
   boost: { wave: 'triangle', notes: [[293.66, 0.12, 0], [440, 0.16, 0.08]] },
@@ -32,9 +33,33 @@ export function gameSound(event: GameEvent): Sound | null {
   return null;
 }
 
-function soundEnabled() {
-  try { return typeof window !== 'undefined' && window.localStorage.getItem(preferenceKey) === '1'; }
-  catch { return false; }
+function audioContext() {
+  return typeof window === 'undefined' ? undefined : window.AudioContext;
+}
+
+function createBus(): AudioBus | null {
+  const AudioContext = audioContext();
+  if (!AudioContext) return null;
+  const context = new AudioContext();
+  try {
+    const volume = context.createGain();
+    volume.gain.value = gainLevel;
+    volume.connect(context.destination);
+    return { context, volume };
+  } catch (error) {
+    void context.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+function useAudioBus() {
+  const nodes = useRef<AudioBus | null>(null);
+  useEffect(() => () => {
+    const current = nodes.current;
+    nodes.current = null;
+    if (current && current.context.state !== 'closed') void current.context.close().catch(() => undefined);
+  }, []);
+  return nodes;
 }
 
 function play(audio: AudioBus, sound: Sound) {
@@ -58,43 +83,36 @@ function play(audio: AudioBus, sound: Sound) {
 }
 
 export function useGameplayAudio(events: readonly PlaybackEvent[], scope: string | null) {
-  const [enabled, setEnabled] = useState(soundEnabled);
+  const { soundEnabled: enabled, setSoundEnabled } = useEffectSettings();
   const cursor = useRef<{ scope: string | null; key: string | undefined }>({ scope, key: events.at(-1)?.key });
-  const nodes = useRef<AudioBus | null>(null);
+  const nodes = useAudioBus();
   const onImpact = useCallback(({ kind }: TileImpact) => {
     const bus = nodes.current;
     if (!enabled || !bus || bus.context.state !== 'running') return;
     const sound = { BOOST: 'boost', TRAP: 'trap', COIN: 'coin', MYSTERY: 'mystery', SHIELD: 'shield' } as const;
     play(bus, sound[kind]);
-  }, [enabled]);
+  }, [enabled, nodes]);
 
   const unlock = useCallback(() => {
-    if (typeof window === 'undefined' || typeof window.AudioContext === 'undefined') return;
     try {
-      if (!nodes.current) {
-        const context = new window.AudioContext();
-        const volume = context.createGain();
-        volume.gain.value = 0.32;
-        volume.connect(context.destination);
-        nodes.current = { context, volume };
-      }
-      const { context, volume } = nodes.current;
-      volume.gain.value = 0.32;
-      if (context.state === 'suspended') void context.resume().catch(() => undefined);
+      const bus = nodes.current ??= createBus();
+      if (!bus) return;
+      bus.volume.gain.value = gainLevel;
+      if (bus.context.state === 'suspended') void bus.context.resume().catch(() => undefined);
     } catch {
       // Browsers without an available audio output can still play the match.
     }
-  }, []);
+  }, [nodes]);
 
   const toggle = useCallback(() => {
     const next = !enabled;
-    setEnabled(next);
-    try { window.localStorage.setItem(preferenceKey, next ? '1' : '0'); } catch { /* private storage disabled */ }
+    setSoundEnabled(next);
     if (next) unlock();
     else if (nodes.current) nodes.current.volume.gain.value = 0;
-  }, [enabled, unlock]);
+  }, [enabled, nodes, setSoundEnabled, unlock]);
 
   useEffect(() => {
+    if (nodes.current) nodes.current.volume.gain.value = enabled ? gainLevel : 0;
     if (!enabled) return;
     window.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
@@ -102,13 +120,7 @@ export function useGameplayAudio(events: readonly PlaybackEvent[], scope: string
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, [enabled, unlock]);
-
-  useEffect(() => () => {
-    const current = nodes.current;
-    nodes.current = null;
-    if (current) void current.context.close().catch(() => undefined);
-  }, []);
+  }, [enabled, nodes, unlock]);
 
   useEffect(() => {
     const previous = cursor.current;
@@ -123,7 +135,24 @@ export function useGameplayAudio(events: readonly PlaybackEvent[], scope: string
       sound = gameSound(event) ?? sound;
     }
     if (sound) play(audio, sound);
-  }, [events, scope, enabled]);
+  }, [events, scope, enabled, nodes]);
 
-  return { enabled, toggle, onImpact, supported: typeof window !== 'undefined' && typeof window.AudioContext !== 'undefined' };
+  return { enabled, toggle, onImpact, supported: typeof audioContext() === 'function' };
+}
+
+export function useEffectSoundPreview() {
+  const nodes = useAudioBus();
+  const playPreview = useCallback(async () => {
+    try {
+      const bus = nodes.current ??= createBus();
+      if (!bus || bus.context.state === 'closed') return false;
+      if (bus.context.state !== 'running') await bus.context.resume();
+      if (nodes.current !== bus || bus.context.state !== 'running') return false;
+      play(bus, 'roll');
+      return true;
+    } catch {
+      return false;
+    }
+  }, [nodes]);
+  return { supported: typeof audioContext() === 'function', playPreview };
 }

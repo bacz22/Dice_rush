@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { errorMessage, RequestError } from '../api';
 import { slots } from './flow';
 import { HubIcon, HubMenuTitle } from './HubMenu';
@@ -17,10 +17,25 @@ export function Stars({ count }: { count: number }) {
   return <span className="star-line" aria-label={`${count} trên 3 sao`}>{'★'.repeat(count)}<span>{'☆'.repeat(3 - count)}</span></span>;
 }
 
-export function AuthScreen({ login, register }: {
+type AuthPanelProps = {
   login: (values: { email: string; password: string }) => Promise<void>;
   register: (values: { email: string; password: string; displayName: string }) => Promise<unknown>;
-}) {
+};
+
+export function AuthScreen(props: AuthPanelProps) {
+  return <main id="hub-main" className="auth-layout">
+    <section className="auth-art auth-art-game">
+      <div className="route-decoration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
+      <SectionTitle eyebrow="Dice Rush · Đua cờ theo lượt" title="Mỗi ván, một đường đua.">
+        Tung xúc xắc, chọn lối rẽ và về đích để kiếm vàng. Tạo tài khoản để lưu tiến độ và bộ skin của bạn.
+      </SectionTitle>
+      <MapCover id="board-classic" />
+    </section>
+    <AuthPanel {...props} />
+  </main>;
+}
+
+export function AuthPanel({ login, register }: AuthPanelProps) {
   const [registering, setRegistering] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,15 +74,7 @@ export function AuthScreen({ login, register }: {
     }
   }
 
-  return <main id="hub-main" className="auth-layout">
-    <section className="auth-art auth-art-game">
-      <div className="route-decoration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
-      <SectionTitle eyebrow="Dice Rush · Đua cờ theo lượt" title="Mỗi ván, một đường đua.">
-        Tung xúc xắc, chọn lối rẽ và về đích để kiếm vàng. Tạo tài khoản để lưu tiến độ và bộ skin của bạn.
-      </SectionTitle>
-      <MapCover id="board-classic" />
-    </section>
-    <section className="auth-panel" aria-label="Tài khoản Dice Rush">
+  return <section className="auth-panel" aria-label="Tài khoản Dice Rush">
       <div className="auth-tabs" aria-label="Hành động tài khoản">
         <button type="button" data-testid="auth-login-tab" aria-pressed={!registering} onClick={() => select(false)} disabled={busy}>Đăng nhập</button>
         <button type="button" data-testid="auth-register-tab" aria-pressed={registering} onClick={() => select(true)} disabled={busy}>Đăng ký</button>
@@ -81,8 +88,18 @@ export function AuthScreen({ login, register }: {
         {problem && <p className="notice" role="alert">{problem}</p>}
         <button className="primary" data-testid="auth-submit" disabled={busy}>{busy ? 'Đang xử lý…' : registering ? 'Tạo tài khoản' : 'Đăng nhập'}<span aria-hidden="true">↗</span></button>
       </form>
-    </section>
-  </main>;
+  </section>;
+}
+
+export function ProfileButton({ profile, buttonRef, open, onOpen }: {
+  profile: Profile; buttonRef: RefObject<HTMLButtonElement>; open: boolean; onOpen: () => void;
+}) {
+  const initials = profile.displayName.trim().split(/\s+/).slice(-2).map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('vi') || 'DR';
+  return <button type="button" ref={buttonRef} className="lobby-profile" onClick={onOpen}
+    data-testid="nav-profile" aria-label="Hồ sơ người chơi" aria-haspopup="dialog" aria-expanded={open}>
+    <span className="lobby-profile-name"><strong>{profile.displayName}</strong><small>Cấp {profile.level}</small></span>
+    <span className="lobby-avatar" aria-hidden="true">{initials}</span>
+  </button>;
 }
 
 export function ProfileDialog({ profile, save, logout, onClose }: {
