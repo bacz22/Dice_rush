@@ -19,18 +19,21 @@ export class DemoController {
 
   @Post()
   @Header('Cache-Control', 'no-store')
-  async create(@Body() body?: { course?: unknown; theme?: unknown }, @Headers('authorization') authorization?: string) {
+  async create(@Body() body?: { course?: unknown; theme?: unknown; mode?: unknown }, @Headers('authorization') authorization?: string) {
     if (body?.course !== undefined && body.course !== 'standard' && body.course !== 'expedition') {
       throw new BadRequestException('Unknown demo course');
     }
+    const mode = body?.mode;
+    if (mode !== undefined && mode !== 'solo' && mode !== 'chaos') throw new BadRequestException('Unknown demo mode');
+    if (mode === 'chaos' && body?.course === 'standard') throw new BadRequestException('Chaos uses the expedition course');
     const theme = raceThemes.find((id) => id === body?.theme);
     if (body?.theme !== undefined && !theme) throw new BadRequestException('Unknown demo map');
     if (authorization !== undefined) {
       const player = await this.auth.requirePlayer(authorization);
       const cosmetics = await this.inventory.getEquipped(this.db, player.id);
-      return this.matches.create(body?.course, equipmentTheme(cosmetics.board), { id: player.id, cosmetics });
+      return this.matches.create(body?.course, equipmentTheme(cosmetics.board), { id: player.id, cosmetics }, mode);
     }
-    return this.matches.create(body?.course, this.matches.allowPreviewCosmetics ? theme : 'forest');
+    return this.matches.create(body?.course, this.matches.allowPreviewCosmetics ? theme : 'forest', undefined, mode);
   }
 
   @Post(':matchId/reward')

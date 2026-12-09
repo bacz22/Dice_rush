@@ -35,7 +35,7 @@
 .effect-settings-trigger--hub {
   position: absolute;
   z-index: 3;
-  top: calc(var(--preview-ready-top) + 58px);
+  top: var(--preview-settings-top);
   right: max(var(--preview-edge), env(safe-area-inset-right));
 }
 
@@ -167,4 +167,31 @@
 @media (max-height: 430px), (max-width: 440px) {
   .effect-settings-content { padding: 14px; gap: 14px; }
   .effect-settings-heading { padding-bottom: 9px; }
+}
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .effect-settings-dialog {
+    width: min(484px, 90vw, calc(100% - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))));
+    max-height: min(88dvh, calc(100dvh - 2 * max(env(safe-area-inset-top), env(safe-area-inset-bottom))));
+    border-radius: 14px;
+  }
+  .effect-settings-content { padding: 9px; gap: 8px; align-items: start; }
+  .effect-settings-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    grid-column: 1 / -1;
+    padding-bottom: 6px;
+    gap: 7px;
+    background: #223b31;
+  }
+  .effect-settings-heading h2 { font-size: 1.05rem; }
+  .effect-settings-emblem, .effect-settings-close { width: 33px; height: 33px; }
+  .effect-settings-emblem svg, .effect-settings-close svg { width: 17px; height: 17px; }
+  .effect-quality label, .effect-volume label { font-size: .78rem; }
+  .effect-sound { padding: 6px; gap: 4px; }
+}
+
+@media (orientation: landscape) and (min-width: 520px) and (max-width: 1000px) and (max-height: 500px) {
+  .effect-settings-content { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); }
 }

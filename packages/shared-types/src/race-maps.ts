@@ -1,6 +1,7 @@
 export const raceThemes = ['canyon', 'forest', 'frost', 'ember'] as const;
 export type RaceTheme = (typeof raceThemes)[number];
 export type RaceLength = 'standard' | 'expedition';
+export type PveMode = 'solo' | 'chaos';
 export type RacePoint = readonly [number, number];
 export type RaceSketch = { main: readonly RacePoint[]; forks: readonly (readonly RacePoint[])[] };
 

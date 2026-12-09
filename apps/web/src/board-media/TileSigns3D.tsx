@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { CanvasTexture, Euler, InstancedMesh, Matrix4, Quaternion, SRGBColorSpace, Vector3 } from 'three';
+import { useFrame, useThree } from '@react-three/fiber';
+import { CanvasTexture, Euler, InstancedMesh, Matrix4, OrthographicCamera, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import type { Board } from '@dice-rush/shared-types';
 import { signForNode, tileSigns, tileSignKinds, type TileSign } from './tile-signs';
+import { isEffectTileKind, TILE_SIGN_CORNER_OFFSET, type TileSceneryPlacement } from './tile-scenery';
 
 type Location = [number, number, number];
 
@@ -31,46 +33,84 @@ function makeTexture(kind: TileSign) {
 // Make the ground-painted symbols face the orthographic viewer, not the direction of travel.
 const groundFacingCamera = new Quaternion().setFromEuler(new Euler(-Math.PI / 2, 0, Math.atan2(-11.6, -14.8)));
 
-function SignGroup({ kind, locations }: { kind: TileSign; locations: Location[] }) {
+function signSize(kind: TileSign) {
+  if (kind === 'START' || kind === 'FINISH' || kind === 'JOURNEY_GATE') return .54;
+  if (kind === 'DICE_PICKUP') return .44;
+  return .42;
+}
+
+function signLocation(kind: TileSign, x: number, z: number, lift: (x: number, z: number) => number): Location {
+  if (kind === 'START' || kind === 'FINISH' || kind === 'JOURNEY_GATE') {
+    x -= .22;
+    z -= .28;
+  } else if (kind === 'DICE_PICKUP') {
+    x -= .25;
+    z -= .32;
+  } else {
+    x += TILE_SIGN_CORNER_OFFSET[0];
+    z += TILE_SIGN_CORNER_OFFSET[1];
+  }
+  return [x, lift(x, z) + .092, z];
+}
+
+function SignGroup({ kind, locations, billboard }: { kind: TileSign; locations: Location[]; billboard: boolean }) {
   const instance = useRef<InstancedMesh>(null);
+  const camera = useThree((state) => state.camera) as OrthographicCamera;
+  const height = useThree((state) => state.size.height);
+  const projection = useMemo(() => ({ dim: 0, rotation: new Quaternion(), scale: new Vector3(), position: new Vector3(), matrix: new Matrix4() }), []);
   const texture = useMemo(() => makeTexture(kind), [kind]);
   useEffect(() => () => texture.dispose(), [texture]);
-  useLayoutEffect(() => {
-    if (!instance.current) return;
-    const dim = kind === 'NORMAL' ? .33 : kind === 'START' || kind === 'FINISH' ? .91 : .89;
-    const scale = new Vector3(dim, dim, 1);
-    const position = new Vector3();
-    const matrix = new Matrix4();
-    locations.forEach((coords, i) => {
-      matrix.compose(position.set(...coords), groundFacingCamera, scale);
-      instance.current!.setMatrixAt(i, matrix);
+  const update = (force = false) => {
+    const mesh = instance.current;
+    if (!mesh) return;
+    const dim = billboard ? Math.max(signSize(kind), 11 * (camera.top - camera.bottom) / (Math.max(1, height) * camera.zoom)) : signSize(kind);
+    const rotation = billboard ? camera.quaternion : groundFacingCamera;
+    if (!force && dim === projection.dim && rotation.equals(projection.rotation)) return;
+    projection.dim = dim;
+    projection.rotation.copy(rotation);
+    projection.scale.set(dim, dim, 1);
+    locations.forEach(([x, y, z], i) => {
+      projection.position.set(x, y + (billboard ? .07 : 0), z);
+      projection.matrix.compose(projection.position, rotation, projection.scale);
+      mesh.setMatrixAt(i, projection.matrix);
     });
-    instance.current.instanceMatrix.needsUpdate = true;
-    instance.current.computeBoundingSphere();
-  }, [kind, locations]);
-  return <instancedMesh ref={instance} args={[undefined, undefined, locations.length]}>
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  };
+  useLayoutEffect(() => { update(true); }, [kind, locations, billboard, height, camera]);
+  useFrame(() => { if (billboard) update(); });
+  return <instancedMesh ref={instance} name={`tile-sign-${kind.toLowerCase()}`} args={[undefined, undefined, locations.length]} renderOrder={billboard ? 3 : 0}>
     <planeGeometry args={[1, 1]} />
-    <meshBasicMaterial map={texture} transparent alphaTest={.32} toneMapped={false} />
+    <meshBasicMaterial map={texture} transparent alphaTest={.32} toneMapped={false} depthTest={!billboard} depthWrite={!billboard} />
   </instancedMesh>;
 }
 
-export function TileSigns3D({ board, spacing, lift, selected, collected, passageId }: {
+export function TileSigns3D({ board, spacing, lift, selected, collected, passageId, placements, floatingOverTile = false }: {
   board: Board; spacing: number; lift: (x: number, z: number) => number; selected: Set<string>; collected?: ReadonlySet<string>; passageId?: string;
+  placements: readonly TileSceneryPlacement[]; floatingOverTile?: boolean;
 }) {
+  const showEffectSigns = useThree(({ size }) => size.width <= 900 || size.height <= 470);
+  const scenicTiles = useMemo(() => new Set(placements.map(({ id }) => id)), [placements]);
   const locations = useMemo(() => {
     const byKind = new Map<TileSign, Location[]>(tileSignKinds.map((kind) => [kind, []]));
     for (const node of board.nodes) {
       if (node.id === passageId) continue;
       const x = node.x * spacing, z = node.y * spacing;
       const kind = signForNode(board, node, collected);
-      byKind.get(kind)!.push([x, lift(x, z) + (kind === 'NORMAL' ? .057 : .123), z]);
+      if (kind === 'NORMAL' || (isEffectTileKind(kind) && !showEffectSigns && scenicTiles.has(node.id))) continue;
+      if (floatingOverTile && !showEffectSigns && kind === 'DICE_PICKUP') continue;
+      byKind.get(kind)!.push(signLocation(kind, x, z, lift));
+      if (kind === 'DICE_PICKUP' && isEffectTileKind(node.tile) && (showEffectSigns || !scenicTiles.has(node.id))) {
+        const signX = x + .28, signZ = z - .34;
+        byKind.get(node.tile)!.push([signX, lift(signX, signZ) + .092, signZ]);
+      }
     }
     return byKind;
-  }, [board, spacing, lift, collected, passageId]);
+  }, [board, spacing, lift, collected, passageId, scenicTiles, showEffectSigns, floatingOverTile]);
   return <>
     {tileSignKinds.map((kind) => {
       const group = locations.get(kind)!;
-      return group.length ? <SignGroup key={`${kind}-${group.length}`} kind={kind} locations={group} /> : null;
+      return group.length ? <SignGroup key={`${kind}-${group.length}`} kind={kind} locations={group} billboard={showEffectSigns && isEffectTileKind(kind)} /> : null;
     })}
     {board.nodes.filter(({ id }) => selected.has(id)).map(({ id, x, y }) =>
       <mesh key={id} position={[x * spacing, lift(x * spacing, y * spacing) + .109, y * spacing]} rotation={[-Math.PI / 2, 0, 0]}>

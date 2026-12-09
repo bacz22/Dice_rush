@@ -1,9 +1,13 @@
+import { createHash } from 'node:crypto';
 import { ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { PROFILE_NAME_CHANGE_COST, PROFILE_XP_PER_LEVEL, type Profile } from '@dice-rush/shared-types';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { DB } from '../database';
+import { DB, withPlayerLock } from '../database';
 import { initializeInventory } from '../progression/inventory.service';
 import { recordTelemetry } from '../telemetry/telemetry';
+import { changeGold } from '../wallet/wallet.service';
 import { hashPassword, newToken, normalizeDisplayName, normalizeEmail, tokenHash, validatePassword, verifyPassword } from './credentials';
+import { parseProfileUpdate } from './profile-update';
 
 const accessLifetime = 15 * 60_000;
 export const refreshLifetime = 30 * 24 * 60 * 60_000;
@@ -11,19 +15,18 @@ const logoutOverlap = 60_000;
 const tokenFormat = /^[A-Za-z0-9_-]{43}$/;
 const dummyPasswordHash = `scrypt$${'00'.repeat(16)}$${'00'.repeat(32)}`;
 
+const selectPlayerProfile = { displayName: true, xp: true, avatarId: true, frameId: true } satisfies Prisma.PlayerProfileSelect;
 const selectProfile = {
   id: true,
   email: true,
-  profile: { select: { displayName: true, xp: true } },
+  profile: { select: selectPlayerProfile },
 } satisfies Prisma.UserSelect;
 
 type AccountRow = Prisma.UserGetPayload<{ select: typeof selectProfile }>;
-export type Profile = { id: string; email: string; displayName: string; xp: number; level: number };
 
 function publicProfile(user: AccountRow): Profile {
   if (!user.profile) throw new UnauthorizedException('Hồ sơ tài khoản không còn khả dụng.');
-  const { displayName, xp } = user.profile;
-  return { id: user.id, email: user.email, displayName, xp, level: Math.floor(xp / 100) + 1 };
+  return { id: user.id, email: user.email, ...user.profile, level: Math.floor(user.profile.xp / PROFILE_XP_PER_LEVEL) + 1 };
 }
 
 function createTokens(at: Date) {
@@ -127,11 +130,34 @@ export class AuthService {
     return publicProfile(session.user);
   }
 
-  async updateProfile(authorization: string | undefined, input: { displayName?: unknown } | null | undefined) {
-    const profile = await this.requirePlayer(authorization);
-    const displayName = normalizeDisplayName(input?.displayName);
-    const updated = await this.db.playerProfile.update({ where: { playerId: profile.id }, data: { displayName } });
-    return { ...profile, displayName: updated.displayName, xp: updated.xp, level: Math.floor(updated.xp / 100) + 1 };
+  async updateProfile(authorization: string | undefined, input: unknown): Promise<Profile> {
+    const { id, email } = await this.requirePlayer(authorization);
+    const update = parseProfileUpdate(input);
+    if ('displayName' in update) return this.updateDisplayName(id, email, update.displayName, update.requestId);
+
+    const profile = await this.db.playerProfile.update({ where: { playerId: id }, data: update, select: selectPlayerProfile });
+    return publicProfile({ id, email, profile });
+  }
+
+  private updateDisplayName(playerId: string, email: string, displayName: string, requestId: string): Promise<Profile> {
+    const fingerprint = createHash('sha256').update(displayName).digest('hex');
+    const where = { playerId };
+    return withPlayerLock(this.db, playerId, async (tx) => {
+      const prior = await tx.playerProfileNameRequest.findUnique({ where: { playerId_requestId: { playerId, requestId } } });
+      if (prior && prior.fingerprint !== fingerprint) {
+        throw new ConflictException({ code: 'REQUEST_ID_CONFLICT', message: 'Mã yêu cầu đã được dùng cho một tên khác.' });
+      }
+
+      let profile = await tx.playerProfile.findUniqueOrThrow({ where, select: selectPlayerProfile });
+      if (!prior) {
+        if (profile.displayName.normalize('NFC').trim() !== displayName) {
+          await changeGold(tx, playerId, -PROFILE_NAME_CHANGE_COST, 'PROFILE_NAME_CHANGE', requestId);
+          profile = await tx.playerProfile.update({ where, data: { displayName }, select: selectPlayerProfile });
+        }
+        await tx.playerProfileNameRequest.create({ data: { playerId, requestId, fingerprint } });
+      }
+      return publicProfile({ id: playerId, email, profile });
+    });
   }
 
   private sessionExpired() {

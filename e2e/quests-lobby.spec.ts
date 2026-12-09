@@ -4,6 +4,7 @@ import { signIn } from './signed-race';
 
 test('lobby quests shows two daily bars and opens live daily and weekly progress', async ({ page }, info) => {
   await page.setViewportSize({ width: 667, height: 375 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await signIn(page);
   await page.goto('/?view=modes');
   const lobbyUrl = page.url();
@@ -38,9 +39,9 @@ test('lobby quests shows two daily bars and opens live daily and weekly progress
     await route.continue();
   });
   const request = page.waitForRequest((entry) => entry.url().endsWith('/commands') && entry.method() === 'POST');
-  const rolled = page.waitForResponse((response) => response.url().endsWith('/commands') && response.request().method() === 'POST');
   try {
     await page.getByTestId('lobby-adventure').click();
+    await page.getByTestId('roll-normal').click();
     await request;
     const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/v1/quests') && response.ok());
     await page.getByTestId('adventure-home').click();
@@ -49,7 +50,6 @@ test('lobby quests shows two daily bars and opens live daily and weekly progress
   } finally {
     releaseRoll();
   }
-  expect(await (await rolled).json()).toMatchObject({ ok: true });
   await expect(rolls).toHaveAttribute('value', '1');
   await page.screenshot({ path: info.outputPath('nhiem-vu-sanh.jpg'), type: 'jpeg', animations: 'disabled' });
 

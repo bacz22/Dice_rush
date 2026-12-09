@@ -1,0 +1,322 @@
+.pvp-fire-transition {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  overflow: hidden;
+}
+
+.pvp-fire-sheet {
+  position: absolute;
+  inset: -22% 0 0;
+  isolation: isolate;
+  will-change: transform;
+}
+
+.pvp-fire-backplate {
+  position: absolute;
+  inset: 0;
+  transform-origin: bottom;
+  background:
+    radial-gradient(ellipse at 50% 109%, #ee671f 12%, #80201c78 52%, transparent 82%),
+    linear-gradient(180deg, #230e16, #41131a 49%, #6e1d1a 75%, #a83018);
+}
+
+.pvp-fire-tongues {
+  position: absolute;
+  inset: 0;
+}
+
+.pvp-fire-tongue {
+  --lick-facing: 1;
+  --lick-period: .78s;
+  --lick-delay: 0ms;
+  --lick-ignite: 0ms;
+  --lick-bend: -4deg;
+  --lick-release-x: 0%;
+  --lick-release-y: 36%;
+  --lick-release-scale: .71;
+  --lick-release-time: .51s;
+  position: absolute;
+  bottom: -8%;
+  left: var(--lick-x);
+  width: var(--lick-width);
+  height: var(--lick-height);
+  transform-origin: center bottom;
+}
+
+.pvp-fire-tongue[data-depth='rear'] {
+  --lick-tip: #cc3a2b;
+  --lick-light: #f15c27;
+  --lick-hot: #de4824;
+  --lick-shade: #a42723;
+  --lick-core: #fb892e;
+  --lick-release-time: .39s;
+}
+.pvp-fire-tongue[data-depth='front'] {
+  --lick-tip: #ff9e33;
+  --lick-light: #ffd37b;
+  --lick-hot: #ff9435;
+  --lick-shade: #e9601e;
+  --lick-core: #fff1b5;
+}
+
+.pvp-fire-lick {
+  position: absolute;
+  inset: 0;
+  transform-origin: center bottom;
+  background:
+    radial-gradient(ellipse at 33% 98%, var(--lick-light), transparent 67%),
+    linear-gradient(151deg, var(--lick-tip) 8%, var(--lick-hot) 59%, var(--lick-shade) 91%);
+  animation: pvp-lick-waver var(--lick-period) ease-in-out var(--lick-delay) infinite alternate;
+}
+
+.pvp-fire-lick::before, .pvp-fire-lick::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.pvp-fire-lick::before {
+  clip-path: polygon(5% 100%, 19% 80%, 34% 65%, 33% 48%, 29% 38%, 32% 29%, 42% 22%,
+    39% 35%, 46% 48%, 58% 59%, 55% 72%, 71% 81%, 86% 100%);
+  background: linear-gradient(162deg, var(--lick-hot) 24%, var(--lick-light) 69%, var(--lick-core) 94%);
+}
+.pvp-fire-lick::after {
+  clip-path: polygon(67% 0, 47% 21%, 43% 33%, 49% 49%, 42% 61%, 57% 72%, 60% 85%,
+    51% 100%, 100% 100%, 70% 65%, 55% 39%, 57% 17%);
+  background: linear-gradient(128deg, transparent 28%, var(--lick-shade) 58%, transparent 94%);
+  opacity: .62;
+}
+
+.pvp-fire-tongue[data-tongue='left-edge'] {
+  --lick-x: -12%; --lick-width: 27%; --lick-height: 76%; --lick-facing: -1; --lick-period: .91s;
+  --lick-delay: -.26s; --lick-ignite: 34ms; --lick-release-x: -17%; --lick-release-y: 52%;
+}
+.pvp-fire-tongue[data-tongue='left-high'] {
+  --lick-x: 4%; --lick-width: 28%; --lick-height: 103%; --lick-period: .69s; --lick-bend: 5deg;
+  --lick-delay: -.37s; --lick-ignite: 12ms; --lick-release-x: -10%; --lick-release-y: 27%;
+}
+.pvp-fire-tongue[data-tongue='left-inner'] {
+  --lick-x: 21%; --lick-width: 22%; --lick-height: 70%; --lick-facing: -1; --lick-period: .87s;
+  --lick-delay: -.14s; --lick-ignite: 83ms; --lick-release-x: 16%; --lick-release-y: 46%;
+}
+.pvp-fire-tongue[data-tongue='center'] {
+  --lick-x: 36%; --lick-width: 30%; --lick-height: 45%; --lick-tip: #a32722; --lick-period: .76s;
+  --lick-delay: -.42s; --lick-ignite: 62ms; --lick-release-x: -13%; --lick-release-y: 51%;
+}
+.pvp-fire-tongue[data-tongue='right-inner'] {
+  --lick-x: 56%; --lick-width: 22%; --lick-height: 67%; --lick-period: .71s; --lick-bend: 7deg;
+  --lick-delay: -.22s; --lick-ignite: 39ms; --lick-release-x: 14%; --lick-release-y: 31%;
+}
+.pvp-fire-tongue[data-tongue='right-high'] {
+  --lick-x: 73%; --lick-width: 33%; --lick-height: 111%; --lick-facing: -1; --lick-period: .95s;
+  --lick-delay: -.44s; --lick-ignite: 19ms; --lick-release-x: 13%; --lick-release-y: 41%;
+}
+.pvp-fire-tongue[data-tongue='near-left'] {
+  --lick-x: -9%; --lick-width: 26%; --lick-height: 51%; --lick-period: .56s; --lick-bend: 6deg;
+  --lick-delay: -.19s; --lick-ignite: 96ms; --lick-release-x: -22%; --lick-release-y: 65%; --lick-release-scale: .64;
+}
+.pvp-fire-tongue[data-tongue='amber-left'] {
+  --lick-x: 7%; --lick-width: 25%; --lick-height: 72%; --lick-facing: -1; --lick-period: .64s;
+  --lick-delay: -.34s; --lick-ignite: 24ms; --lick-release-x: 7%; --lick-release-y: 35%;
+}
+.pvp-fire-tongue[data-tongue='gold-fork'] {
+  --lick-x: 24%; --lick-width: 21%; --lick-height: 55%; --lick-period: .71s; --lick-tip: #ff8729;
+  --lick-delay: -.24s; --lick-ignite: 115ms; --lick-release-x: -6%; --lick-release-y: 54%;
+}
+.pvp-fire-tongue[data-tongue='low-center'] {
+  --lick-x: 42%; --lick-width: 20%; --lick-height: 35%; --lick-facing: -1; --lick-period: .64s;
+  --lick-delay: -.09s; --lick-ignite: 76ms; --lick-release-x: 12%; --lick-release-y: 39%; --lick-release-time: .42s;
+}
+.pvp-fire-tongue[data-tongue='amber-right'] {
+  --lick-x: 61%; --lick-width: 24%; --lick-height: 63%; --lick-period: .57s; --lick-bend: 12deg;
+  --lick-delay: -.43s; --lick-ignite: 9ms; --lick-release-x: 9%; --lick-release-y: 59%; --lick-release-scale: .63;
+}
+.pvp-fire-tongue[data-tongue='near-right'] {
+  --lick-x: 82%; --lick-width: 24%; --lick-height: 68%; --lick-facing: -1; --lick-period: .81s;
+  --lick-delay: -.19s; --lick-ignite: 96ms; --lick-release-x: 19%; --lick-release-y: 31%;
+}
+
+.pvp-sparks { position: absolute; inset: 0; pointer-events: none; }
+.pvp-spark {
+  position: absolute;
+  bottom: -4%;
+  left: var(--spark-x);
+  width: var(--spark-size);
+  height: calc(var(--spark-size) * 2.7);
+  background: linear-gradient(165deg, #fff8bc 12%, #ffd05f 42%, #fa5821 88%);
+  clip-path: polygon(50% 0, 95% 40%, 72% 70%, 12% 100%, 0 61%);
+  animation: pvp-spark-burst var(--spark-duration) linear var(--spark-delay) both;
+}
+.pvp-crossed-flags {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: clamp(235px, 58vmin, 520px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 10px 14px #260910bb);
+}
+
+.pvp-flag {
+  --pole-angle: 35deg;
+  --flag-start-x: 60vw;
+  --flag-entry-angle: 68deg;
+  --flag-hit-angle: 47deg;
+  --flag-hit-x: -2.1vmin;
+  position: absolute;
+  top: 13%;
+  bottom: 10%;
+  left: 53%;
+  width: 3.3%;
+  border: 1px solid #4e2114;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #532515 0 18%, #a9632d 19% 36%, #ffe1a2 37% 57%, #bd7539 58% 79%, #69341a 80%);
+  transform-origin: center 60%;
+  transform: rotate(var(--pole-angle));
+}
+
+.pvp-flag-cloth {
+  position: absolute;
+  top: 7%;
+  left: 65%;
+  width: clamp(79px, 19vmin, 174px);
+  height: 35%;
+  clip-path: polygon(0 0, 41% 8%, 71% 2%, 100% 15%, 87% 52%, 100% 92%, 67% 89%, 40% 100%, 0 91%);
+  background: #f7d289;
+}
+
+.pvp-flag-cloth::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  clip-path: inherit;
+  background: conic-gradient(from 69deg at 53% 45%, #21647c 0 56deg, #0b344b 56deg 104deg,
+    #165568 104deg 169deg, #092b3f 169deg 232deg, #2d7588 232deg 287deg, #12475b 287deg);
+}
+
+.pvp-flag-left {
+  --pole-angle: -35deg;
+  --flag-start-x: -60vw;
+  --flag-entry-angle: -68deg;
+  --flag-hit-angle: -47deg;
+  --flag-hit-x: 2.1vmin;
+  left: 44%;
+}
+.pvp-flag-left .pvp-flag-cloth {
+  right: 65%;
+  left: auto;
+  transform: scaleX(-1);
+}
+.pvp-flag-left .pvp-flag-cloth::before {
+  background: conic-gradient(from 69deg at 53% 45%, #d79534 0 56deg, #7f3d20 56deg 104deg,
+    #b66c2e 104deg 169deg, #69351e 169deg 232deg, #eab352 232deg 287deg, #a96622 287deg);
+}
+
+.pvp-fire-transition[data-phase='cover'] .pvp-fire-sheet { animation: pvp-fire-rise .54s cubic-bezier(.23,.67,.28,1) both; }
+.pvp-fire-transition[data-phase='cover'] .pvp-fire-backplate { animation: pvp-fire-seal .54s ease-out both; }
+.pvp-fire-transition[data-phase='cover'] .pvp-fire-tongue {
+  animation: pvp-lick-ignite calc(.54s - var(--lick-ignite)) cubic-bezier(.27,.55,.43,1) var(--lick-ignite) both;
+}
+.pvp-fire-transition[data-phase='flags'] .pvp-crossed-flags { animation: pvp-flags-cross .96s linear both; }
+.pvp-fire-transition[data-phase='flags'] .pvp-flag { animation: pvp-flag-dash .96s linear both; }
+.pvp-fire-transition[data-phase='flags'] .pvp-crossed-flags::after {
+  content: '';
+  position: absolute;
+  top: 59%;
+  left: 49%;
+  width: 32%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff9d0, #ffc544a0 14%, transparent 36%, #ffcf5f90 42%, transparent 58%);
+  animation: pvp-impact-glow .96s linear both;
+}
+.pvp-fire-transition[data-phase='reveal'] .pvp-fire-sheet { animation: pvp-fire-reveal .54s ease-in both; }
+.pvp-fire-transition[data-phase='reveal'] .pvp-fire-backplate { animation: pvp-fire-break-seal .4s cubic-bezier(.22,.67,.48,1) both; }
+.pvp-fire-transition[data-phase='reveal'] .pvp-fire-tongue { animation: pvp-lick-release var(--lick-release-time) ease-in both; }
+.pvp-fire-transition[data-phase='reveal'] .pvp-crossed-flags { animation: pvp-flags-exit .28s cubic-bezier(.43,.14,.75,.33) both; }
+.pvp-fire-transition[data-phase='reveal'] .pvp-sparks { animation: pvp-sparks-exit .5s ease-in both; }
+
+@keyframes pvp-fire-rise { from { transform: translateY(102%); } to { transform: translateY(0); } }
+@keyframes pvp-fire-reveal { from { transform: translateY(0); } to { transform: translateY(-102%); } }
+@keyframes pvp-fire-seal {
+  0%, 27% {
+    opacity: 0;
+    transform: translateY(29%);
+    clip-path: polygon(0 20%, 11% 14%, 25% 20%, 39% 9%, 52% 21%, 67% 11%, 80% 18%, 100% 13%, 100% 100%, 0 100%);
+  }
+  67% { opacity: 1; }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: polygon(0 0, 11% 0, 25% 0, 39% 0, 52% 0, 67% 0, 80% 0, 100% 0, 100% 100%, 0 100%);
+  }
+}
+@keyframes pvp-fire-break-seal {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 89% 100%, 73% 100%, 63% 100%, 49% 100%, 33% 100%, 17% 100%, 0 100%);
+  }
+  78% { opacity: .94; }
+  to {
+    opacity: 0;
+    transform: translateY(-66%) scaleY(.86);
+    clip-path: polygon(0 0, 100% 0, 100% 55%, 89% 69%, 73% 52%, 63% 62%, 49% 43%, 33% 67%, 17% 48%, 0 63%);
+  }
+}
+@keyframes pvp-lick-ignite {
+  from { opacity: 0; transform: translateY(33%) scale(.58, .27); }
+  25% { opacity: 1; transform: translateY(8%) scale(.76, .71); }
+  71% { transform: translateY(-1.5%) scale(.96, 1.02); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes pvp-lick-waver {
+  from {
+    transform: scaleX(var(--lick-facing)) skewX(var(--lick-bend)) scaleY(.94);
+    clip-path: polygon(0 100%, 10% 82%, 23% 65%, 25% 53%, 20% 43%, 22% 31%, 31% 20%,
+      47% 9%, 65% 2%, 55% 17%, 54% 31%, 62% 43%, 72% 56%, 80% 70%, 91% 85%, 100% 100%);
+  }
+  to {
+    transform: scaleX(var(--lick-facing)) skewX(calc(var(--lick-bend) * -1.36)) scaleY(1.055);
+    clip-path: polygon(0 100%, 12% 84%, 24% 70%, 32% 55%, 32% 45%, 27% 34%, 29% 22%,
+      41% 11%, 53% 1%, 49% 17%, 54% 29%, 65% 39%, 74% 51%, 75% 65%, 88% 83%, 100% 100%);
+  }
+}
+@keyframes pvp-lick-release {
+  from { opacity: 1; transform: translate(0, 0) scale(1); }
+  68% {
+    opacity: .94;
+    transform: translate(calc(var(--lick-release-x) * .73), calc(var(--lick-release-y) * .71)) scale(var(--lick-release-scale));
+  }
+  to { opacity: 0; transform: translate(var(--lick-release-x), var(--lick-release-y)) scale(.45, .32); }
+}
+@keyframes pvp-flags-cross {
+  0%, 38%, 62%, to { transform: translate(-50%, -50%) scale(1); }
+  43% { transform: translate(-50%, calc(-50% + 1vmin)) scale(1.034); }
+  54% { transform: translate(-50%, calc(-50% - .45vmin)) scale(.989); }
+}
+@keyframes pvp-flag-dash {
+  from { transform: translate3d(var(--flag-start-x), -5vmin, 0) rotate(var(--flag-entry-angle)) scale(.87); }
+  33% { transform: translate3d(calc(var(--flag-start-x) * .08), -.8vmin, 0) rotate(var(--pole-angle)); }
+  42% { transform: translate3d(var(--flag-hit-x), .5vmin, 0) rotate(var(--flag-hit-angle)); }
+  53% { transform: translate3d(calc(var(--flag-hit-x) * -.35), 0, 0) rotate(var(--pole-angle)); }
+  62%, to { transform: rotate(var(--pole-angle)); }
+}
+@keyframes pvp-impact-glow {
+  0%, 39%, 69%, to { opacity: 0; }
+  39% { transform: translate(-50%, -50%) scale(.35); }
+  43% { opacity: .9; transform: translate(-50%, -50%) scale(.7); }
+  69%, to { transform: translate(-50%, -50%) scale(1.32); }
+}
+@keyframes pvp-flags-exit {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: drop-shadow(0 10px 14px #260910bb) blur(0); }
+  to { opacity: 0; transform: translate(-50%, calc(-50% - 29vmin)) scale(1.72); filter: drop-shadow(0 10px 14px #260910bb) blur(11px); }
+}
+@keyframes pvp-spark-burst {
+  from { opacity: 0; transform: translate3d(0, 0, 0) rotate(0) scaleY(.62); }
+  7% { opacity: 1; }
+  25% { transform: translate3d(calc(var(--spark-drift) * .24), calc(var(--spark-rise) * -.58), 0) rotate(var(--spark-angle)) scaleY(1.2); }
+  66% { opacity: .76; transform: translate3d(calc(var(--spark-drift) * .68), calc(var(--spark-rise) * -.9), 0) rotate(calc(var(--spark-angle) * 1.4)) scaleY(.74); }
+  to { opacity: 0; transform: translate3d(var(--spark-drift), calc(var(--spark-rise) * -1), 0) rotate(calc(var(--spark-angle) * 2)) scaleY(.38); }
+}
+@keyframes pvp-sparks-exit { 53% { opacity: .82; } to { opacity: 0; } }

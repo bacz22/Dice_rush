@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { newRequestId } from '../api';
 import { HubIcon } from '../adventure/HubMenu';
-import { AchievementScreen, AuthPanel, AuthScreen, ProfileButton, ProfileDialog } from '../adventure/Screens';
+import { AchievementScreen, AuthPanel, AuthScreen } from '../adventure/Screens';
+import { ProfileButton, ProfileDialog } from '../adventure/ProfileHub';
 import AdventureJourney from '../adventure/AdventureJourney';
 import { HubDialog } from '../adventure/HubDialog';
 import { InventoryDialog } from '../adventure/InventoryDialog';
 import { QuestBook, useQuestList } from '../adventure/QuestBook';
-import { useAccount } from '../adventure/useAccount';
+import type { useAccount } from '../adventure/useAccount';
 import { useInventory } from '../adventure/useInventory';
 import { useResource } from '../adventure/useResource';
 import { WalletBar } from '../adventure/WalletBar';
@@ -15,12 +16,14 @@ import { equippedAppearance } from '../board-media/style-catalog';
 import { Dice, type JourneyLobbyState } from '../GameView';
 import { EffectSettings } from '../effect-settings/EffectSettings';
 import { MobileOrientation } from '../MobileOrientation';
-import { LOBBY_ACHIEVEMENTS_PANEL, LOBBY_INVENTORY_PANEL, LOBBY_QUESTS_PANEL, LOBBY_SHOP_PANEL, MAIN_LOBBY_PATH } from '../routes';
+import { LOBBY_ACHIEVEMENTS_PANEL, LOBBY_INVENTORY_PANEL, LOBBY_QUESTS_PANEL, LOBBY_SHOP_PANEL, MAIN_LOBBY_PATH, PVE_PATH, PVP_PATH, type LobbyModePath } from '../routes';
 import { createShopCheckout, type PurchaseReceipt } from '../shop/checkout';
+import { JourneyVipDialog } from '../shop/JourneyVipDialog';
 import { ShopDialog } from '../shop/ShopDialog';
 import LobbyPreviewBoard from './LobbyPreviewBoard';
 import pveArt from './mode-pve.jpg';
 import pvpArt from './mode-pvp.jpg';
+import '../adventure/hub-back.css';
 import './lobby-preview.css';
 
 const sections = [
@@ -95,43 +98,56 @@ function SignedInControls({ account, profile, logout, journey, showWallet }: {
       ref={(element) => { if (element) element.inert = !showWallet; }}>
       <WalletBar wallet={journey.wallet} failure={journey.walletFailure ?? ''} reload={journey.reloadWallet} />
     </div>}
-    <ProfileButton profile={profile} buttonRef={avatar} open={profileOpen} onOpen={() => setProfileOpen(true)} />
-    {profileOpen && <ProfileDialog profile={profile} save={account.saveProfile} logout={logout} onClose={closeProfile} />}
+    <ProfileButton profile={profile} buttonRef={avatar} open={profileOpen} onOpen={() => {
+      setProfileOpen(true);
+      void account.reloadProfile().catch(() => undefined);
+      journey.reloadWallet?.();
+    }} />
+    {profileOpen && <ProfileDialog profile={profile} gold={journey.wallet?.gold} reloadWallet={journey.reloadWallet}
+      saving={account.savingProfile} save={account.saveProfile} logout={logout} onClose={closeProfile} />}
   </>;
 }
 
-export default function LobbyPreview() {
-  const account = useAccount();
+export default function LobbyPreview({ account, openMode, focusMode, onModeFocusRestored, leavingForMode }: {
+  account: ReturnType<typeof useAccount>; openMode: (mode: LobbyModePath, event: MouseEvent<HTMLAnchorElement>) => void;
+  focusMode: LobbyModePath | null; onModeFocusRestored: () => void; leavingForMode: boolean;
+}) {
   const { checking, restore } = account;
   const profile = checking ? null : account.profile;
   const [ready, setReady] = useState(pickingMode);
   const [racing, setRacing] = useState(playingJourney);
   const [modesLeaving, setModesLeaving] = useState(false);
-  const [botOpen, setBotOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(openingInventory);
+  const [mailOpen, setMailOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(openingQuests);
   const [achievementsOpen, setAchievementsOpen] = useState(openingAchievements);
   const [shop, setShop] = useState<ShopSelection | null>(linkedShop);
+  const [vipOpener, setVipOpener] = useState<HTMLButtonElement | null>(null);
   const [walletRefresh, setWalletRefresh] = useState(0);
   const authButton = useRef<HTMLButtonElement>(null);
   const authDialog = useRef<HTMLDialogElement>(null);
   const playButton = useRef<HTMLButtonElement>(null);
-  const botButton = useRef<HTMLButtonElement>(null);
   const adventureButton = useRef<HTMLButtonElement>(null);
   const inventoryButton = useRef<HTMLButtonElement>(null);
+  const mailButton = useRef<HTMLButtonElement>(null);
   const questsButton = useRef<HTMLButtonElement>(null);
   const achievementsButton = useRef<HTMLButtonElement>(null);
   const shopButton = useRef<HTMLButtonElement>(null);
   const wasReady = useRef(ready);
   const wasRacing = useRef(racing);
-  const coursesId = useId();
   const signedIn = Boolean(profile);
   const showAuth = !signedIn && authOpen;
   const inventory = useInventory(account.authorized, profile?.id);
   const appearance = equippedAppearance(signedIn ? inventory.data?.equipped : undefined);
   const { authorized } = account;
   const showModes = ready && !racing && signedIn;
+  useEffect(() => {
+    if (!showModes) setMailOpen(false);
+  }, [showModes]);
+  useEffect(() => {
+    if (!racing || !signedIn) setVipOpener(null);
+  }, [racing, signedIn]);
   const dailyQuests = useQuestList(authorized, profile?.id, showModes, 'daily');
   const weeklyQuests = useQuestList(authorized, profile?.id, showModes && questsOpen, 'weekly');
   const achievements = useResource<{ achievements: Achievement[] }>(showModes && achievementsOpen ? '/api/v1/achievements' : null, authorized, profile?.id);
@@ -143,13 +159,23 @@ export default function LobbyPreview() {
   const checkout = useMemo(() => createShopCheckout(newRequestId, (purchase) =>
     authorized<PurchaseReceipt>('/api/v1/shop/purchase', { method: 'POST', body: JSON.stringify(purchase) })), [authorized, profile?.id]);
 
+  const restoreModeFocus = useCallback((card: HTMLAnchorElement | null) => {
+    if (!card || card.pathname !== focusMode) return;
+    window.requestAnimationFrame(() => {
+      if (!card.isConnected || card.closest('[inert]')) return;
+      card.focus({ preventScroll: true });
+      if (document.activeElement === card) onModeFocusRestored();
+    });
+  }, [focusMode, onModeFocusRestored]);
+
   useEffect(() => {
     function syncMode() {
+      setVipOpener(null);
       setModesLeaving(false);
       setReady(pickingMode());
       setRacing(playingJourney());
-      setBotOpen(false);
       setInventoryOpen(openingInventory());
+      setMailOpen(false);
       setQuestsOpen(openingQuests());
       setAchievementsOpen(openingAchievements());
       setShop(linkedShop());
@@ -181,7 +207,8 @@ export default function LobbyPreview() {
     if (!ready && !racing && (wasReady.current || wasRacing.current)) playButton.current?.focus({ preventScroll: true });
     wasReady.current = ready;
     wasRacing.current = racing;
-    if (!ready || racing || checking || showAuth || inventoryOpen || questsOpen || achievementsOpen || shop) return;
+    if (!ready || racing || checking || showAuth || inventoryOpen || mailOpen || questsOpen || achievementsOpen || shop) return;
+    if (signedIn && focusMode) return;
     (signedIn ? adventureButton : authButton).current?.focus({ preventScroll: true });
   }, [ready, racing, checking, signedIn, showAuth]);
 
@@ -203,6 +230,11 @@ export default function LobbyPreview() {
     window.requestAnimationFrame(() => inventoryButton.current?.focus({ preventScroll: true }));
   }
 
+  function closeMail() {
+    setMailOpen(false);
+    window.requestAnimationFrame(() => mailButton.current?.focus({ preventScroll: true }));
+  }
+
   function openShop(itemId?: string) {
     clearPanelLink();
     setInventoryOpen(false);
@@ -213,6 +245,11 @@ export default function LobbyPreview() {
     clearPanelLink();
     setShop(null);
     window.requestAnimationFrame(() => shopButton.current?.focus({ preventScroll: true }));
+  }
+
+  function closeVip() {
+    setVipOpener(null);
+    window.requestAnimationFrame(() => vipOpener?.focus({ preventScroll: true }));
   }
 
   function closeQuests() {
@@ -231,11 +268,11 @@ export default function LobbyPreview() {
     await account.logout();
     if (racing) leaveJourney(false);
     closeInventory();
+    setMailOpen(false);
     setShop(null);
     setQuestsOpen(false);
     setAchievementsOpen(false);
     inventory.setData(undefined);
-    setBotOpen(false);
     window.requestAnimationFrame(() => authButton.current?.focus({ preventScroll: true }));
   }
 
@@ -255,17 +292,17 @@ export default function LobbyPreview() {
     url.searchParams.delete('view');
     window.history.replaceState(window.history.state, '', url);
     setReady(false);
-    setBotOpen(false);
   }
 
   function enterJourney() {
     window.history.pushState({ diceRushFromModes: true }, '', '/adventure');
     setModesLeaving(ready && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     setRacing(true);
-    setBotOpen(false);
   }
 
   function leaveJourney(showModes = true) {
+    setVipOpener(null);
+    void account.reloadProfile().catch(() => undefined);
     if (showModes && window.history.state?.diceRushFromModes === true) {
       window.history.back();
       return;
@@ -274,21 +311,32 @@ export default function LobbyPreview() {
     setRacing(false);
     setReady(showModes);
     setModesLeaving(false);
-    setBotOpen(false);
   }
 
   function renderLobby(journey: JourneyLobbyState = {}) {
     const renderModeOptions = showModes || modesLeaving;
     const hidePlayControls = !showModes && !racing;
+    const lobbyControlsReady = Boolean(journey.reloadWallet || journey.sessionFailure);
     const setModeInert = (element: HTMLElement | null) => { if (element) element.inert = !showModes; };
+    const entry = !ready && !racing;
     return <>
-    {(ready || racing) && <button type="button" className="preview-mode-back" data-testid={racing ? 'adventure-home' : 'lobby-mode-back'}
-      aria-label={racing ? 'Về sảnh' : 'Quay lại'} onClick={racing ? () => leaveJourney() : closeModes}>
+    <button type="button" className="hub-back preview-mode-back"
+      data-testid={entry ? 'entry-brand-die' : racing ? 'adventure-home' : 'lobby-mode-back'}
+      aria-label={entry ? undefined : racing ? 'Về sảnh' : 'Quay lại'} aria-hidden={entry || undefined}
+      disabled={entry} onClick={racing ? () => leaveJourney() : closeModes}>
+      <span className="wordmark preview-back-die" aria-hidden="true"><Dice /></span>
       <span className="preview-back-icon" aria-hidden="true">←</span>
       <span className="preview-back-label" aria-hidden="true">{racing && 'Về sảnh'}</span>
-    </button>}
+    </button>
     {(!racing || modesLeaving) && <h1 className="preview-brand" aria-label="Dice Rush" aria-hidden={racing || undefined}
-      data-exiting={modesLeaving || undefined}><span>Dice</span><span>Rush</span></h1>}
+      data-exiting={modesLeaving || undefined}>
+      <span className="preview-brand-entry" aria-hidden="true">
+        <span className="preview-brand-word">Dice</span><span className="preview-brand-word">Rush</span>
+      </span>
+      <span className="preview-brand-ready" aria-hidden="true">
+        <span className="preview-brand-word">Dice</span><span className="preview-brand-word">Rush</span>
+      </span>
+    </h1>}
     {racing && journey.region && <h1 className="preview-journey-region" id="course-title" data-journey-map={journey.region.map}>{journey.region.name}</h1>}
 
     <div className="preview-account" data-testid="preview-account">
@@ -299,7 +347,7 @@ export default function LobbyPreview() {
 
     {showModes && <EffectSettings hub />}
 
-    {!ready && !racing && <div className="preview-entry-actions">
+    {entry && <div className="preview-entry-actions">
       <button type="button" className="preview-play" ref={playButton} data-testid="lobby-mode-open" onClick={openModes}>
         <span className="preview-play-icon" aria-hidden="true">▶</span>
         <span>Chơi</span>
@@ -328,8 +376,12 @@ export default function LobbyPreview() {
           if (event.animationName === 'preview-rail-out' && event.target === event.currentTarget.lastElementChild) setModesLeaving(false);
         }}>
         {sections.map(({ id, label }) => {
-          if (id === 'collection') return <button key={id} ref={inventoryButton} type="button" aria-haspopup="dialog" aria-expanded={inventoryOpen}
-            onClick={() => setInventoryOpen(true)} data-testid={`nav-${id}`}><HubIcon name={id} /><span>{label}</span></button>;
+          if (id === 'collection') return <div key={id} className="preview-rail-pair">
+            <button ref={inventoryButton} type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={inventoryOpen}
+              onClick={() => setInventoryOpen(true)} data-testid={`nav-${id}`}><HubIcon name={id} /><span>{label}</span></button>
+            <button ref={mailButton} type="button" aria-label="Hộp thư" aria-haspopup="dialog" aria-expanded={mailOpen}
+              onClick={() => setMailOpen(true)} data-testid="nav-mail"><HubIcon name="mail" /><span>Thư</span></button>
+          </div>;
           if (id === 'shop') return <button key={id} ref={shopButton} type="button" aria-haspopup="dialog" aria-expanded={Boolean(shop)}
             onClick={() => openShop()} data-testid={`nav-${id}`}><HubIcon name={id} /><span>{label}</span></button>;
           if (id === 'quests') return <div key={id} className="preview-quest-entry">
@@ -347,31 +399,20 @@ export default function LobbyPreview() {
         <div className="preview-solo-action">
           {!racing && <span id="preview-solo-label">Chơi đơn · Adventure</span>}
           {journey.sessionFailure && <p className="notice" role="alert">{journey.sessionFailure}</p>}
-          <button type="button" autoFocus={showModes} ref={adventureButton} className="preview-roll" aria-describedby={racing ? undefined : 'preview-solo-label'}
+          <button type="button" autoFocus={showModes && !focusMode} ref={adventureButton} className="preview-roll" aria-describedby={racing ? undefined : 'preview-solo-label'}
             data-testid={racing ? 'roll-normal' : 'lobby-adventure'} hidden={journey.hideRoll}
             disabled={racing && !journey.action} aria-disabled={!journey.action} onClick={journey.action}>
-            <Dice /><span>{journey.actionLabel ?? 'Tung xúc xắc'}</span>
+            {racing ? <Dice /> : <HubIcon name="adventure" />}
+            <span>{journey.actionLabel ?? (racing ? 'Tung xúc xắc' : 'Tiếp tục hành trình')}</span>
           </button>
         </div>
       </section>
         <div className="preview-mode-options preview-slide" role="group" aria-label="Chế độ chơi" ref={setModeInert}
           hidden={!renderModeOptions} aria-hidden={!showModes || undefined} data-exiting={modesLeaving || undefined}>
-          <div className="preview-pve" onKeyDown={(event) => {
-            if (event.key !== 'Escape' || !botOpen) return;
-            event.preventDefault();
-            setBotOpen(false);
-            botButton.current?.focus();
-          }}>
-            <button type="button" ref={botButton} className="preview-mode-card" aria-label="PvE – Đấu với bot" data-testid="lobby-bot"
-              aria-expanded={botOpen} aria-controls={coursesId} onClick={() => setBotOpen((open) => !open)}>
-              <img src={pveArt} alt="" draggable={false} /><span>PvE</span>
-            </button>
-            <div id={coursesId} className="preview-pve-courses" hidden={!botOpen}>
-              <a className="primary" href="/play?course=standard&from=lobby" data-testid="lobby-play-short">Đường ngắn</a>
-              <a className="secondary" href="/play?course=expedition&from=lobby" data-testid="lobby-play-long">Đường dài</a>
-            </div>
-          </div>
-          <a className="preview-mode-card" href="/multiplayer" aria-label="PvP – Chơi với người khác" data-testid="lobby-multiplayer">
+          <a href={PVE_PATH} ref={lobbyControlsReady ? restoreModeFocus : undefined} className="preview-mode-card" aria-label="PvE – Đấu với máy" data-testid="lobby-bot" onClick={(event) => openMode(PVE_PATH, event)}>
+            <img src={pveArt} alt="" draggable={false} /><span>PvE</span>
+          </a>
+          <a href={PVP_PATH} ref={lobbyControlsReady ? restoreModeFocus : undefined} className="preview-mode-card" aria-label="PvP – Chơi với người khác" data-testid="lobby-multiplayer" onClick={(event) => openMode(PVP_PATH, event)}>
             <img src={pvpArt} alt="" draggable={false} /><span>PvP</span>
           </a>
         </div>
@@ -389,7 +430,7 @@ export default function LobbyPreview() {
 
   return <MobileOrientation enabled={Boolean(account.profile)}>
     {profile ? <AdventureJourney key={profile.id} authorized={authorized} onBack={leaveJourney} walletRefresh={walletRefresh} onProgress={refreshQuests}
-      lobby={{ ready, active: racing, loadout: appearance, openRace: enterJourney, render: renderLobby }} />
+      lobby={{ ready, active: racing, paused: leavingForMode, loadout: appearance, openRace: enterJourney, openVip: setVipOpener, render: renderLobby }} />
       : <main className="lobby-preview" data-stage={ready ? 'ready' : 'entry'} data-testid="game-lobby" aria-label="Sảnh Dice Rush">
         <div className="preview-world" data-testid="race-loadout" data-pawn={appearance.pawn?.id} data-board={appearance.board?.id}>
           <LobbyPreviewBoard focused={ready} appearance={appearance} />
@@ -399,6 +440,9 @@ export default function LobbyPreview() {
     {ready && !racing && signedIn && inventoryOpen && <InventoryDialog inventory={inventory.data} failure={inventory.failure}
       reload={inventory.reload} equip={inventory.equip} busy={inventory.busy} feedback={inventory.feedback}
       onOpenShop={openShop} onClose={closeInventory} />}
+    {showModes && mailOpen && <HubDialog className="preview-mail-dialog" title="Hộp thư" icon="mail" onClose={closeMail}>
+      <p>Chưa có thư.</p>
+    </HubDialog>}
     {showModes && questsOpen && <HubDialog className="quests-dialog" title="Nhiệm vụ" icon="quests" onClose={closeQuests}>
       <QuestBook daily={dailyQuests} weekly={weeklyQuests} request={authorized} embedded
         onReward={() => setWalletRefresh((revision) => revision + 1)} />
@@ -415,5 +459,7 @@ export default function LobbyPreview() {
       purchase={checkout} itemId={shop.itemId} onClose={closeShop}
       onPurchase={() => { setWalletRefresh((revision) => revision + 1); inventory.reload(); }}
       onOpenInventory={() => { clearPanelLink(); setShop(null); setInventoryOpen(true); }} />}
+    {racing && profile && vipOpener && <JourneyVipDialog request={authorized} playerId={profile.id}
+      onPurchase={() => setWalletRefresh((revision) => revision + 1)} onClose={closeVip} />}
   </MobileOrientation>;
 }

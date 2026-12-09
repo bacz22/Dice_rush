@@ -16,26 +16,31 @@ const sample: GameSnapshot = {
   state: { version: 1, phase: 'WAITING', turnNumber: 1, currentPlayerId: null, deadlineAt: null, players: [] },
 };
 
-export function BoardSkinScene({ id, colors: { primary, accent }, zoom = 100, onZoom, decorative = false, scenicReplay = 0 }: {
-  id: string; colors: Palette; zoom?: number; onZoom?: (factor: number) => void; decorative?: boolean; scenicReplay?: number;
+export function BoardSkinScene({ id, colors: { primary, accent }, zoom = 100, onZoom, decorative = false, scenicReplay = 0, cameraReset = 0 }: {
+  id: string; colors: Palette; zoom?: number; onZoom?: (factor: number) => void; decorative?: boolean; scenicReplay?: number; cameraReset?: number;
 }) {
   const appearance = useMemo(() => ({ board: { id, primary, accent } }), [id, primary, accent]);
   return <BoardView snapshot={sample} events={[]} epoch={0} routes={[]} themeId={themeForBoard(id)}
-    appearance={appearance} preview zoom={zoom} onZoom={onZoom} decorative={decorative} scenicReplay={scenicReplay} effectQuality="high" />;
+    appearance={appearance} preview zoom={zoom} onZoom={onZoom} decorative={decorative} scenicReplay={scenicReplay} cameraReset={cameraReset} effectQuality="high" />;
 }
 
 export function MapSkinPreview({ id, colors }: { id: string; colors: Palette }) {
   const theme = themeForBoard(id);
   const [zoom, setZoom] = useState(100);
+  const [cameraReset, setCameraReset] = useState(0);
+  function resetZoom(value: number) {
+    setZoom(value);
+    setCameraReset((previous) => previous + 1);
+  }
   const [scenicReplay, setScenicReplay] = useState(0);
   const hasScenicActor = theme === 'dragon' || theme === 'future' || theme === 'journey' || theme === 'tet';
   return <div className="cosmetic-model-preview">
     <div className="cosmetic-map-stage" data-testid="map-skin-preview" data-skin-theme={theme}>
-      <BoardSkinScene id={id} colors={colors} zoom={zoom} scenicReplay={scenicReplay} onZoom={(factor) => setZoom((value) => clampBoardZoom(value * factor))} />
+      <BoardSkinScene id={id} colors={colors} zoom={zoom} scenicReplay={scenicReplay} cameraReset={cameraReset} onZoom={(factor) => setZoom((value) => clampBoardZoom(value * factor))} />
     </div>
     <div className="cosmetic-model-actions" aria-label="Góc xem skin bản đồ">
-      <button type="button" className="quiet" aria-pressed={zoom <= 100} onClick={() => setZoom(100)}>Toàn cảnh</button>
-      <button type="button" className="quiet" aria-pressed={zoom > 100} onClick={() => setZoom(145)}>Xem gần</button>
+      <button type="button" className="quiet" aria-pressed={zoom <= 100} onClick={() => resetZoom(100)}>Toàn cảnh</button>
+      <button type="button" className="quiet" aria-pressed={zoom > 100} onClick={() => resetZoom(145)}>Xem gần</button>
       {hasScenicActor && <button type="button" className="quiet scenic-replay" onClick={() => setScenicReplay((n) => n + 1)}>Phát lại cảnh</button>}
     </div>
     {theme === 'journey' && <ul className="journey-trial-legend" aria-label="Các cảnh Tây Du Ký">

@@ -1,0 +1,12 @@
+.hub-dialog.journey-vip-dialog {
+  --hub-dialog-width: 420px;
+  height: fit-content;
+  max-height: calc(100dvh - var(--hub-dialog-inset));
+}
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .hub-dialog.journey-vip-dialog {
+    --hub-dialog-width: 340px;
+    max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px));
+  }
+}

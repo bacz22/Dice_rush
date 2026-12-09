@@ -1,0 +1,361 @@
+.pve-lobby-screen {
+  --pve-edge: clamp(15px, 4.8vw, 70px);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(14px, env(safe-area-inset-top)) max(var(--pve-edge), env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(var(--pve-edge), env(safe-area-inset-left));
+  color: #142d27;
+  background: radial-gradient(ellipse at 74% 31%, #cdddc4, #a5c4bb 47%, #76a09d 100%);
+}
+.pve-lobby-screen > :is(header, .pve-lobby-body) { width: min(100%, 1280px); margin-inline: auto; min-width: 0; }
+.pve-lobby-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 68px;
+  padding-block: 6px 12px;
+  border-bottom: 1px solid #234c4a36;
+}
+.pve-wordmark { width: max-content; flex: none; color: #172e29; }
+.pve-wordmark > span:last-child > span { color: #754906; }
+.pve-inventory-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  margin-left: auto;
+  padding: 7px 13px;
+  border: 1px solid #ae936a85;
+  border-radius: 10px;
+  background: #242c24;
+  color: #f9e2b7;
+  font-size: .9rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.pve-inventory-tab:hover { border-color: #f9d89a; background: #414234; }
+.pve-inventory-tab .hub-icon { width: 18px; height: 18px; color: #edbd77; }
+.pve-lobby-body {
+  display: grid;
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  align-items: center;
+  gap: clamp(8px, 2vw, 30px);
+}
+.pve-lobby-content {
+  position: relative;
+  display: grid;
+  align-self: start;
+  justify-items: start;
+  gap: clamp(11px, 1.9vh, 17px);
+  padding-block-start: clamp(16px, 2.2vh, 24px);
+}
+.pve-lobby-content h1 {
+  margin: 0;
+  color: #142d27;
+  font: 800 clamp(28px, 2.8vw, 36px)/1.1 Constantia, Cambria, 'Times New Roman', serif;
+  letter-spacing: -.035em;
+  text-shadow: 0 2px 12px #f0ffe190;
+}
+.pve-mode-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 380px);
+  gap: clamp(8px, 1.1vw, 14px);
+}
+.pve-mode-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: end;
+  aspect-ratio: 1.36;
+  min-height: 64px;
+  overflow: hidden;
+  padding: clamp(8px, 1vw, 13px);
+  border: 1px solid #bba273ac;
+  border-radius: clamp(9px, 1vw, 14px);
+  background: #233d31;
+  box-shadow: 0 8px 26px #060c0a88;
+  color: #fff4d9;
+  text-decoration: none;
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.pve-mode-card:nth-child(2) { background: #4a302a; }
+.pve-mode-card:hover:not([aria-disabled]) {
+  transform: translateY(-3px);
+  border-color: #ffe4a7;
+  box-shadow: 0 12px 30px #060c0aa8;
+}
+.pve-mode-card[aria-disabled='true'] { opacity: .6; cursor: wait; }
+.pve-mode-card img, .pve-mode-card::after { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pve-mode-card img { z-index: -2; object-fit: cover; }
+.pve-mode-card::after {
+  content: '';
+  z-index: -1;
+  background: linear-gradient(0deg, #101411ef, #11151393 28%, transparent 66%);
+}
+.pve-mode-card strong { font-size: clamp(.95rem, 1.5vw, 1.2rem); line-height: 1.15; }
+.pve-equip-status { position: absolute; inset-block-start: 100%; margin: 0; font-size: .85rem; }
+.pve-island { position: relative; height: min(70dvh, 700px); min-height: 220px; pointer-events: none; }
+.pve-island .lobby-preview-board, .pve-island .board-render {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.pve-island .board-render { background: transparent !important; overflow: visible; }
+.pve-island [data-atmo-accent='sunbeams'] { display: none; }
+
+
+.pve-transition-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pve-cloud-transition {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  overflow: hidden;
+}
+.pve-cloud-bank {
+  position: absolute;
+  inset: 0 auto 0 -25%;
+  width: 150%;
+  overflow: hidden;
+  isolation: isolate;
+  will-change: transform;
+}
+
+.pve-cloud-bank::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 35% 65% at 54% 7%, #fff6e7 7%, transparent 97%),
+    radial-gradient(ellipse 32% 61% at 50% 102%, #b9c7da 3%, transparent 98%),
+    linear-gradient(90deg, transparent 7%, #dfe7ed 16%, #eeeee8 50%, #dbe4eb 84%, transparent 93%);
+}
+
+.pve-cloud-puff {
+  --cloud-cap: #fff9e8;
+  --cloud-light: #f5f3e9;
+  --cloud-body: #e3e9ec;
+  --cloud-shade: #c5d3df;
+  --cloud-base: #b1c2d5;
+  --cloud-gather-x: -12%;
+  --cloud-gather-y: 8%;
+  position: absolute;
+  inset: var(--puff-y) auto auto var(--puff-x);
+  width: var(--puff-w);
+  height: var(--puff-h);
+  mask-image:
+    radial-gradient(ellipse 18% 26% at 18% 65%, #000 94%, transparent 100%),
+    radial-gradient(ellipse 20% 34% at 34% 54%, #000 95%, transparent 100%),
+    radial-gradient(ellipse 24% 38% at 57% 42%, #000 95%, transparent 100%),
+    radial-gradient(ellipse 19% 31% at 79% 62%, #000 94%, transparent 100%),
+    radial-gradient(ellipse 44% 26% at 50% 72%, #000 94%, transparent 100%);
+  background:
+    radial-gradient(ellipse 32% 41% at 52% 27%, var(--cloud-cap) 7%, #fff8e743 64%, transparent 100%),
+    radial-gradient(ellipse 29% 36% at 28% 45%, var(--cloud-light) 9%, transparent 96%),
+    radial-gradient(ellipse 25% 27% at 76% 43%, #f6f4ebbd 13%, transparent 100%),
+    linear-gradient(164deg, var(--cloud-light), var(--cloud-body) 50%, var(--cloud-shade) 76%, var(--cloud-base));
+}
+
+.pve-cloud-puff:nth-child(even) {
+  --cloud-gather-x: 15%;
+  --cloud-gather-y: -8%;
+  mask-image:
+    radial-gradient(ellipse 21% 25% at 21% 64%, #000 95%, transparent 100%),
+    radial-gradient(ellipse 25% 38% at 45% 45%, #000 95%, transparent 100%),
+    radial-gradient(ellipse 19% 29% at 69% 54%, #000 94%, transparent 100%),
+    radial-gradient(ellipse 15% 23% at 84% 66%, #000 92%, transparent 100%),
+    radial-gradient(ellipse 44% 26% at 50% 71%, #000 94%, transparent 100%);
+}
+
+.pve-cloud-puff::before, .pve-cloud-puff::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.pve-cloud-puff::before {
+  background: linear-gradient(154deg, #fffaf0c9 8%, #fff9ec26 41%, transparent 54%);
+  clip-path: polygon(27% 44%, 38% 26%, 50% 30%, 61% 15%, 71% 23%, 63% 39%, 54% 44%, 39% 39%);
+}
+.pve-cloud-puff::after {
+  background: linear-gradient(164deg, transparent 36%, #96abc326 73%, #96abc308 91%);
+  clip-path: polygon(17% 76%, 31% 63%, 42% 70%, 53% 63%, 68% 72%, 78% 66%, 90% 78%, 82% 91%, 29% 90%);
+}
+
+.pve-cloud-puff[data-puff='left-cap'] { --puff-x: 7%; --puff-y: -10%; --puff-w: 24%; --puff-h: 52%; }
+.pve-cloud-puff[data-puff='left-base'] { --puff-x: 8%; --puff-y: 51%; --puff-w: 24%; --puff-h: 54%; }
+.pve-cloud-puff[data-puff='right-cap'] {
+  --puff-x: 70%; --puff-y: -11%; --puff-w: 24%; --puff-h: 54%;
+  --cloud-gather-x: 20%; --cloud-gather-y: -13%;
+  --cloud-tail-x: 73%; --cloud-tail-y: -22%; --cloud-tail-scale: .65;
+}
+.pve-cloud-puff[data-puff='right-base'] {
+  --puff-x: 72%; --puff-y: 55%; --puff-w: 21%; --puff-h: 48%;
+  --cloud-gather-x: 29%; --cloud-gather-y: 13%;
+  --cloud-tail-x: 91%; --cloud-tail-y: 19%; --cloud-tail-scale: .68;
+}
+.pve-cloud-puff[data-puff='high-bank'] { --puff-x: 17%; --puff-y: -12%; --puff-w: 40%; --puff-h: 54%; }
+.pve-cloud-puff[data-puff='far-bank'] {
+  --puff-x: 45%; --puff-y: 18%; --puff-w: 40%; --puff-h: 57%;
+  --cloud-light: #e0e8e8; --cloud-shade: #a7bcd1; --cloud-base: #93aac6;
+}
+.pve-cloud-puff[data-puff='left-front'] { --puff-x: 10%; --puff-y: 15%; --puff-w: 28%; --puff-h: 59%; }
+.pve-cloud-puff[data-puff='right-front'] {
+  --puff-x: 66%; --puff-y: 24%; --puff-w: 25%; --puff-h: 56%;
+  --cloud-gather-x: -9%; --cloud-gather-y: 4%;
+  --cloud-tail-x: 42%; --cloud-tail-y: 5%; --cloud-tail-scale: .62;
+}
+.pve-cloud-puff[data-puff='low-bank'] { --puff-x: 14%; --puff-y: 48%; --puff-w: 40%; --puff-h: 53%; }
+.pve-cloud-puff[data-puff='foreground'] {
+  --puff-x: 48%; --puff-y: 59%; --puff-w: 41%; --puff-h: 49%;
+  --cloud-cap: #fff1cf; --cloud-light: #f7edd3; --cloud-body: #e5e6df;
+}
+.pve-cloud-puff[data-puff='high-center'] { --puff-x: 28%; --puff-y: 9%; --puff-w: 36%; --puff-h: 55%; }
+.pve-cloud-puff[data-puff='upper-right'] { --puff-x: 57%; --puff-y: -11%; --puff-w: 31%; --puff-h: 46%; }
+
+.pve-cloud-accent { --cloud-drift: 23%; }
+.pve-cloud-accent[data-depth='rear'] { --cloud-drift: -17%; z-index: -1; opacity: .68; }
+.pve-cloud-streak {
+  position: absolute;
+  inset: var(--puff-y) auto auto var(--puff-x);
+  width: var(--puff-w);
+  height: var(--puff-h);
+  mask-image: radial-gradient(ellipse 48% 39% at 50% 56%, #000 42%, #000a 75%, transparent 100%);
+  background: linear-gradient(174deg, #fff8e8 22%, #e9ede9 48%, #cad8e4 66%, #a9c0d5);
+}
+.pve-cloud-streak[data-depth='rear'] { background: linear-gradient(174deg, #f2f1ec 28%, #dce4e9 49%, #afc4d7 69%, #91abc6); }
+.pve-cloud-accent[data-accent='left-rear'] { --puff-x: 3.8%; --puff-y: 55%; --puff-w: 15%; --puff-h: 9%; }
+.pve-cloud-accent[data-accent='right-rear'] { --puff-x: 84%; --puff-y: 42%; --puff-w: 12%; --puff-h: 9%; --cloud-wisp-x: 105%; --cloud-wisp-y: -32%; }
+.pve-cloud-accent[data-accent='left-lead'] { --puff-x: .5%; --puff-y: 34%; --puff-w: 7.2%; --puff-h: 9%; }
+.pve-cloud-accent[data-accent='left-small'] { --puff-x: 1.9%; --puff-y: 13%; --puff-w: 4.9%; --puff-h: 10%; }
+.pve-cloud-accent[data-accent='left-low'] { --puff-x: 2.7%; --puff-y: 77%; --puff-w: 5.1%; --puff-h: 13%; }
+.pve-cloud-accent[data-accent='right-high'] { --puff-x: 94.6%; --puff-y: 16%; --puff-w: 4.9%; --puff-h: 13%; --cloud-wisp-x: 177%; --cloud-wisp-y: -53%; }
+.pve-cloud-accent[data-accent='right-trail'] { --puff-x: 92.7%; --puff-y: 62%; --puff-w: 7.2%; --puff-h: 10%; --cloud-wisp-x: 213%; --cloud-wisp-y: 24%; }
+.pve-cloud-accent[data-accent='right-low'] { --puff-x: 94.6%; --puff-y: 85%; --puff-w: 4.5%; --puff-h: 9%; --cloud-wisp-x: 187%; --cloud-wisp-y: 58%; }
+
+.pve-cloud-transition[data-phase='cover'] .pve-cloud-bank {
+  animation: pve-cloud-cover .46s cubic-bezier(.25,.62,.43,1) both;
+}
+.pve-cloud-transition[data-covered] .pve-cloud-bank { animation: none; transform: translateX(0); }
+.pve-cloud-transition[data-phase='reveal'] .pve-cloud-bank {
+  overflow: visible;
+  animation: pve-cloud-reveal .56s cubic-bezier(.45,0,.67,.65) both;
+}
+.pve-cloud-transition[data-phase='cover']:not([data-covered]) .pve-cloud-puff[data-puff] {
+  animation: pve-cloud-gather .46s cubic-bezier(.28,.56,.42,1) both;
+}
+.pve-cloud-transition[data-phase='cover']:not([data-covered]) .pve-cloud-accent {
+  animation: pve-cloud-accent-cover .46s ease-out both;
+}
+.pve-cloud-transition[data-phase='reveal'] .pve-cloud-bank::before {
+  transform-origin: left;
+  animation: pve-cloud-backplate-reveal .56s cubic-bezier(.22,.53,.56,1) both;
+}
+.pve-cloud-transition[data-phase='reveal'] .pve-cloud-puff[data-puff] {
+  animation: pve-cloud-core-retreat .56s ease-out both;
+}
+.pve-cloud-transition[data-phase='reveal'] .pve-cloud-puff:is([data-puff='right-cap'], [data-puff='right-front'], [data-puff='right-base']) {
+  animation: pve-cloud-tail-break .56s ease-out both;
+}
+.pve-cloud-transition[data-phase='reveal'] .pve-cloud-accent {
+  animation: pve-cloud-accent-reveal .56s ease-in both;
+}
+.pve-cloud-transition[data-phase='reveal'] .pve-cloud-accent[data-accent^='right-'] {
+  animation: pve-cloud-tail-wisp .56s ease-out both;
+}
+@keyframes pve-cloud-cover {
+  from { transform: translateX(86%); }
+  to { transform: translateX(0); }
+}
+@keyframes pve-cloud-reveal {
+  from { transform: translateX(0); }
+  to { transform: translateX(-86%); }
+}
+@keyframes pve-cloud-gather {
+  from { transform: translate(var(--cloud-gather-x), var(--cloud-gather-y)) scale(.91); }
+  to { transform: translate(0, 0) scale(1); }
+}
+@keyframes pve-cloud-backplate-reveal {
+  from {
+    transform: translateX(0) scaleX(1);
+    clip-path: polygon(0 0, 100% 0, 100% 21%, 100% 42%, 100% 62%, 100% 81%, 100% 100%, 0 100%);
+  }
+  to {
+    transform: translateX(-38%) scaleX(.72);
+    clip-path: polygon(0 0, 81% 0, 73% 21%, 82% 42%, 69% 62%, 75% 81%, 68% 100%, 0 100%);
+  }
+}
+@keyframes pve-cloud-core-retreat {
+  from { transform: translateX(0) scale(1); }
+  to { transform: translateX(-22%) scale(.9); }
+}
+@keyframes pve-cloud-tail-break {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  66% {
+    transform: translate(calc(var(--cloud-tail-x) * .8), calc(var(--cloud-tail-y) * .8)) scale(var(--cloud-tail-scale));
+    opacity: .96;
+  }
+  100% { transform: translate(var(--cloud-tail-x), var(--cloud-tail-y)) scale(.55); opacity: 0; }
+}
+@keyframes pve-cloud-accent-cover {
+  from { transform: translateX(var(--cloud-drift)); }
+  to { transform: translateX(0); }
+}
+@keyframes pve-cloud-accent-reveal {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(var(--cloud-drift) * -1)); }
+}
+@keyframes pve-cloud-tail-wisp {
+  0% { transform: translate(0, 0) scale(1); }
+  82% { opacity: .92; }
+  100% { transform: translate(var(--cloud-wisp-x), var(--cloud-wisp-y)) scale(.7); opacity: 0; }
+}
+
+@media (max-width: 539px) {
+  .pve-lobby-header { gap: 8px; }
+  .pve-wordmark { font-size: 19px; gap: 7px; }
+  .pve-wordmark .die { width: 22px; }
+  .pve-inventory-tab { padding-inline: 8px; font-size: .8rem; }
+}
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  .pve-lobby-screen {
+    --pve-edge: clamp(12px, 3vw, 30px);
+    --pve-phone-control: clamp(35px, 10dvh, 40px);
+    padding-block: max(8px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom));
+  }
+  .pve-lobby-header { gap: clamp(7px, 1.4vw, 11px); min-height: 0; padding-block: 0 6px; }
+  .pve-lobby-header .hub-back { --hub-back-size: 36px; border-radius: 9px; font-size: 1.2rem; }
+  .pve-wordmark { gap: 7px; font-size: clamp(19px, 3.3vw, 23px); }
+  .pve-wordmark .die { width: clamp(21px, 3.6vw, 24px); padding: 3px; }
+  .pve-inventory-tab { gap: 5px; min-height: var(--pve-phone-control); padding: 4px 8px; font-size: .8125rem; }
+  .pve-inventory-tab .hub-icon { width: 15px; height: 15px; }
+  .pve-lobby-body { gap: clamp(8px, 1.8vw, 17px); }
+  .pve-lobby-content { gap: clamp(8px, 2.6dvh, 12px); padding-block-start: clamp(8px, 2.7dvh, 13px); }
+  .pve-lobby-content h1 { font-size: clamp(20px, 3.3vw, 28px); }
+  .pve-mode-list { width: min(100%, clamp(170px, 33vw, 255px)); gap: clamp(7px, 1.4vw, 12px); }
+  .pve-mode-card { min-height: 56px; padding: 7px; border-radius: 10px; }
+  .pve-mode-card strong { font-size: clamp(.8125rem, 2.2vw, 1rem); }
+  .pve-island { height: min(75dvh, calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); min-height: 0; }
+}
+@media (max-width: 539px) and (orientation: portrait) {
+  .pve-lobby-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .pve-island { height: min(44dvh, 100vw); min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pve-mode-card { transition: none; }
+  .pve-mode-card:hover:not([aria-disabled]) { transform: none; }
+}

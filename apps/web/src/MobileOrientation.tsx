@@ -41,8 +41,14 @@ export function MobileOrientation({ children, enabled = true }: { children: Reac
       content.inert = false;
       if (!prompt.open) return;
       prompt.close();
-      if (previousFocus.current?.isConnected) previousFocus.current.focus({ preventScroll: true });
-      if (!content.contains(document.activeElement)) content.focus({ preventScroll: true });
+      const previous = previousFocus.current;
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+      if (document.activeElement !== previous) {
+        const modal = content.querySelector<HTMLDialogElement>('dialog:modal');
+        const modalTarget = modal?.querySelector<HTMLElement>('[data-orientation-focus]') ?? modal;
+        if (modalTarget) modalTarget.focus({ preventScroll: true });
+        else if (!content.contains(document.activeElement)) content.focus({ preventScroll: true });
+      }
       previousFocus.current = null;
     }
   }, [orientation.blocked]);

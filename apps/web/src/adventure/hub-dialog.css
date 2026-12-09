@@ -62,3 +62,26 @@
   .hub-dialog { --hub-dialog-inset: 20px; border-radius: 15px; }
   .hub-dialog-header { gap: 8px; }
 }
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .hub-dialog {
+    --hub-dialog-control: clamp(34px, 9.4dvh, 39px);
+    --hub-dialog-inset: max(12dvh, calc(2 * env(safe-area-inset-top)), calc(2 * env(safe-area-inset-bottom)));
+    --hub-dialog-side: max(5vw, env(safe-area-inset-left), env(safe-area-inset-right));
+    width: min(var(--hub-dialog-width, 1060px), calc(100% - 2 * var(--hub-dialog-side)));
+    border-radius: 13px;
+    scroll-padding-top: calc(var(--hub-dialog-control) + 14px);
+  }
+  .hub-dialog-header { padding: 5px 9px; gap: 7px; }
+  .hub-dialog-header h1 { font-size: clamp(1.08rem, 2.55vw, 1.36rem); }
+  .hub-dialog-header p { margin-top: 2px; font-size: .69rem; }
+  .hub-dialog-emblem, .hub-dialog-close {
+    width: var(--hub-dialog-control);
+    height: var(--hub-dialog-control);
+    border-radius: 9px;
+  }
+  .hub-dialog-emblem .hub-icon { width: 18px; height: 18px; }
+  .hub-dialog-actions { gap: 5px; }
+  .hub-dialog-header .quiet { min-height: var(--hub-dialog-control); padding: 4px 8px; font-size: .76rem; }
+  .hub-dialog-content { padding: clamp(7px, 2.4dvh, 12px); }
+}

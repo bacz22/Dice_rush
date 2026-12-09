@@ -37,7 +37,7 @@ export default function AdventureJourney({ authorized, onBack, lobby, walletRefr
 }
 
 function JourneyGame({ session, authorized, onBack, lobby, walletRefresh, onProgress }: JourneyProps & { session: AdventureJourneySession }) {
-  const match = useMatch({ initial: session.snapshot, endpoint, request: authorized });
+  const match = useMatch({ initial: session.snapshot, endpoint, request: authorized, syncOnAction: true });
   const version = match.snapshot?.version;
   const questVersion = useRef(version);
   const inLobby = lobby.ready && !lobby.active;

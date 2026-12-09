@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 test('new visitors sign in from the entry screen and return to the main lobby from PvE', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
   let starts = 0;
   page.on('request', (request) => { if (request.method() === 'POST' && request.url().endsWith('/api/demo/matches')) starts++; });
   const lobby = page.getByTestId('lobby-preview-board');
   const login = page.getByRole('button', { name: 'Đăng ký / Đăng nhập' });
-  for (const route of ['/play?course=standard', '/multiplayer', '/adventure?view=shop']) {
+  for (const route of ['/play?course=standard', '/pvp', '/adventure?view=shop']) {
     await page.goto(route);
     await expect(page.getByTestId('auth-submit')).toHaveAccessibleName('Đăng nhập');
     await expect(lobby).toHaveCount(0);
@@ -45,7 +46,9 @@ test('new visitors sign in from the entry screen and return to the main lobby fr
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({ path: info.outputPath('dice-lobby-desktop.jpg'), type: 'jpeg', fullPage: true });
   await page.getByTestId('lobby-bot').click();
-  await page.getByTestId('lobby-play-short').click();
+  const pve = page.getByTestId('pve-lobby');
+  await pve.getByTestId('pve-mode-solo').click();
+  await expect(page).toHaveURL(/\/play\?mode=solo&from=lobby$/);
   await expect(page.getByTestId('roll-normal')).toBeEnabled();
   expect(starts).toBe(1);
   const rolled = page.waitForResponse((response) => response.request().method() === 'POST' &&

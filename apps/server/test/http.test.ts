@@ -76,4 +76,24 @@ describe('demo HTTP API', () => {
       batches: [{ version: snapshot.version + 1, events: expect.any(Array) }],
     });
   });
+
+  it('validates the PvE mode and defaults a chaos match to the expedition', async () => {
+    const create = (body: object) => fetch(`${base}/api/demo/matches`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    expect((await create({ mode: 'unknown' })).status).toBe(400);
+    expect((await create({ mode: 'chaos', course: 'standard' })).status).toBe(400);
+    const response = await create({ mode: 'chaos' });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      snapshot: { board: { id: 'forest-expedition' }, state: { players: [
+        { id: 'player', isBot: false }, { id: 'bot-1', isBot: true }, { id: 'bot-2', isBot: true }, { id: 'bot-3', isBot: true },
+      ] } },
+    });
+    const legacy = await create({ course: 'expedition' });
+    expect(legacy.status).toBe(201);
+    expect(await legacy.json()).toMatchObject({
+      snapshot: { board: { id: 'forest-expedition' }, state: { players: [{ id: 'player', isBot: false }, { id: 'bot', isBot: true }] } },
+    });
+  });
 });

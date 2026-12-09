@@ -112,7 +112,7 @@ function ModeScreen({ back, adventure, accountControls, feedback }: {
           </button>
         </article>
         <article className="lobby-mode lobby-mode-multiplayer">
-          <a href="/multiplayer" className="lobby-mode-choice" data-testid="lobby-multiplayer">
+          <a href="/pvp" className="lobby-mode-choice" data-testid="lobby-multiplayer">
             <span className="lobby-mode-art" aria-hidden="true"><MapCover id="board-frost" /><HubIcon name="multiplayer" /></span>
             <span className="lobby-mode-copy"><strong>Nhiều người</strong><small>Ghép nhanh hoặc lập phòng với bạn</small></span>
             <span className="lobby-mode-arrow" aria-hidden="true">›</span>

@@ -37,12 +37,39 @@ model User {
 }
 
 model PlayerProfile {
-  playerId    String @id
-  user        User   @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  displayName String
-  xp          Int    @default(0)
+  playerId     String                     @id
+  user         User                       @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  displayName  String
+  xp           Int                        @default(0)
+  avatarId     ProfileAvatar              @default(initials)
+  frameId      ProfileFrame               @default(plain)
+  nameRequests PlayerProfileNameRequest[]
 
   @@map("player_profiles")
+}
+
+enum ProfileAvatar {
+  initials
+  knight
+  scout
+  mage
+}
+
+enum ProfileFrame {
+  plain
+  gold
+  jade
+  ice
+}
+
+model PlayerProfileNameRequest {
+  playerId    String
+  profile     PlayerProfile @relation(fields: [playerId], references: [playerId], onDelete: Cascade)
+  requestId   String        @db.Uuid
+  fingerprint String
+
+  @@id([playerId, requestId])
+  @@map("profile_name_requests")
 }
 
 model AuthSession {

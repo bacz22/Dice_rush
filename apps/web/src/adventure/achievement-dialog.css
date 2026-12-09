@@ -50,3 +50,15 @@
   border-top:1px solid #c9af7970; color:#745020;
 }
 .achievement-dialog .achievement-card .reward-label small { color:#654b32; font-size:.72rem; text-align:right; }
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .achievement-dialog .goal-grid.achievement-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    gap: 6px;
+  }
+  .achievement-dialog .achievement-list .achievement-card { padding: 7px 9px; gap: 5px; border-radius: 10px; }
+  .achievement-dialog .achievement-card .goal-top .hub-icon { width: 26px; height: 26px; padding: 4px; }
+  .achievement-dialog .achievement-copy h2 { font-size: .9rem; }
+  .achievement-dialog .achievement-copy p { font-size: .75rem; }
+  .achievement-dialog .achievement-card .reward-label { padding-top: 4px; }
+}

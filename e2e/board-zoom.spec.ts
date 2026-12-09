@@ -3,6 +3,120 @@ import type { GameSnapshot } from '../packages/shared-types/src/index';
 import { raceCamera } from './race-menu';
 import { signIn, signedRace } from './signed-race';
 
+test('continuing Adventure zooms in and lowers the live camera angle', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await signIn(page);
+  await page.goto('/?view=modes');
+
+  const course = page.locator('.course[data-journey-map="1"]');
+  const board = course.locator('.board-render');
+  const canvas = board.locator('canvas');
+  const readCamera = () => canvas.evaluate(async (element) => {
+    const fiberUrl = performance.getEntriesByType('resource').map(({ name }) => name)
+      .find((name) => name.includes('/@react-three_fiber.js'));
+    if (!fiberUrl) throw new Error('Three Fiber dev module was not loaded');
+    const { _roots } = await import(fiberUrl);
+    const camera = _roots.get(element)?.store.getState().camera;
+    if (!camera) return null;
+    const direction = camera.getWorldDirection(camera.position.clone());
+    return { pitch: Math.asin(Math.abs(direction.y)) * 180 / Math.PI, zoom: Number(camera.zoom) };
+  });
+
+  const resume = page.getByRole('button', { name: 'Tiếp tục hành trình' });
+  await expect(resume).toBeEnabled();
+  await expect(board).toHaveAttribute('data-camera-zoom', '100');
+  await expect.poll(async () => (await readCamera())?.pitch ?? 0).toBeCloseTo(31.2, 0);
+  const before = (await readCamera())!;
+
+  await resume.click();
+  await expect(page).toHaveURL(/\/adventure$/);
+  await expect(board).toHaveAttribute('data-camera-view', 'follow');
+  await expect(board).toHaveAttribute('data-camera-zoom', '175');
+  await expect.poll(async () => (await readCamera())?.pitch ?? before.pitch).toBeCloseTo(27.3, 1);
+  await expect.poll(async () => (await readCamera())?.zoom ?? 0).toBeGreaterThan(before.zoom * 1.4);
+  await expect(course).toHaveAttribute('data-journey-node', 'map1:n0');
+  await expect(page.getByTestId('roll-normal')).toBeEnabled();
+  await page.screenshot({ path: info.outputPath('adventure-follow-175.jpg'), type: 'jpeg' });
+
+  await board.press('Equal');
+  await expect.poll(async () => Number(await board.getAttribute('data-camera-zoom'))).toBeCloseTo(201.25);
+  const frame = (await board.boundingBox())!;
+  const x = frame.x + frame.width / 2;
+  const y = frame.y + frame.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -600);
+  await expect(board).toHaveAttribute('data-camera-zoom', '240');
+  await board.evaluate((surface) => {
+    surface.dispatchEvent(new WheelEvent('wheel', { deltaY: -600, cancelable: true }));
+    surface.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, cancelable: true }));
+  });
+  await expect.poll(async () => Number(await board.getAttribute('data-camera-zoom'))).toBeCloseTo(240 / 1.15);
+
+  const pan = async () => (await board.getAttribute('data-camera-pan'))!.split(',').map(Number);
+  await page.mouse.down();
+  await page.mouse.move(x + frame.width / 4, y + frame.height / 4, { steps: 5 });
+  await expect.poll(pan).toEqual([.08, .08]);
+  await page.mouse.move(x + frame.width / 4 - 16, y + frame.height / 4 - 16);
+  await expect.poll(async () => (await pan()).every((value) => value > 0 && value < .08)).toBe(true);
+  await page.mouse.move(x - frame.width / 4, y - frame.height / 4, { steps: 5 });
+  await expect.poll(pan).toEqual([-.08, -.08]);
+  await page.mouse.up();
+
+  await raceCamera(page, 'overview');
+  await expect(board).toHaveAttribute('data-camera-view', 'overview');
+  await expect(board).toHaveAttribute('data-camera-zoom', '110');
+  await expect.poll(pan).toEqual([0, 0]);
+  await board.press('-');
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 600);
+  await expect(board).toHaveAttribute('data-camera-zoom', '110');
+  await board.press('Equal');
+  await expect.poll(async () => Number(await board.getAttribute('data-camera-zoom'))).toBeCloseTo(126.5);
+  await raceCamera(page, 'follow');
+  await expect(board).toHaveAttribute('data-camera-zoom', '175');
+});
+
+test('Adventure bounds pinch zoom and one-finger pan on a landscape phone', async ({ browser, browserName, baseURL }) => {
+  test.skip(browserName !== 'chromium', 'The multitouch driver uses Chrome DevTools.');
+  const page = await browser.newPage({ baseURL, viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signIn(page);
+    await page.goto('/adventure');
+    const board = page.locator('.course[data-journey-map] .board-render');
+    await expect(board).toHaveAttribute('data-camera-zoom', '110');
+    const frame = (await board.boundingBox())!;
+    const x = Math.round(frame.x + frame.width / 2);
+    const y = Math.round(frame.y + frame.height / 2);
+    const client = await page.context().newCDPSession(page);
+    const pinch = (type: 'touchStart' | 'touchMove', half: number) => client.send('Input.dispatchTouchEvent', {
+      type, touchPoints: [{ id: 1, x: x - half, y }, { id: 2, x: x + half, y }],
+    });
+    const end = () => client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const pageScale = await page.evaluate(() => window.visualViewport?.scale);
+
+    await pinch('touchStart', 24);
+    await pinch('touchMove', 120);
+    await expect(board).toHaveAttribute('data-camera-zoom', '240');
+    await pinch('touchMove', 108);
+    await expect.poll(async () => Number(await board.getAttribute('data-camera-zoom'))).toBeCloseTo(216);
+    await pinch('touchMove', 40);
+    await expect(board).toHaveAttribute('data-camera-zoom', '110');
+    await end();
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(pageScale);
+
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 3, x, y }] });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 3, x: x + 100, y: y + 50 }] });
+    await end();
+    await expect.poll(async () => {
+      const [panX, panY] = (await board.getAttribute('data-camera-pan'))!.split(',').map(Number);
+      return [Math.round(panX * 1000), Math.round(panY * 1000)];
+    }).toEqual([25, 25]);
+  } finally {
+    await page.close();
+  }
+});
+
 test('Adventure keeps the board centered with the pawn at opposite edges', async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 375 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -32,6 +146,7 @@ test('Adventure keeps the board centered with the pawn at opposite edges', async
     await page.goto('/adventure');
     await expect(course).toHaveAttribute('data-journey-node', edge);
     await expect(surface).toHaveAttribute('data-camera-view', 'follow');
+    await expect(surface).toHaveAttribute('data-camera-zoom', '110');
     await expect(pawn).toBeVisible();
 
     const frame = (await surface.boundingBox())!;
@@ -87,6 +202,13 @@ test('expedition zoom changes the rendered camera, can pan, and returns to full 
   await expect(board).not.toHaveAttribute('data-camera-pan', '0,0');
   await raceCamera(page, 'overview');
   await expect(board).toHaveAttribute('data-camera-pan', '0,0');
+  await expect(zoom).toHaveText('100%');
+  await page.getByTestId('race-menu-toggle').click();
+  await board.evaluate(async (surface) => {
+    surface.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, cancelable: true }));
+    document.querySelector<HTMLButtonElement>('[data-testid="board-view-overview"]')?.click();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
   await expect(zoom).toHaveText('100%');
   for (let i = 0; i < 4; i++) await board.press('-');
   await expect(zoom).toHaveText('70%');

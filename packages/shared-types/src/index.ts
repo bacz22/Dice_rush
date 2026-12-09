@@ -37,6 +37,7 @@ export type GameEvent =
   | { type: 'DICE_ROLLED'; playerId: string; diceType: DiceType; base: number; result: number }
   | { type: 'DICE_PICKED_UP'; playerId: string; nodeId: string; amount?: 0 | 1 }
   | { type: 'JOURNEY_MAP_COMPLETED'; playerId: string; map: JourneyMap; nodeId: string }
+  | { type: 'JOURNEY_PATH_RANDOMIZED'; playerId: string; nodeId: string; allowedPathIds: string[]; pathId: string }
   | { type: 'PLAYER_MOVED'; playerId: string; path: string[] }
   | { type: 'TILE_TRIGGERED'; playerId: string; nodeId: string; tile: TileKind; outcome?: MysteryOutcome }
   | { type: 'PLAYER_PROTECTED'; playerId: string }
@@ -96,3 +97,4 @@ export function parseGameCommand(value: unknown): ParsedCommand {
 
 export * from './race-maps';
 export * from './shop';
+export * from './account-profile';

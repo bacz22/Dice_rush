@@ -11,6 +11,7 @@
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
+    "@dice-rush/game-config": "workspace:*",
     "@dice-rush/shared-types": "workspace:*",
     "@react-three/fiber": "^8.18.0",
     "react": "^18.3.1",

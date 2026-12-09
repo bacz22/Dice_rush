@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Dice } from '../GameView';
 import { errorMessage, RequestError } from '../api';
 import { slots } from './flow';
@@ -6,7 +6,7 @@ import { HubIcon, HubMenuTitle } from './HubMenu';
 import { CosmeticPreview, MapCover } from '../board-media/CosmeticPreview';
 import { PawnPortrait } from '../board-media/PawnPortrait';
 import { pawnShape } from '../board-media/style-catalog';
-import type { Achievement, Cosmetic, Inventory, Profile, QuestCycle, QuestList, Stage, World } from './types';
+import type { Achievement, Cosmetic, Inventory, QuestCycle, QuestList, Stage, World } from './types';
 import './achievement-dialog.css';
 
 export function SectionTitle({ eyebrow, title, children }: { eyebrow?: string; title: string; children?: ReactNode }) {
@@ -93,86 +93,6 @@ export function AuthPanel({ login, register }: AuthPanelProps) {
         <button className="primary" data-testid="auth-submit" disabled={busy}>{busy ? 'Đang xử lý…' : registering ? 'Tạo tài khoản' : 'Đăng nhập'}<span aria-hidden="true">↗</span></button>
       </form>
   </section>;
-}
-
-export function ProfileButton({ profile, buttonRef, open, onOpen }: {
-  profile: Profile; buttonRef: RefObject<HTMLButtonElement>; open: boolean; onOpen: () => void;
-}) {
-  const initials = profile.displayName.trim().split(/\s+/).slice(-2).map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('vi') || 'DR';
-  return <button type="button" ref={buttonRef} className="lobby-profile" onClick={onOpen}
-    data-testid="nav-profile" aria-label="Hồ sơ người chơi" aria-haspopup="dialog" aria-expanded={open}>
-    <span className="lobby-profile-name"><strong>{profile.displayName}</strong><small>Cấp {profile.level}</small></span>
-    <span className="lobby-avatar" aria-hidden="true">{initials}</span>
-  </button>;
-}
-
-export function ProfileDialog({ profile, save, logout, onClose }: {
-  profile: Profile; save: (name: string) => Promise<Profile>; logout: () => Promise<void>; onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const panel = dialog.current;
-    if (!panel) return;
-    panel.showModal();
-    return () => panel.close();
-  }, []);
-  const [name, setName] = useState(profile.displayName);
-  const [status, setStatus] = useState('');
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setStatus('');
-    try {
-      const saved = await save(name.trim());
-      setName(saved.displayName);
-      setFailed(false);
-      setStatus('Đã lưu tên hiển thị.');
-    } catch (error) {
-      setFailed(true);
-      setStatus(errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function signOut() {
-    setBusy(true);
-    setStatus('');
-    try {
-      await logout();
-    } catch (error) {
-      setFailed(true);
-      setStatus(errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <dialog className="lobby-picker hub-profile-dialog" ref={dialog} aria-labelledby="profile-dialog-title"
-    onCancel={(event) => { event.preventDefault(); onClose(); }}
-    onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="lobby-picker-panel">
-      <header>
-        <div><p className="hub-kicker">Tài khoản</p><h2 id="profile-dialog-title">Hồ sơ</h2></div>
-        <button type="button" autoFocus className="quiet lobby-picker-close" aria-label="Đóng hồ sơ" onClick={onClose}>×</button>
-      </header>
-      <div className="profile-panel">
-      <div className="profile-summary"><div className="profile-mark">{profile.displayName.trim().charAt(0).toUpperCase()}</div><div><h2>{profile.displayName}</h2><p>{profile.email}</p></div></div>
-      <dl className="profile-stats"><div><dt>Cấp độ</dt><dd>{profile.level}</dd></div><div><dt>XP tích lũy</dt><dd>{profile.xp}</dd></div></dl>
-      <form className="hub-form" onSubmit={(event) => void submit(event)}>
-        <label>Tên hiển thị<input data-testid="profile-name" autoComplete="nickname" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={32} required /></label>
-        {status && <p className={failed ? 'notice' : 'success-note'} role={failed ? 'alert' : 'status'}>{status}</p>}
-        <div className="profile-dialog-actions">
-          <button type="button" className="quiet" data-testid="auth-logout" disabled={busy} onClick={() => void signOut()}>Đăng xuất</button>
-          <button className="primary" data-testid="profile-save" disabled={busy || name.trim() === profile.displayName}>Lưu thay đổi</button>
-        </div>
-      </form>
-      </div>
-    </div>
-  </dialog>;
 }
 
 export function StageList({ worlds, world, selected, chooseWorld, chooseStage }: {

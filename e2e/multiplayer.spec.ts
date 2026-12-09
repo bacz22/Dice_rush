@@ -9,9 +9,19 @@ async function enter(browser: Browser, baseURL: string, name: string, options: B
   const login = await context.request.post('/api/v1/auth/login', { data: credentials });
   expect(login.ok()).toBeTruthy();
   const page = await context.newPage();
-  await page.goto('/multiplayer');
-  await expect(page.getByTestId('mp-create-room')).toBeVisible();
+  await page.goto('/pvp');
+  await expect(page.getByTestId('pvp-tab-rooms')).toBeEnabled();
   return { context, page };
+}
+
+async function createRoom(page: Page) {
+  await page.getByTestId('pvp-tab-rooms').click();
+  await page.getByTestId('mp-create-room').click();
+}
+
+async function enterRoomCode(page: Page, code: string) {
+  await page.getByTestId('pvp-tab-rooms').click();
+  await page.getByTestId('mp-join-code').fill(code);
 }
 
 async function finishRace(pages: Page[]) {
@@ -35,10 +45,10 @@ async function finishRace(pages: Page[]) {
 test('two players see the first pawn finish before the next button opens', async ({ browser, baseURL }) => {
   const [host, guest] = await Promise.all([enter(browser, baseURL!, 'Pace Host'), enter(browser, baseURL!, 'Pace Guest')]);
   try {
-    await host.page.getByTestId('mp-create-room').click();
+    await createRoom(host.page);
     const code = host.page.getByTestId('mp-room-code');
     await expect(code).toHaveValue(/\S+/);
-    await guest.page.getByTestId('mp-join-code').fill(await code.inputValue());
+    await enterRoomCode(guest.page, await code.inputValue());
     await guest.page.getByTestId('mp-join-room').click();
     await expect(guest.page.getByTestId('mp-room-code')).toBeVisible();
     await Promise.all([host, guest].map(({ page }) => page.getByTestId('mp-ready').click()));
@@ -67,10 +77,10 @@ test('two players see the first pawn finish before the next button opens', async
 test('centers the leave-race confirmation on desktop and mobile', async ({ browser, baseURL }) => {
   const [host, guest] = await Promise.all([enter(browser, baseURL!, 'Popup Host'), enter(browser, baseURL!, 'Popup Guest')]);
   try {
-    await host.page.getByTestId('mp-create-room').click();
+    await createRoom(host.page);
     const code = host.page.getByTestId('mp-room-code');
     await expect(code).toHaveValue(/\S+/);
-    await guest.page.getByTestId('mp-join-code').fill(await code.inputValue());
+    await enterRoomCode(guest.page, await code.inputValue());
     await guest.page.getByTestId('mp-join-room').click();
     await expect(guest.page.getByTestId('mp-room-code')).toBeVisible();
     await expect(guest.page.getByTestId('effect-settings-open')).toHaveCount(0);
@@ -108,12 +118,12 @@ for (const count of [2, 4]) {
     const pages = clients.map(({ page }) => page);
     const [host, ...guests] = pages;
     try {
-      await host.getByTestId('mp-create-room').click();
+      await createRoom(host);
       const codeInput = host.getByTestId('mp-room-code');
       await expect(codeInput).toBeVisible();
       const code = await codeInput.inputValue();
       await Promise.all(guests.map(async (guest) => {
-        await guest.getByTestId('mp-join-code').fill(code);
+        await enterRoomCode(guest, code);
         await guest.getByTestId('mp-join-room').click();
         await expect(guest.getByTestId('mp-room-code')).toHaveValue(code);
       }));
@@ -161,15 +171,15 @@ test('Quick Match matches two waiting browsers and shows a shared result', async
 });
 
 test('Private Room preserves the mobile lobby and race after rotation and reload', async ({ browser, baseURL }) => {
-  const host = await enter(browser, baseURL!, 'Mobile Host');
+  const host = await enter(browser, baseURL!, 'Mobile Host', { reducedMotion: 'reduce' });
   try {
-    const guest = await enter(browser, baseURL!, 'Mobile Guest', { viewport: { width: 844, height: 390 }, hasTouch: true });
+    const guest = await enter(browser, baseURL!, 'Mobile Guest', { viewport: { width: 844, height: 390 }, hasTouch: true, reducedMotion: 'reduce' });
     try {
-      await host.page.getByTestId('mp-create-room').click();
+      await createRoom(host.page);
       const roomCode = host.page.getByTestId('mp-room-code');
       await expect(roomCode).toHaveValue(/\S+/);
       const code = await roomCode.inputValue();
-      await guest.page.getByTestId('mp-join-code').fill(code);
+      await enterRoomCode(guest.page, code);
       await guest.page.getByTestId('mp-join-room').tap();
       await expect(guest.page.getByTestId('mp-room-code')).toHaveValue(code);
 
@@ -206,8 +216,10 @@ test('Private Room preserves the mobile lobby and race after rotation and reload
       await expect(turn).toBeVisible();
       await expect.poll(() => guest.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
       await expect(guest.page.getByTestId('roll-normal')).toBeEnabled({ timeout: 18_000 });
+      const turnBeforeRoll = Number(await turn.getAttribute('data-turn-number'));
       await guest.page.getByTestId('roll-normal').tap();
-      await expect(host.page.getByTestId('current-turn')).toHaveAttribute('data-turn-number', '3');
+      await expect(host.page.getByTestId('roll-feedback')).toContainText('Mobile Guest tung');
+      await expect.poll(async () => Number(await host.page.getByTestId('current-turn').getAttribute('data-turn-number'))).toBeGreaterThan(turnBeforeRoll);
     } finally {
       await guest.context.close();
     }

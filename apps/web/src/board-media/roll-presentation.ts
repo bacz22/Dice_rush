@@ -8,11 +8,16 @@ import type { PresentationEvent } from './journey-scenes';
 
 export type ConfirmedRoll = Extract<GameEvent, { type: 'DICE_ROLLED' }>;
 export type RollScene = { key: string; roll: ConfirmedRoll; phase: 'drop' | 'result' };
+export type JourneyBranchScene = {
+  key: string;
+  fork: Extract<GameEvent, { type: 'JOURNEY_PATH_RANDOMIZED' }>;
+  phase: 'spin' | 'result';
+};
 type RouteDirection = { heading?: number; map?: JourneyMap };
 type Playback = {
   last: string | undefined;
   queued: PresentationEvent[];
-  phase: 'idle' | 'passage' | RollScene['phase'];
+  phase: 'idle' | 'passage' | 'branch' | RollScene['phase'];
   timer?: number;
   nextRollAt: number;
   direction: RouteDirection;
@@ -21,6 +26,8 @@ type RouteFacing = { board: Board; playerId: string; regions?: Record<JourneyMap
 type MoveTiming = (id: string, path: readonly string[]) => number | undefined;
 
 export const DICE_DROP_MS = 760;
+export const JOURNEY_BRANCH_SPIN_MS = 960;
+const JOURNEY_BRANCH_HOLD_MS = 620;
 const RESULT_HOLD_MS = 920;
 const HANDOFF_MS = 550;
 const MAX_PAWN_PACING_MS = 4750;
@@ -78,13 +85,15 @@ export function routeMoveTiming({ board, playerId, regions }: RouteFacing, direc
 }
 
 // Stage the dice, then the moves, then leave a beat before the next throw.
-export function useRollPresentation(events: PresentationEvent[], scope: string | null, facing?: RouteFacing, playbackRate = 1) {
+export function useRollPresentation(events: PresentationEvent[], scope: string | null, facing?: RouteFacing, playbackRate = 1, maxQueuedRolls = 2) {
   const facingBoard = facing?.board;
   const facingPlayerId = facing?.playerId;
   const facingRegions = facing?.regions;
   const [played, setPlayed] = useState(events);
   const [scene, setScene] = useState<RollScene | null>(null);
+  const [branch, setBranch] = useState<JourneyBranchScene | null>(null);
   const [passage, setPassage] = useState<PassagePhase | null>(null);
+  const [presentationEpoch, setPresentationEpoch] = useState(0);
   const playback = useRef<Playback>();
   const [settling, setSettling] = useState(false);
   useLayoutEffect(() => {
@@ -92,6 +101,7 @@ export function useRollPresentation(events: PresentationEvent[], scope: string |
     playback.current = track;
     setPlayed(events);
     setScene(null);
+    setBranch(null);
     setPassage(null);
     setSettling(false);
     return () => {
@@ -114,6 +124,7 @@ export function useRollPresentation(events: PresentationEvent[], scope: string |
       track.direction = {};
       setPlayed(events);
       setScene(null);
+      setBranch(null);
       setPassage(null);
       setSettling(false);
       return;
@@ -138,7 +149,7 @@ export function useRollPresentation(events: PresentationEvent[], scope: string |
     };
     const drainBeforeNextRoll = (lead: PresentationEvent[] = []) => {
       const next = track.queued.findIndex(({ event, passage }) =>
-        event.type === 'DICE_ROLLED' || (!motion.matches && passage === 'arrival'));
+        event.type === 'DICE_ROLLED' || event.type === 'JOURNEY_PATH_RANDOMIZED' || (!motion.matches && passage === 'arrival'));
       publish([...lead, ...track.queued.splice(0, next === -1 ? track.queued.length : next)]);
     };
     const pump = () => {
@@ -146,8 +157,12 @@ export function useRollPresentation(events: PresentationEvent[], scope: string |
       window.clearTimeout(track.timer);
       // Catch-up bursts should not make the viewer sit through old throws.
       const rolls = track.queued.reduce((count, item) => count + (item.event.type === 'DICE_ROLLED' ? 1 : 0), 0);
-      if (rolls > 2) {
+      if (rolls > maxQueuedRolls) {
         const lastRoll = track.queued.map(({ event }) => event.type).lastIndexOf('DICE_ROLLED');
+        // Snap the pawn to the last retained throw before replaying its forks.
+        if (track.queued.some(({ event }) => event.type === 'JOURNEY_PATH_RANDOMIZED')) {
+          setPresentationEpoch((epoch) => epoch + 1);
+        }
         publish(track.queued.splice(0, lastRoll), false);
         track.nextRollAt = 0;
       }
@@ -182,6 +197,26 @@ export function useRollPresentation(events: PresentationEvent[], scope: string |
         return;
       }
       const entry = track.queued.shift()!;
+      if (entry.event.type === 'JOURNEY_PATH_RANDOMIZED') {
+        const fork = { key: entry.key, fork: entry.event };
+        track.phase = 'branch';
+        const showResult = () => {
+          if (playback.current !== track) return;
+          setBranch({ ...fork, phase: 'result' });
+          track.timer = window.setTimeout(() => {
+            track.phase = 'idle';
+            setBranch(null);
+            drainBeforeNextRoll([entry]);
+            pump();
+          }, (motion.matches ? 380 : JOURNEY_BRANCH_HOLD_MS) / playbackRate);
+        };
+        if (motion.matches) showResult();
+        else {
+          setBranch({ ...fork, phase: 'spin' });
+          track.timer = window.setTimeout(showResult, JOURNEY_BRANCH_SPIN_MS / playbackRate);
+        }
+        return;
+      }
       if (entry.event.type !== 'DICE_ROLLED') return;
       const preview = { key: entry.key, roll: entry.event };
       const reveal = () => {
@@ -203,7 +238,7 @@ export function useRollPresentation(events: PresentationEvent[], scope: string |
       }
     };
     pump();
-  }, [events, scope, facingBoard, facingPlayerId, facingRegions, playbackRate]);
+  }, [events, scope, facingBoard, facingPlayerId, facingRegions, playbackRate, maxQueuedRolls]);
 
-  return { played, scene, settling, passage };
+  return { played, scene, branch, settling, passage, presentationEpoch };
 }

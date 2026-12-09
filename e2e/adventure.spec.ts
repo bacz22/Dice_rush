@@ -14,7 +14,7 @@ async function useFlatBoard(page: Page) {
   });
 }
 
-async function openJourneyAt(page: Page, nodeId: string, detourAt?: string) {
+async function openJourneyAt(page: Page, nodeId: string) {
   await signIn(page);
   const endpoint = '/api/v1/adventure/journeys';
   const auth = await page.request.post('/api/v1/auth/refresh');
@@ -28,10 +28,7 @@ async function openJourneyAt(page: Page, nodeId: string, detourAt?: string) {
 
   for (let action = 0; action < 15 && snapshot.state.players[0].nodeId !== nodeId; action++) {
     const { matchId, roomId, protocolVersion, version, state } = snapshot;
-    const choice = state.pathSelection;
-    const move = choice ? { type: 'CHOOSE_PATH', selectionId: choice.selectionId,
-      pathId: choice.allowedPathIds[choice.nodeId === detourAt ? 1 : 0] } : { type: 'ROLL_DICE', diceType: 'NORMAL' };
-    const ack = await page.request.post(`${journey}/commands`, { headers, data: { ...move,
+    const ack = await page.request.post(`${journey}/commands`, { headers, data: { type: 'ROLL_DICE', diceType: 'NORMAL',
       requestId: randomUUID(), matchId, roomId, protocolVersion, expectedVersion: version, turnNumber: state.turnNumber } });
     expect(await ack.json()).toMatchObject({ ok: true });
     const next = await page.request.get(journey, { headers });
@@ -74,7 +71,9 @@ test('rolls on the same journey board shown in the lobby and restores its positi
   expect(journeyRolls).toEqual([]);
 
   const readyRoll = page.getByTestId('lobby-adventure');
+  await expect(readyRoll).toHaveAccessibleName('Tiếp tục hành trình');
   await expect(readyRoll).toBeEnabled();
+  await expect(page.getByTestId('roll-normal')).toHaveCount(0);
   const rollBefore = await readyRoll.boundingBox();
   const backBefore = await page.getByTestId('lobby-mode-back').boundingBox();
   const rollElement = await readyRoll.elementHandle();
@@ -82,12 +81,22 @@ test('rolls on the same journey board shown in the lobby and restores its positi
   const goldElement = await page.getByTestId('wallet-gold').elementHandle();
   const diceElement = await page.getByTestId('wallet-dice').elementHandle();
 
+  await expect(page.getByTestId('wallet-dice')).toHaveAttribute('data-value', '25');
+  await readyRoll.click();
+  await expect(page).toHaveURL(/\/adventure$/);
+  const roll = page.getByTestId('roll-normal');
+  await expect(roll).toHaveAccessibleName('Tung xúc xắc');
+  await expect(roll).toBeEnabled();
+  await expect(course).toHaveAttribute('data-journey-node', 'map1:n0');
+  await expect(page.getByTestId('current-turn')).toHaveAttribute('data-turn-number', '1');
+  await expect(page.getByTestId('wallet-dice')).toHaveAttribute('data-value', '25');
+  expect(journeyRolls).toEqual([]);
+
   const commandPath = journeys + '/' + snapshot.matchId + '/commands';
   const rolled = page.waitForResponse((response) => new URL(response.url()).pathname === commandPath &&
     response.request().method() === 'POST');
-  await readyRoll.click();
+  await roll.click();
   expect(await (await rolled).json()).toMatchObject({ ok: true });
-  await expect(page).toHaveURL(/\/adventure$/);
   await expect(page.getByRole('heading', { name: 'Thung lũng Xanh' })).toBeVisible();
   await expect(page.getByTestId('current-turn')).toHaveAttribute('data-turn-number', '2');
   await expect(page.getByTestId('tile-feedback')).toContainText('+1 xúc xắc');
@@ -97,7 +106,6 @@ test('rolls on the same journey board shown in the lobby and restores its positi
   expect(await canvas!.evaluate((element) => element.isConnected)).toBe(true);
   expect(journeyRolls).toEqual([commandPath]);
 
-  const roll = page.getByTestId('roll-normal');
   await expect(roll).toBeEnabled();
   const rollAfter = await roll.boundingBox();
   expect(rollAfter).toEqual(rollBefore);
@@ -135,7 +143,7 @@ test('rolls on the same journey board shown in the lobby and restores its positi
   expect(journeyRolls).toEqual([commandPath]);
 
   await page.getByTestId('lobby-adventure').click();
-  const next = page.locator('[data-testid^="path-choice-"]:enabled, [data-testid="roll-normal"]:enabled, [data-testid="journey-result"]').first();
+  const next = page.locator('[data-testid="roll-normal"]:enabled, [data-testid="journey-result"]').first();
   for (let action = 0; action < 50; action++) {
     await expect(next).toBeVisible();
     if (await next.getAttribute('data-testid') === 'journey-result') break;
@@ -244,28 +252,47 @@ test('Adventure 2D turns without spinning between consecutive steps', async ({ p
   await expect(roll).toBeEnabled();
 });
 
-test('crosses the hidden pass with two steps left, then resumes in the ice region', async ({ page }) => {
+test('crosses the hidden pass with two steps left, then resumes in the ice region', async ({ page }, info) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const nearPass = 'map1:n20';
   const arrival = 'map2:n2';
-  // Take the first main lane and the second detour so the next fixed roll crosses with two steps left.
-  const { journey, snapshot } = await openJourneyAt(page, nearPass, 'map1:n12');
+  const { journey, snapshot } = await openJourneyAt(page, 'map1:n18');
+  // The fixture's three-step rolls skip the last valley tile. Start just before the gate to exercise leftover steps.
+  const databaseUrl = process.env.DICE_RUSH_TEST_DATABASE_URL ?? 'postgresql://dice_rush:dice_rush_dev@127.0.0.1:5432/dice_rush_test?schema=public';
+  if (!/^dice_rush(?:_\w+)*_test$/.test(new URL(databaseUrl).pathname.slice(1))) throw new Error('Run only against a Dice Rush test database.');
+  const db = new PrismaClient({ datasourceUrl: databaseUrl });
+  try {
+    const row = await db.adventureJourney.findUniqueOrThrow({ where: { id: snapshot.matchId } });
+    const game = row.game as unknown as { match: { progress: { state: GameSnapshot['state']; nodeHistory: string[][] } } };
+    game.match.progress.state.players[0].nodeId = nearPass;
+    game.match.progress.nodeHistory[0].push('map1:n19', nearPass);
+    await db.adventureJourney.update({ where: { id: row.id }, data: { game: JSON.parse(JSON.stringify(game)) } });
+  } finally {
+    await db.$disconnect();
+  }
 
+  const valleyBackground = page.waitForResponse((response) =>
+    response.ok() && new URL(response.url()).pathname.endsWith('/valley-morning-bg.webp'));
   await page.goto('/adventure');
   const course = page.locator(`[data-board-id="${snapshot.board.id}"]`);
+  const board = course.locator('.board-render');
   const passage = page.getByTestId('journey-passage');
   const roll = page.getByTestId('roll-normal');
   const dice = page.getByTestId('wallet-dice');
   await expect(course).toHaveAttribute('data-journey-map', '1');
   await expect(course).toHaveAttribute('data-journey-node', nearPass);
   await expect(course.locator('canvas')).toHaveCount(1);
+  await expect(board).toHaveCSS('background-image', /valley-morning-bg\.webp/);
+  await valleyBackground;
+  await expect(board).toHaveAttribute('data-valley-detail', 'high');
   await expect(course.getByTestId('journey-passage-landmark')).toHaveAttribute('data-node-id', 'map2:n0');
   await expect(course.getByTestId('journey-finish-label')).toHaveCount(0);
   await expect(page.getByTestId('journey-result')).toBeHidden();
   await expect(passage).toBeHidden();
   await expect(dice).toHaveAttribute('data-value', /^\d+$/);
   const diceBefore = Number(await dice.getAttribute('data-value'));
+  await page.screenshot({ path: info.outputPath('snowy-valley-pass.jpg'), type: 'jpeg' });
 
   await course.evaluate((board) => {
     const stage = board.closest('main')!;
@@ -281,19 +308,18 @@ test('crosses the hidden pass with two steps left, then resumes in the ice regio
     observer.observe(stage, { childList: true, subtree: true, attributes: true,
       attributeFilter: ['data-phase', 'data-journey-map', 'data-journey-node'] });
   });
-  const updates = page.waitForResponse(async (response) => {
-    if (!response.ok() || !response.url().includes(`${journey}/updates?afterVersion=`)) return false;
-    const { batches } = await response.json() as { batches: GameEventBatch[] };
-    return batches.some((batch) => batch.events.some((event) => event.type === 'JOURNEY_MAP_COMPLETED' && event.map === 1));
-  });
+  const command = page.waitForResponse((response) => response.ok() && response.request().method() === 'POST'
+    && new URL(response.url()).pathname === `${journey}/commands`);
   await roll.click();
-  const { batches } = await (await updates).json() as { batches: GameEventBatch[] };
+  const { batches } = await (await command).json() as { batches: GameEventBatch[] };
   expect(batches[0].events).toEqual(expect.arrayContaining([
     expect.objectContaining({ type: 'PLAYER_MOVED', path: [nearPass, 'map2:n0', 'map2:n1', arrival] }),
     expect.objectContaining({ type: 'JOURNEY_MAP_COMPLETED', map: 1 }),
   ]));
   await expect(course).toHaveAttribute('data-journey-map', '2');
   await expect(course).toHaveAttribute('data-journey-node', arrival);
+  await expect(board).not.toHaveCSS('background-image', /valley-morning-bg\.webp/);
+  await expect(board).not.toHaveAttribute('data-valley-detail', 'high');
   await expect(course).toHaveAttribute('data-passage-observed', /cover:1:map2:n0.*reveal:2:map2:n0/);
   await expect(passage).toBeHidden();
   await expect(roll).toBeEnabled();
@@ -305,6 +331,7 @@ test('crosses the hidden pass with two steps left, then resumes in the ice regio
   await page.reload();
   await expect(course).toHaveAttribute('data-journey-map', '2');
   await expect(course).toHaveAttribute('data-journey-node', arrival);
+  await expect(board).not.toHaveCSS('background-image', /valley-morning-bg\.webp/);
   await expect(course.locator('[data-board-node="map2:n17"]')).toBeVisible();
   await expect(course.locator('[data-board-node^="map1:"]')).toHaveCount(0);
   await expect(passage).toBeHidden();
@@ -330,7 +357,6 @@ test('finishes the last paid move, waits at zero and resumes after dice refill',
     const roll = page.getByTestId('roll-normal');
     const dice = page.getByTestId('wallet-dice');
     const turn = page.getByTestId('current-turn');
-    const branch = page.locator('[data-testid^="path-choice-"]:enabled').first();
     const paused = page.getByTestId('journey-paused');
 
     const valleyTile = page.locator('[data-board-node="map1:n17"]');
@@ -343,10 +369,11 @@ test('finishes the last paid move, waits at zero and resumes after dice refill',
     await expect(page.getByTestId('tile-feedback')).toContainText('+1 xúc xắc');
     await expect(dice).toHaveAttribute('data-value', '1');
     await roll.click();
-    await expect(branch).toBeVisible();
     await expect(dice).toHaveAttribute('data-value', '0');
+    await expect(page.locator('[data-journey-node]')).toHaveAttribute('data-journey-node', 'map1:n6');
+    await expect(paused).toBeVisible();
     await page.reload();
-    await branch.click();
+    await expect(page.locator('[data-journey-node]')).toHaveAttribute('data-journey-node', 'map1:n6');
     await expect(paused).toBeVisible();
     await expect(roll).toBeDisabled();
     const journey = await db.adventureJourney.findUniqueOrThrow({ where: { playerId: player.id } });

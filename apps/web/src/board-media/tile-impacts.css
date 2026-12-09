@@ -20,7 +20,7 @@
 }
 .tile-impact-echo { border-width:2px; animation-delay:105ms; animation-duration:calc(var(--duration) * .76); }
 .tile-impact-emblem {
-  position:absolute; top:-12px; left:calc(var(--badge-size) / -2); display:grid; place-items:center;
+  position:absolute; z-index:1; top:-12px; left:calc(var(--badge-size) / -2); display:grid; place-items:center;
   width:var(--badge-size); height:var(--badge-size); border-radius:28%; line-height:1;
   background:radial-gradient(circle at 45% 28%, var(--shade), #171326 76%); color:var(--fx);
   border:2px solid var(--fx); box-shadow:0 4px 12px #0c102bb0, 0 0 15px var(--shade);
@@ -28,7 +28,7 @@
 }
 .tile-impact-emblem svg { width:65%; height:65%; }
 .tile-impact-title {
-  position:absolute; left:var(--label-shift, 0); top:0; transform:translateX(-50%); display:grid; place-items:center;
+  position:absolute; z-index:2; left:var(--label-shift, 0); top:0; transform:translateX(-50%); display:grid; place-items:center;
   padding:6px 12px; min-width:max-content; border:1px solid var(--fx); background:#181525f5; border-radius:9px;
   font:800 clamp(14px, 2.5cqw, 19px)/1.1 system-ui; box-shadow:0 4px 14px #140f2485;
   animation:impact-title var(--duration) ease-out both;

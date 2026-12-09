@@ -160,8 +160,8 @@ function ShopResult({ receipt, close }: { receipt: ShopActionReceipt; close: () 
   </section>;
 }
 
-export function ShopHub({ request, onPurchase, skins, jumpToSkins = false, playerId }: {
-  request: Requester; onPurchase: () => void; skins: ReactNode; jumpToSkins?: boolean; playerId?: string;
+export function ShopHub({ request, onPurchase, skins, jumpToSkins = false, playerId, vipOnly = false }: {
+  request: Requester; onPurchase: () => void; skins?: ReactNode; jumpToSkins?: boolean; playerId?: string; vipOnly?: boolean;
 }) {
   const [pending, setPending] = useState(() => readPending(playerId));
   const [confirming, setConfirming] = useState<ShopAction | null>(null);
@@ -235,7 +235,11 @@ export function ShopHub({ request, onPurchase, skins, jumpToSkins = false, playe
       setPending(null);
       persistPending(playerId, null);
       setReceipt(result);
-      if (data) setData({ ...data, wallet: { ...data.wallet, gold: result.gold, dice: result.dice } });
+      if (data) {
+        const entitlements = result.rewards.flatMap((reward) => reward.kind === 'entitlement' ? [reward.productId] : []);
+        setData({ ...data, offers: data.offers.map((offer) => entitlements.some((id) => id === offer.id)
+          ? { ...offer, owned: true, remaining: 0 } : offer), wallet: { ...data.wallet, gold: result.gold, dice: result.dice } });
+      }
       closeConfirmation();
       reload();
       onPurchase();
@@ -261,12 +265,26 @@ export function ShopHub({ request, onPurchase, skins, jumpToSkins = false, playe
     {receipt ? <ShopResult receipt={receipt} close={() => setReceipt(null)} />
       : <p className="shop-hub-message" data-error role="alert">{notice}</p>}
   </div>;
+  const catalogMessage = <div className="shop-hub-message" role={failure ? 'alert' : 'status'}>
+    <span>{failure ? 'Chưa tải được ưu đãi Cửa hàng.' : 'Đang tải Cửa hàng…'}</span>
+    {failure && <button type="button" className="shop-hub-button" onClick={reload}>Tải lại</button>}
+  </div>;
+  const vipOffer = vipOnly ? data?.offers.find((offer) => offer.id === 'vip-demo') : undefined;
 
   return <div className="shop-hub">
     {pending && !confirming && <div className="shop-hub-message" role="status">
-      <span>Có một yêu cầu chưa xác nhận.</span>
-      <button type="button" className="shop-hub-button" onClick={(event) => choose(event, pending.action)}>Gửi lại yêu cầu</button>
+      {vipOnly && (pending.action.kind !== 'redeem' || pending.action.productId !== 'vip-demo')
+        ? <span>Hãy hoàn tất giao dịch đang chờ trong Cửa hàng trước khi mở VIP.</span>
+        : <>
+          <span>Có một yêu cầu chưa xác nhận.</span>
+          <button type="button" className="shop-hub-button" onClick={(event) => choose(event, pending.action)}>Gửi lại yêu cầu</button>
+        </>}
     </div>}
+    {vipOnly ? <>
+      {feedback}
+      {data ? (vipOffer ? <OfferCard offer={vipOffer} catalog={data} disabled={blocked} choose={choose} />
+        : <p className="shop-hub-message" role="status">Ưu đãi VIP hiện tạm đóng.</p>) : catalogMessage}
+    </> : <>
     <section className="shop-hub-section" data-testid="shop-hub-section-gacha" aria-label="Gacha">
       <header className="shop-hub-section-heading">
         <h2 ref={gachaHeading} tabIndex={-1}>Gacha</h2>
@@ -278,10 +296,7 @@ export function ShopHub({ request, onPurchase, skins, jumpToSkins = false, playe
       {feedbackSection === 'gacha' && feedback}
       {data ? <div className="shop-hub-banners">
         {data.banners.map((banner) => <GachaBanner key={banner.id} banner={banner} catalog={data} disabled={blocked} choose={choose} />)}
-      </div> : <div className="shop-hub-message" role={failure ? 'alert' : 'status'}>
-        <span>{failure ? 'Chưa tải được ưu đãi Cửa hàng.' : 'Đang tải Cửa hàng…'}</span>
-        {failure && <button type="button" className="shop-hub-button" onClick={reload}>Tải lại</button>}
-      </div>}
+      </div> : catalogMessage}
     </section>
     {data && <>
       <section className="shop-hub-section" data-testid="shop-hub-section-resources" aria-label="Tài nguyên">
@@ -305,6 +320,7 @@ export function ShopHub({ request, onPurchase, skins, jumpToSkins = false, playe
       <header className="shop-hub-section-heading"><h2>Skin</h2></header>
       {skins}
     </section>
+    </>}
     {confirming && <dialog className="shop-hub-confirm" ref={confirmation} aria-labelledby={titleId} onCancel={(event) => {
       event.preventDefault();
       if (!inFlight.current) closeConfirmation();

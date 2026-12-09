@@ -26,7 +26,7 @@ export type Match = {
   progress: MatchProgress;
 };
 export type SerializedMatch = Pick<Match, 'roomId' | 'matchId' | 'board' | 'maxTurns' | 'rollWindowMs' | 'progress'>;
-type Action = { type: 'ROLL_DICE'; diceType: DiceType } | { type: 'CHOOSE_PATH'; pathId: string };
+type Action = { type: 'ROLL_DICE'; diceType: DiceType } | { type: 'CHOOSE_PATH'; pathId: string } | { type: 'RESUME_JOURNEY_PATH' };
 type CommandResult = { ok: true; batches: GameEventBatch[] } | { ok: false; code: CommandErrorCode };
 
 export function createMatch(options: MatchOptions): Match {
@@ -128,7 +128,7 @@ export function validateCommand(match: Match, actorId: string, command: GameComm
   if (state.currentPlayerId !== actorId) return 'NOT_YOUR_TURN';
   if (command.turnNumber !== state.turnNumber || command.expectedVersion !== state.version) return 'STALE_STATE';
   const phase = command.type === 'ROLL_DICE' ? 'WAITING_ROLL' : 'WAITING_PATH';
-  if (state.phase !== phase) return 'INVALID_PHASE';
+  if (state.phase !== phase || (state.journey && command.type === 'CHOOSE_PATH')) return 'INVALID_PHASE';
   if (!state.journey && (state.deadlineAt === null || now >= state.deadlineAt)) return 'DEADLINE_PASSED';
   if (command.type === 'ROLL_DICE' && ((command.diceType === 'DOUBLE' && !actor.doubleUses)
     || (command.diceType === 'SHIELD' && !actor.shieldUses))) {
@@ -154,6 +154,12 @@ export function advanceMatch(match: Match, now: number, randomInt: RandomIndex):
     return [applyAction(match, { type: 'CHOOSE_PATH', pathId: state.pathSelection.allowedPathIds[0] }, now, randomInt)];
   }
   return [];
+}
+
+export function resumeJourneyPath(match: Match, now: number, randomInt: RandomIndex): GameEventBatch[] {
+  const { state } = match.progress;
+  if (!state.journey || state.phase !== 'WAITING_PATH' || !state.pathSelection) return [];
+  return [applyAction(match, { type: 'RESUME_JOURNEY_PATH' }, now, randomInt)];
 }
 
 function applyAction(match: Match, action: Action, now: number, randomInt: RandomIndex): GameEventBatch {
@@ -214,8 +220,8 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
       finishTurn();
       return;
     }
-    const path = [player.nodeId];
-    const completedMaps = journey?.completedMaps;
+    let path = [player.nodeId];
+    let reportedMaps = journey?.completedMaps;
     function append(edge: BoardEdge): void {
       player.nodeId = edge.to;
       history.push(edge.to);
@@ -229,17 +235,25 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
     }
     function recordForwardMovement() {
       recordMovement(path);
-      if (journey?.completedMaps === 1 && completedMaps === 0) {
+      path = [player.nodeId];
+      if (journey?.completedMaps === 1 && reportedMaps === 0) {
         events.push({ type: 'JOURNEY_MAP_COMPLETED', playerId: player.id, map: 1, nodeId: history[0] });
+        reportedMaps = 1;
       }
     }
     if (firstEdge) append(firstEdge);
     while (steps > 0 && player.nodeId !== match.board.finishNodeId) {
       const viable = (match.outgoing.get(player.nodeId) ?? []).filter((edge) => canMove(edge.to, steps - 1));
-      if (viable.length > 1 && !player.isBot && (journey || turn.pathTimeRemaining > 0)) {
+      if (journey && viable.length > 1) {
+        recordForwardMovement();
+        const chosen = viable[randomInt(viable.length)];
+        events.push({ type: 'JOURNEY_PATH_RANDOMIZED', playerId: player.id, nodeId: player.nodeId,
+          allowedPathIds: viable.map(({ id }) => id), pathId: chosen.id });
+        append(chosen);
+      } else if (viable.length > 1 && !player.isBot && turn.pathTimeRemaining > 0) {
         recordForwardMovement();
         const selectionId = `${state.turnNumber}-${state.version + 1}`;
-        const deadlineAt = journey ? null : now + turn.pathTimeRemaining;
+        const deadlineAt = now + turn.pathTimeRemaining;
         state.phase = 'WAITING_PATH';
         state.deadlineAt = deadlineAt;
         state.pathSelection = { selectionId, nodeId: player.nodeId, remainingSteps: steps,
@@ -247,8 +261,9 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
         turn.pathOpenedAt = now;
         events.push({ type: 'PATH_REQUIRED', playerId: player.id, selectionId });
         return;
+      } else {
+        append(viable[0]);
       }
-      append(viable[0]);
     }
     recordForwardMovement();
     land();
@@ -329,6 +344,10 @@ function applyAction(match: Match, action: Action, now: number, randomInt: Rando
     }
     events.push({ type: 'DICE_ROLLED', playerId: player.id, diceType: action.diceType, base, result });
     moveForward(result);
+  } else if (action.type === 'RESUME_JOURNEY_PATH') {
+    const { remainingSteps } = state.pathSelection!;
+    delete state.pathSelection;
+    moveForward(remainingSteps);
   } else {
     const selection = state.pathSelection!;
     const edge = match.outgoing.get(selection.nodeId)!.find((candidate) => candidate.id === action.pathId)!;

@@ -4,7 +4,8 @@ import { errorMessage, newRequestId } from '../api';
 import { MAIN_LOBBY_PATH } from '../routes';
 import { createStageStarter, toGameAppearance } from './flow';
 import { equippedAppearance } from '../board-media/style-catalog';
-import { AchievementScreen, ProfileButton, ProfileDialog, StageList, Stars } from './Screens';
+import { AchievementScreen, StageList, Stars } from './Screens';
+import { ProfileButton, ProfileDialog } from './ProfileHub';
 import { InventoryDialog } from './InventoryDialog';
 import { QuestBook, useQuestList } from './QuestBook';
 import type { Achievement, AdventureOutcome, AdventureSession, Profile, Stage, Wallet, World } from './types';
@@ -205,7 +206,11 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
 
   const accountControls = <div className="hub-account">
     <WalletBar wallet={wallet.data} failure={wallet.failure} reload={wallet.reload} legacyEnergy={legacyMap} />
-    <ProfileButton profile={profile} buttonRef={avatar} open={profileOpen} onOpen={() => setProfileOpen(true)} />
+    <ProfileButton profile={profile} buttonRef={avatar} open={profileOpen} onOpen={() => {
+      setProfileOpen(true);
+      void reloadProfile().catch(() => undefined);
+      wallet.reload();
+    }} />
   </div>;
   const feedback = notice && <p className={`hub-message ${failed ? 'notice' : 'success-note'}`} role={failed ? 'alert' : 'status'}>{notice}</p>;
 
@@ -259,7 +264,8 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
     </main>
     {inventoryOpen && <InventoryDialog inventory={inventory.data} failure={inventory.failure} reload={inventory.reload} equip={inventory.equip}
       busy={inventory.busy} feedback={inventory.feedback} onClose={() => setInventoryOpen(false)} />}
-    {profileOpen && <ProfileDialog profile={profile} save={account.saveProfile} logout={account.logout} onClose={() => {
+    {profileOpen && <ProfileDialog profile={profile} gold={wallet.data?.gold} reloadWallet={wallet.reload}
+      saving={account.savingProfile} save={account.saveProfile} logout={account.logout} onClose={() => {
       setProfileOpen(false);
       window.requestAnimationFrame(() => avatar.current?.focus({ preventScroll: true }));
     }} />}

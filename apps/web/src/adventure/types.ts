@@ -1,6 +1,6 @@
-import type { GameSnapshot } from '@dice-rush/shared-types';
+import type { GameSnapshot, Profile } from '@dice-rush/shared-types';
+export type { Profile } from '@dice-rush/shared-types';
 
-export type Profile = { id: string; email: string; displayName: string; xp: number; level: number };
 export type AuthSession = { accessToken: string; profile: Profile };
 export type Wallet = {
   gold: number;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ProfileUpdate } from '@dice-rush/shared-types';
 import { errorMessage, request, RequestError } from '../api';
 import type { AuthSession, Profile } from './types';
 
@@ -7,11 +8,18 @@ const auth = '/api/v1/auth';
 export function useAccount() {
   const current = useRef<AuthSession | null>(null);
   const refreshInFlight = useRef<Promise<AuthSession | null> | null>(null);
+  const profileSave = useRef<AbortController>();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [checking, setChecking] = useState(true);
   const [connectionError, setConnectionError] = useState('');
 
   const replace = useCallback((next: AuthSession | null) => {
+    if (current.current?.profile.id !== next?.profile.id) {
+      profileSave.current?.abort();
+      profileSave.current = undefined;
+      setSavingProfile(false);
+    }
     current.current = next;
     setProfile(next?.profile ?? null);
   }, []);
@@ -74,19 +82,44 @@ export function useAccount() {
     replace(null);
   }
 
-  const saveProfile = useCallback(async (displayName: string) => {
-    const saved = await authorized<Profile>('/api/v1/players/me', { method: 'PATCH', body: JSON.stringify({ displayName }) });
-    if (current.current?.profile.id === saved.id) replace({ ...current.current, profile: saved });
-    return saved;
+  const saveProfile = useCallback(async (update: ProfileUpdate) => {
+    const playerId = current.current?.profile.id;
+    if (!playerId) throw new RequestError('Hãy đăng nhập để tiếp tục.', 401);
+    if (profileSave.current) throw new RequestError('Hồ sơ đang được lưu. Hãy chờ trong giây lát.', 409);
+    const operation = new AbortController();
+    profileSave.current = operation;
+    setSavingProfile(true);
+    const save = () => authorized<Profile>('/api/v1/players/me', {
+      method: 'PATCH', body: JSON.stringify(update), signal: operation.signal,
+    });
+    try {
+      const saved = await save().catch((error: unknown) => {
+        if ('requestId' in update && !operation.signal.aborted && current.current?.profile.id === playerId &&
+          !(error instanceof RequestError)) return save();
+        throw error;
+      });
+      const session = current.current;
+      if (profileSave.current === operation && session?.profile.id === playerId && saved.id === playerId) {
+        replace({ ...session, profile: saved });
+      }
+      return saved;
+    } finally {
+      if (profileSave.current === operation) {
+        profileSave.current = undefined;
+        setSavingProfile(false);
+      }
+    }
   }, [authorized, replace]);
 
   const reloadProfile = useCallback(async () => {
+    const previous = current.current?.profile;
     const saved = await authorized<Profile>('/api/v1/players/me');
-    if (current.current?.profile.id === saved.id) replace({ ...current.current, profile: saved });
+    const session = current.current;
+    if (session?.profile.id === saved.id && session.profile === previous) replace({ ...session, profile: saved });
   }, [authorized, replace]);
 
   const accessToken = useCallback(() => current.current?.accessToken, []);
   const refreshAccessToken = useCallback(async () => (await refresh())?.accessToken, [refresh]);
 
-  return { profile, checking, connectionError, restore, authorized, register, login, logout, saveProfile, reloadProfile, accessToken, refreshAccessToken };
+  return { profile, savingProfile, checking, connectionError, restore, authorized, register, login, logout, saveProfile, reloadProfile, accessToken, refreshAccessToken };
 }

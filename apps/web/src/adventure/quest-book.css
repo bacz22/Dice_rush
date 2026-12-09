@@ -43,3 +43,15 @@
 @media(max-width:520px) {
   .quest-book-embedded .goal-grid { grid-template-columns:minmax(0,1fr); }
 }
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .quests-dialog .quest-book-embedded { gap: 10px; }
+  .quest-book-embedded .quest-book-period + .quest-book-period { padding-top: 9px; }
+  .quest-book-embedded :is(.hub-menu-screen, .goal-grid) { gap: 6px; }
+  .quest-book-embedded .quest-section-heading h2 { font-size: .98rem; }
+  .quest-book-embedded .goal-card { padding: 7px 9px; gap: 5px; }
+  .quest-book-embedded .goal-card h3 { font-size: .88rem; }
+  .quest-book-embedded .goal-card p { font-size: .76rem; line-height: 1.35; }
+  .quest-book-embedded .quest-card-actions { gap: 4px 7px; }
+  .quest-book-embedded .quest-card-actions button { min-height: var(--hub-dialog-control); padding: 4px 7px; font-size: .75rem; }
+}

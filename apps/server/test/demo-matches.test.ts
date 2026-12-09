@@ -79,6 +79,38 @@ describe('DemoMatches command boundary', () => {
     expect(updates.batches.at(-1)?.state.currentPlayerId).toBe('player');
   });
 
+  it('runs the three chaos bots in order before returning the next turn to the player', () => {
+    const { token, snapshot } = matches.create(undefined, undefined, undefined, 'chaos');
+    const { matchId, version } = snapshot;
+    const bots = ['bot-1', 'bot-2', 'bot-3'];
+    expect(snapshot.board.id).toBe('canyon-expedition');
+    expect(snapshot.state.players).toMatchObject([
+      { id: 'player', isBot: false },
+      ...bots.map((id, index) => ({ id, name: `Bot ${index + 1}`, isBot: true })),
+    ]);
+    expect(Object.keys(snapshot.cosmeticsByPlayer ?? {})).toEqual(['player', ...bots]);
+    vi.advanceTimersByTime(20_000);
+    for (const bot of bots) {
+      expect(matches.snapshot(matchId, token).state.currentPlayerId).toBe(bot);
+      vi.advanceTimersByTime(650);
+    }
+    const { batches } = matches.updates(matchId, token, version);
+    expect(batches.flatMap(({ events }) => events.flatMap((event) => event.type === 'DICE_ROLLED' ? [event.playerId] : [])))
+      .toEqual(['player', ...bots]);
+    expect(matches.snapshot(matchId, token).state).toMatchObject({ currentPlayerId: 'player', turnNumber: 5 });
+  });
+
+  it('keeps the same per-player turn budget as an expedition with one bot', () => {
+    const { token, snapshot } = matches.create(undefined, undefined, undefined, 'chaos');
+    const roundsAtSoloLimit = (20_000 + 3 * 650) * 14;
+    vi.advanceTimersByTime(roundsAtSoloLimit);
+    expect(matches.snapshot(snapshot.matchId, token).state).toMatchObject({ phase: 'WAITING_ROLL', turnNumber: 57 });
+    vi.advanceTimersByTime(roundsAtSoloLimit);
+    expect(matches.snapshot(snapshot.matchId, token).state).toMatchObject({
+      phase: 'FINISHED', turnNumber: 112, result: { reason: 'TURN_LIMIT', rankings: expect.arrayContaining([{ playerId: 'player', distance: expect.any(Number), rank: expect.any(Number) }]) },
+    });
+  });
+
   it('returns a current snapshot when the client starts ahead of the server version', () => {
     const { token, snapshot } = matches.create();
     const recovery = matches.updates(snapshot.matchId, token, snapshot.version + 1);

@@ -110,6 +110,34 @@ describe('Dice Rush match', () => {
     expect(response.ok && response.batches[0].events[0]).toMatchObject({ type: 'PLAYER_MOVED', path: ['n1', 'side', 'n3'] });
     expect(getSnapshot(game).state.players[0].nodeId).toBe('n3');
   });
+
+  it.each([0, 1])('randomizes two Journey forks in order during one roll starting with branch index %i', (first) => {
+    const board = line(Array(8).fill('NORMAL'));
+    board.nodes.push({ id: 'side-first', x: 2, y: 1, tile: 'NORMAL' }, { id: 'side-second', x: 4, y: 1, tile: 'NORMAL' });
+    board.edges.push(
+      { id: 'first-in', from: 'n1', to: 'side-first', priority: 1 }, { id: 'first-out', from: 'side-first', to: 'n3', priority: 0 },
+      { id: 'second-in', from: 'n3', to: 'side-second', priority: 1 }, { id: 'second-out', from: 'side-second', to: 'n5', priority: 0 },
+    );
+    const match = createMatch({ board, roomId: 'room', matchId: 'match', players: [players[0]], now: 0, journey: true });
+    const draws = [4, first, 1 - first];
+    const bounds: number[] = [];
+    const result = executeCommand(match, 'human', { protocolVersion: 1, roomId: 'room', matchId: 'match', requestId: 'roll',
+      expectedVersion: 1, turnNumber: 1, type: 'ROLL_DICE', diceType: 'NORMAL' }, 5, (max) => {
+      bounds.push(max);
+      return draws.shift()!;
+    });
+    expect(bounds).toEqual([6, 2, 2]);
+    expect(result.ok && result.batches[0].events).toEqual([
+      { type: 'DICE_ROLLED', playerId: 'human', diceType: 'NORMAL', base: 5, result: 5 },
+      { type: 'PLAYER_MOVED', playerId: 'human', path: ['n0', 'n1'] },
+      { type: 'JOURNEY_PATH_RANDOMIZED', playerId: 'human', nodeId: 'n1', allowedPathIds: ['e1', 'first-in'], pathId: first ? 'first-in' : 'e1' },
+      { type: 'PLAYER_MOVED', playerId: 'human', path: ['n1', first ? 'side-first' : 'n2', 'n3'] },
+      { type: 'JOURNEY_PATH_RANDOMIZED', playerId: 'human', nodeId: 'n3', allowedPathIds: ['e3', 'second-in'], pathId: first ? 'e3' : 'second-in' },
+      { type: 'PLAYER_MOVED', playerId: 'human', path: ['n3', first ? 'n4' : 'side-second', 'n5'] },
+      { type: 'TURN_CHANGED', playerId: 'human', turnNumber: 2 },
+    ]);
+    expect(getSnapshot(match).state).toMatchObject({ phase: 'WAITING_ROLL', players: [{ nodeId: 'n5' }] });
+  });
 });
 
 describe('board fixtures', () => {

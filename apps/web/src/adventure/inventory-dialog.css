@@ -79,3 +79,40 @@
 @media (max-width: 460px) {
   .inventory-dialog .collection-tabs button { font-size: .82rem; }
 }
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .inventory-dialog { --bag-preview-height: clamp(106px, 36dvh, 169px); }
+  .inventory-dialog .hub-collection { gap: 7px; }
+  .inventory-dialog .collection-tabs { gap: 4px; padding: 3px; border-radius: 10px; }
+  .inventory-dialog :is(.collection-tabs button, .inventory-equip, .cosmetic-model-actions .quiet, .pawn-preview-copy .quiet) {
+    min-height: var(--hub-dialog-control);
+    padding: 4px 6px;
+    font-size: .75rem;
+  }
+  .inventory-dialog .inventory-grid { grid-template-columns: repeat(auto-fill, minmax(min(112px, 100%), 1fr)); gap: 6px; }
+  .inventory-dialog :is(.inventory-card, .inventory-select) { gap: 4px; }
+  .inventory-dialog .inventory-card { padding: 5px; border-radius: 9px; }
+  .inventory-dialog .inventory-card-art { aspect-ratio: 1.95; }
+  .inventory-dialog .inventory-card :is(.pawn-portrait, .die) { max-width: 52px; }
+  .inventory-dialog .inventory-select > strong { font-size: .75rem; }
+  .inventory-dialog .cosmetic-preview { padding: 7px; gap: 5px; }
+  .inventory-dialog .collection-preview-heading h2 { font-size: .98rem; }
+  .inventory-dialog .collection-preview-description { margin: 0; font-size: .76rem; line-height: 1.35; }
+  .inventory-dialog :is(.pawn-preview-stage, .cosmetic-map-stage, .cosmetic-dice-stage, .cosmetic-loading) {
+    height: var(--bag-preview-height);
+    min-height: 0;
+  }
+  .inventory-dialog .cosmetic-dice-stand { --die-size: clamp(55px, 18dvh, 79px); }
+  .inventory-dialog .pawn-demo-controls { padding: 3px 5px 5px; }
+  .inventory-dialog .pawn-demo-controls > div { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+  .inventory-dialog .pawn-demo-controls button { min-height: 32px; }
+  .inventory-dialog .pawn-demo-controls p { margin-top: 5px; }
+}
+
+@media (orientation: landscape) and (min-width: 520px) and (max-width: 1000px) and (max-height: 500px) {
+  .inventory-dialog .hub-collection .collection-layout {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  .inventory-dialog .inventory-preview-jump { display: none; }
+}

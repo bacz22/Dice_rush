@@ -32,7 +32,7 @@ test('a completed signed-in race earns Gold, then paid map and pawn equip for th
     await page.getByTestId('lobby-mode-open').click();
     await expect(page.getByTestId('wallet-gold')).toHaveAttribute('data-value', '0');
     await page.getByTestId('lobby-bot').click();
-    await page.getByTestId('lobby-play-short').click();
+    await page.getByTestId('pve-mode-solo').click();
     await expect(page.locator('[data-map-theme]')).toHaveAttribute('data-map-theme', 'forest');
     const matchResult = page.getByTestId('match-result');
     const next = page.locator('[data-testid^="path-choice-"]:enabled,[data-testid="roll-normal"]:enabled,[data-testid="match-result"]').first();
@@ -73,7 +73,7 @@ test('a completed signed-in race earns Gold, then paid map and pawn equip for th
     await expect(page.getByTestId('race-loadout')).toHaveAttribute('data-board', 'board-frost');
     await expect(page.getByTestId('race-loadout')).toHaveAttribute('data-pawn', 'pawn-jade');
     await page.getByTestId('lobby-bot').click();
-    await page.getByTestId('lobby-play-short').click();
+    await page.getByTestId('pve-mode-solo').click();
     const course = page.locator('[data-map-theme]');
     await expect(course).toHaveAttribute('data-map-theme', 'frost');
     await expect(course.locator('[data-atmosphere="snow"] .atmo-particle').first()).toHaveCSS('animation-name', 'none');

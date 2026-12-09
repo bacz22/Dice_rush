@@ -1,14 +1,22 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { Dice, RaceView } from '../GameView';
 import type { RaceGold } from '../board-media/RaceReward';
 import { errorMessage, RequestError } from '../api';
 import { MAIN_LOBBY_PATH } from '../routes';
+import { isPlainLink } from '../lobby-preview/ModeTransition';
+import { HubDialog } from '../adventure/HubDialog';
+import { HubIcon } from '../adventure/HubMenu';
+import { InventoryDialog } from '../adventure/InventoryDialog';
 import type { useAccount } from '../adventure/useAccount';
+import { useInventory } from '../adventure/useInventory';
 import type { Profile } from '../adventure/types';
 import { useRoomSocket } from './useRoomSocket';
 import { multiplayerError, pawnColors, type Queue, type Room } from './types';
 import { shouldReplaceRoom } from './versions';
+import soloArt from './pvp-solo.webp';
+import duoArt from './pvp-duo.webp';
 import '../adventure/adventure.css';
+import '../adventure/hub-back.css';
 import './multiplayer.css';
 
 const rooms = '/api/v1/rooms';
@@ -20,32 +28,61 @@ function describe(error: unknown) {
   return error instanceof RequestError ? multiplayerError(error.code) ?? errorMessage(error) : errorMessage(error);
 }
 
-function Frame({ children, profile, logout, syncingMatch = false }: {
-  children: ReactNode; profile?: Profile; logout?: () => void; syncingMatch?: boolean;
+type LobbyNavigation = { blocked: boolean; onBack: () => void };
+
+function Frame({ children, syncingMatch = false, blocked, onBack }: LobbyNavigation & {
+  children: ReactNode; syncingMatch?: boolean;
 }) {
   const brand = <><Dice /><span>DICE<span>RUSH</span></span></>;
-  return <div className="app-shell mp-shell">
+  const back = useRef<HTMLAnchorElement>(null);
+
+  useLayoutEffect(() => {
+    if (blocked || syncingMatch) return;
+    const frame = window.requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [blocked, syncingMatch]);
+
+  function navigateBack(event: MouseEvent<HTMLAnchorElement>) {
+    if (!isPlainLink(event)) return;
+    event.preventDefault();
+    onBack();
+  }
+
+  return <div className="app-shell mp-shell" data-testid="pvp-lobby">
     <header className="topbar hub-topbar">
-      {syncingMatch ? <span className="wordmark">{brand}</span> : <a href={MAIN_LOBBY_PATH} className="wordmark" aria-label="Dice Rush, về sảnh">{brand}</a>}
-      {!syncingMatch && <div className="mp-header-actions"><a className="quiet" href={MAIN_LOBBY_PATH}>Về sảnh</a>
-        {profile && logout && <button className="quiet" type="button" data-testid="mp-logout" onClick={logout}>Đăng xuất</button>}
-      </div>}
+      {syncingMatch ? <span className="wordmark">{brand}</span> : <a href={MAIN_LOBBY_PATH} className="wordmark" aria-label="Dice Rush, về sảnh" onClick={navigateBack}>{brand}</a>}
+      {!syncingMatch && <a ref={back} className="quiet mp-room-back" href={MAIN_LOBBY_PATH} data-testid="pvp-back" onClick={navigateBack}>Về sảnh</a>}
     </header>
     <main className="mp-main">{children}</main>
   </div>;
 }
 
-export default function MultiplayerHub({ account, profile }: { account: Account; profile: Profile }) {
+export default function MultiplayerHub({ account, profile, blocked, onReady, onBack }: LobbyNavigation & { account: Account; profile: Profile; onReady: () => void }) {
   const [room, setRoom] = useState<Room | null>(null);
   const [queue, setQueue] = useState<Queue>(idle);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  const [roomFailure, setRoomFailure] = useState('');
   const [code, setCode] = useState('');
+  const [panel, setPanel] = useState<'inventory' | 'rooms' | null>(null);
   const [now, setNow] = useState(Date.now);
   const busyRef = useRef(false);
   const queueGeneration = useRef(0);
+  const back = useRef<HTMLAnchorElement>(null);
+  const inventoryTab = useRef<HTMLButtonElement>(null);
+  const roomsTab = useRef<HTMLButtonElement>(null);
   const { authorized } = account;
+  const inventory = useInventory(authorized, profile.id);
+  const hasRoom = room !== null;
+
+  useLayoutEffect(() => { onReady(); }, [onReady]);
+
+  useLayoutEffect(() => {
+    if (blocked || hasRoom) return;
+    const frame = window.requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [blocked, hasRoom]);
 
   const restore = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -93,34 +130,53 @@ export default function MultiplayerHub({ account, profile }: { account: Account;
   }, [room?.id, queue.status, authorized]);
 
   const acceptRoom = useCallback((next: Room) => setRoom((current) => current && shouldReplaceRoom(current, next) ? next : current), []);
-  const exitRoom = useCallback(() => { setRoom(null); setQueue(idle); setFailure(''); }, []);
+  const exitRoom = useCallback(() => {
+    setRoom(null);
+    setQueue(idle);
+    setFailure('');
+    setPanel(null);
+  }, []);
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, reportFailure = setFailure) {
     if (busyRef.current) return;
     busyRef.current = true;
     queueGeneration.current++;
     setBusy(true);
-    setFailure('');
+    reportFailure('');
     try { await action(); }
-    catch (error) { setFailure(describe(error)); }
+    catch (error) { reportFailure(describe(error)); }
     finally { busyRef.current = false; setBusy(false); }
   }
 
-  const logout = () => void run(account.logout);
-  if (room) return <RoomSession key={room.id} room={room} profile={profile} account={account} onRoom={acceptRoom} onExit={exitRoom} logout={logout} />;
+  if (room) return <RoomSession key={room.id} room={room} profile={profile} account={account} onRoom={acceptRoom} onExit={exitRoom}
+    blocked={blocked} onBack={onBack} />;
 
   const queueBusy = queue.status === 'QUEUED';
   const elapsed = queue.joinedAt === null ? 0 : Math.max(0, Math.floor((now - queue.joinedAt) / 1000));
   const unavailable = busy || loading;
 
+  function enterRoom(next: Room) {
+    setPanel(null);
+    setCode('');
+    setRoom(next);
+  }
+
+  function closePanel() {
+    const trigger = panel === 'inventory' ? inventoryTab : roomsTab;
+    setPanel(null);
+    window.requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+  }
+
   function create() {
-    void run(async () => setRoom(await authorized<Room>(rooms, { method: 'POST', body: '{}' })));
+    void run(async () => enterRoom(await authorized<Room>(rooms, { method: 'POST', body: '{}' })), setRoomFailure);
   }
 
   function join(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!code.trim()) return;
-    void run(async () => setRoom(await authorized<Room>(`${rooms}/join`, { method: 'POST', body: JSON.stringify({ code: code.trim().toUpperCase() }) })));
+    void run(async () => enterRoom(await authorized<Room>(`${rooms}/join`, {
+      method: 'POST', body: JSON.stringify({ code: code.trim().toUpperCase() }),
+    })), setRoomFailure);
   }
 
   function updateQueue(action: 'join' | 'cancel') {
@@ -132,29 +188,70 @@ export default function MultiplayerHub({ account, profile }: { account: Account;
     });
   }
 
-  return <Frame profile={profile} logout={logout} syncingMatch={loading}>
-    <section className="mp-intro"><p className="hub-kicker">{profile.displayName}</p><h1>Chơi nhiều người</h1><p>Đua theo lượt cho 2–4 người. Mỗi trận không tiêu năng lượng.</p></section>
-    {failure && <p className="notice" role="alert">{failure} <button className="quiet" onClick={() => void restore()} disabled={unavailable}>Tải lại</button></p>}
-    {loading && <p role="status">Đang kiểm tra phòng hiện tại…</p>}
-    <div className="mp-mode-grid">
-      <section className="mp-card">
-        <div className="mp-icon" aria-hidden="true">⌂</div><h2>Phòng riêng</h2><p>Tạo phòng, chia sẻ mã và mời người chơi.</p>
-        <button className="primary" type="button" data-testid="mp-create-room" onClick={create} disabled={unavailable || queueBusy}>Tạo phòng <span aria-hidden="true">↗</span></button>
-        <form className="mp-join" onSubmit={join}>
-          <label htmlFor="room-code">Mã phòng</label><input id="room-code" data-testid="mp-join-code" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} maxLength={12} autoComplete="off" spellCheck={false} placeholder="Nhập mã phòng" disabled={unavailable || queueBusy} />
-          <button className="secondary" data-testid="mp-join-room" disabled={unavailable || queueBusy || !code.trim()}>Vào phòng</button>
-        </form>
-      </section>
-      <section className="mp-card mp-quick">
-        <div className="mp-icon" aria-hidden="true">↯</div><h2>Ghép trận nhanh</h2><p>Vào hàng chờ để tìm đối thủ. Bot bổ sung nếu thiếu người.</p>
-        {queueBusy ? <><p className="mp-waiting" data-testid="mp-status" role="status"><i /> Đang tìm trận · {elapsed}s</p><button className="secondary" data-testid="mp-quick-cancel" disabled={unavailable} onClick={() => updateQueue('cancel')}>Hủy tìm trận</button></>
-          : <button className="primary" data-testid="mp-quick-join" disabled={unavailable} onClick={() => updateQueue('join')}>Tìm trận <span aria-hidden="true">↗</span></button>}
-      </section>
-    </div>
-  </Frame>;
+  return <div className="pvp-hub" data-testid="pvp-lobby">
+    <header className="pvp-hub-header">
+      <a className="hub-back" href={MAIN_LOBBY_PATH} ref={back} aria-label="Về sảnh" data-testid="pvp-back"
+        data-orientation-focus="" onClick={(event) => {
+          if (!isPlainLink(event)) return;
+          event.preventDefault();
+          onBack();
+        }}><span aria-hidden="true">←</span></a>
+      <span className="wordmark pvp-wordmark"><Dice /><span>DICE<span>RUSH</span></span></span>
+      <div className="pvp-hub-tools" role="group" aria-label="Tiện ích PvP">
+        <button type="button" ref={inventoryTab} data-testid="pvp-tab-inventory" aria-haspopup="dialog"
+          aria-expanded={panel === 'inventory'} onClick={() => setPanel('inventory')}><HubIcon name="collection" />Túi đồ</button>
+        <button type="button" ref={roomsTab} data-testid="pvp-tab-rooms" aria-haspopup="dialog"
+          aria-expanded={panel === 'rooms'} disabled={unavailable || queueBusy} onClick={() => {
+            setRoomFailure('');
+            setPanel('rooms');
+          }}><HubIcon name="multiplayer" />Tạo phòng</button>
+      </div>
+    </header>
+    <main className="pvp-hub-main">
+      <h1>PvP</h1>
+      <div className="pvp-mode-grid">
+        <section className="pvp-mode pvp-mode-solo" data-testid="pvp-mode-solo" aria-labelledby="pvp-solo-title">
+          <img src={soloArt} alt="" draggable={false} />
+          {queueBusy && <p className="pvp-mode-waiting" data-testid="mp-status" role="status">Đang tìm trận · {elapsed}s</p>}
+          <div className="pvp-mode-info">
+            <div><h2 id="pvp-solo-title">Solo</h2><p>Đua cá nhân · 2–4 người</p></div>
+            <button type="button" className={queueBusy ? 'secondary' : 'primary'}
+              data-testid={queueBusy ? 'mp-quick-cancel' : 'mp-quick-join'} disabled={unavailable}
+              onClick={() => updateQueue(queueBusy ? 'cancel' : 'join')}>{queueBusy ? 'Hủy tìm trận' : <>Tìm trận <span aria-hidden="true">↗</span></>}</button>
+          </div>
+        </section>
+        <section className="pvp-mode pvp-mode-duo" data-testid="pvp-mode-duo" aria-labelledby="pvp-duo-title">
+          <img src={duoArt} alt="" draggable={false} />
+          <div className="pvp-mode-info">
+            <div><h2 id="pvp-duo-title">2v2</h2><p>Đua theo đội · 4 người</p></div>
+            <span className="pvp-mode-upcoming">Sắp mở</span>
+          </div>
+        </section>
+      </div>
+      {loading && <p className="pvp-hub-status" role="status">Đang kiểm tra phòng hiện tại…</p>}
+      {failure && <p className="notice pvp-hub-status" role="alert">{failure} <button className="quiet" onClick={() => void restore()} disabled={unavailable}>Tải lại</button></p>}
+    </main>
+    {panel === 'inventory' && <InventoryDialog inventory={inventory.data} failure={inventory.failure} reload={inventory.reload}
+      equip={inventory.equip} busy={inventory.busy} feedback={inventory.feedback} onClose={closePanel} />}
+    {panel === 'rooms' && <HubDialog className="pvp-rooms-dialog" title="Tạo phòng" icon="multiplayer" onClose={closePanel}>
+      {roomFailure && <p className="pvp-rooms-error" role="alert">{roomFailure}</p>}
+      <div className="pvp-room-create">
+        <div><h2>Phòng riêng</h2><p>Tạo phòng và chia sẻ mã để mời bạn bè.</p></div>
+        <button className="primary" type="button" data-testid="mp-create-room" onClick={create} disabled={unavailable || queueBusy}>Tạo phòng</button>
+      </div>
+      <form className="mp-join" onSubmit={join}>
+        <label htmlFor="room-code">Mã phòng</label>
+        <input id="room-code" data-testid="mp-join-code" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())}
+          maxLength={12} autoComplete="off" spellCheck={false} placeholder="Nhập mã phòng" disabled={unavailable || queueBusy} />
+        <button className="secondary" data-testid="mp-join-room" disabled={unavailable || queueBusy || !code.trim()}>Vào phòng</button>
+      </form>
+    </HubDialog>}
+  </div>;
 }
 
-function RoomSession({ room, profile, account, onRoom, onExit, logout }: { room: Room; profile: Profile; account: Account; onRoom: (room: Room) => void; onExit: () => void; logout: () => void }) {
+function RoomSession({ room, profile, account, onRoom, onExit, blocked, onBack }: LobbyNavigation & {
+  room: Room; profile: Profile; account: Account; onRoom: (room: Room) => void; onExit: () => void;
+}) {
   const match = useRoomSocket(room.id, account, onRoom, onExit);
   const accountMember = room.members.find((entry) => entry.playerId === profile.id);
   const playerId = match.playerId ?? accountMember?.id;
@@ -195,19 +292,15 @@ function RoomSession({ room, profile, account, onRoom, onExit, logout }: { room:
   const reward = useCallback((id: string) => account.authorized<RaceGold>(
     `/api/v1/multiplayer/matches/${encodeURIComponent(id)}/reward`), [account.authorized]);
 
-  function returnToLobby() {
-    window.location.assign(MAIN_LOBBY_PATH);
-  }
-
   if (match.snapshot) {
     return <>
       <RaceView match={match} multiplayer={{ playerId, roomCode: room.code, name: room.mode === 'QUICK' ? 'Ghép trận nhanh' : 'Phòng riêng',
-        reward, onBack: () => match.finished ? returnToLobby() : setConfirmAbandon(true) }} />
+        reward, onBack: () => match.finished ? onBack() : setConfirmAbandon(true) }} />
       {confirmAbandon && <section className="mp-confirm" role="dialog" aria-labelledby="mp-abandon-title">
         <h2 id="mp-abandon-title">Rời trận đang chơi?</h2><p>Bot có thể tiếp quản quân cờ của bạn.</p>
         {match.message && <p className="notice" role="status">{match.message}</p>}
         <div><button className="quiet" onClick={() => setConfirmAbandon(false)}>Ở lại</button><button className="primary" data-testid="mp-abandon-confirm" disabled={!match.finished && (!match.online || match.sending)} onClick={async () => {
-          if (match.finished || await match.abandon()) returnToLobby();
+          if (match.finished || await match.abandon()) onBack();
         }}>Rời trận</button></div>
       </section>}
     </>;
@@ -220,7 +313,7 @@ function RoomSession({ room, profile, account, onRoom, onExit, logout }: { room:
   const canStart = canEdit && host && ready && room.members.length >= 2;
   const connectionStatus = room.status === 'CLOSED' ? 'Phòng đã đóng.' : match.syncing ? 'Đang kết nối lại với phòng…' : waiting ? 'Đang chờ người chơi' : 'Đang mở trận…';
 
-  return <Frame profile={profile} logout={logout} syncingMatch={syncingMatch}>
+  return <Frame syncingMatch={syncingMatch} blocked={blocked} onBack={onBack}>
     <section className="mp-intro mp-room-head"><div><p className="hub-kicker" data-testid="mp-status" role="status">{connectionStatus}</p><h1>{room.mode === 'QUICK' ? 'Ghép trận nhanh' : 'Phòng riêng'}</h1></div>
       {room.mode === 'PRIVATE' && <div className="mp-code"><label htmlFor="mp-display-code">Mã phòng</label><div><input id="mp-display-code" value={room.code} readOnly onFocus={(event) => event.currentTarget.select()} data-testid="mp-room-code" /><button className="quiet" onClick={() => void copyCode()}>{copied ? 'Đã sao chép' : 'Sao chép'}</button></div></div>}
     </section>
