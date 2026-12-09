@@ -168,6 +168,40 @@ describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () 
     expect(await db.walletTransaction.count({ where: { playerId, reason: 'DAILY_QUEST' } })).toBe(1);
   });
 
+  it('lists weekly Adventure quests and pays one weekly claim across the Monday UTC reset', async () => {
+    const { playerId, auth } = await account();
+    const service = app.get(ProgressionService);
+    const daily = await request('/quests', 'GET', undefined, auth);
+    const weekly = await request('/quests?period=weekly', 'GET', undefined, auth);
+    expect(daily.status).toBe(200);
+    expect(weekly.status).toBe(200);
+    expect(await daily.json()).toMatchObject({ quests: [{ id: 'roll-20' }, { id: 'win-2' }] });
+    expect(await weekly.json()).toMatchObject({ quests: [{ id: 'weekly-roll-60', target: 60, rewardGold: 75, progress: 0 }] });
+    expect((await request('/quests?period=weekly', 'GET')).status).toBe(401);
+    expect((await request('/quests?period=monthly', 'GET', undefined, auth)).status).toBe(400);
+
+    const sunday = new Date('2026-12-06T23:59:59.999Z');
+    const monday = new Date('2026-12-07T00:00:00.000Z');
+    await withPlayerLock(db, playerId, async (tx) => {
+      for (let index = 0; index < 59; index++) await service.recordRoll(tx, { playerId, eventKey: `weekly-${index}`, at: sunday });
+      await service.recordRoll(tx, { playerId, eventKey: 'automatic', at: sunday, automatic: true });
+    });
+    expect((await service.listQuests(playerId, sunday, 'weekly')).quests[0]).toMatchObject({ progress: 59, canClaim: false });
+    await withPlayerLock(db, playerId, async (tx) => {
+      await service.recordRoll(tx, { playerId, eventKey: 'weekly-59', at: sunday });
+      await service.recordRoll(tx, { playerId, eventKey: 'weekly-59', at: monday });
+      await service.recordRoll(tx, { playerId, eventKey: 'monday', at: monday });
+    });
+    expect((await service.listQuests(playerId, sunday, 'weekly')).quests[0]).toMatchObject({ progress: 60, canClaim: true });
+    expect((await service.listQuests(playerId, monday, 'weekly')).quests[0]).toMatchObject({ progress: 1, canClaim: false });
+
+    const claim = (at: Date) => service.claim(playerId, 'weekly-roll-60', '2026-11-30', at);
+    const [first, replay] = await Promise.all([claim(sunday), claim(sunday)]);
+    expect(replay).toEqual(first);
+    expect(await claim(monday)).toEqual(first);
+    expect(await db.walletTransaction.findMany({ where: { playerId, reason: 'WEEKLY_QUEST' } })).toMatchObject([{ amount: 75, balance: 75 }]);
+  });
+
   it('pays an achievement once without granting a Shop skin', async () => {
     const { playerId, auth } = await account();
     const service = app.get(ProgressionService);

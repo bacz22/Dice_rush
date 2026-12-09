@@ -76,11 +76,12 @@ export function WalletBar({ wallet, failure, reload, legacyEnergy = false }: {
   }}>
     <button type="button" ref={goldButton} className="wallet-token" data-testid="wallet-gold" data-value={wallet.gold}
       aria-label={`${wallet.gold} vàng`} aria-expanded={open === 'gold'} aria-controls={open === 'gold' ? panelId : undefined} onClick={() => toggle('gold')}>
-      <i aria-hidden="true">●</i><strong>{wallet.gold}</strong><span> vàng</span>
+      <i className="wallet-icon wallet-icon-gold" aria-hidden="true" /><strong>{wallet.gold}</strong>
     </button>
     <button type="button" ref={balanceButton} className="wallet-token energy-token" data-testid={`wallet-${resource}`} data-value={balance}
       aria-label={`${balance}/${cap} ${label.toLowerCase()}`} aria-expanded={open === resource} aria-controls={open === resource ? panelId : undefined} onClick={() => toggle(resource)}>
-      <i aria-hidden="true">{legacyEnergy ? 'ϟ' : '⚄'}</i><strong>{balance}/{cap}</strong><span> {label.toLowerCase()}</span>
+      {legacyEnergy ? <i aria-hidden="true">ϟ</i> : <i className="wallet-icon wallet-icon-dice" aria-hidden="true" />}
+      <strong>{balance}/{cap}</strong>{legacyEnergy && <span> {label.toLowerCase()}</span>}
     </button>
     {open && <section id={panelId} className="wallet-info" data-resource={open} aria-labelledby={panelId + '-title'} data-testid="wallet-info">
       <header>

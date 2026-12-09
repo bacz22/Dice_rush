@@ -4,27 +4,32 @@ import { errorMessage, newRequestId } from '../api';
 import { MAIN_LOBBY_PATH } from '../routes';
 import { createStageStarter, toGameAppearance } from './flow';
 import { equippedAppearance } from '../board-media/style-catalog';
-import { AchievementScreen, CollectionScreen, ProfileButton, ProfileDialog, QuestScreen, StageList, Stars } from './Screens';
-import type { Achievement, AdventureOutcome, AdventureSession, Cosmetic, Inventory, Profile, QuestList, Stage, Wallet, World } from './types';
+import { AchievementScreen, ProfileButton, ProfileDialog, StageList, Stars } from './Screens';
+import { InventoryDialog } from './InventoryDialog';
+import { QuestBook, useQuestList } from './QuestBook';
+import type { Achievement, AdventureOutcome, AdventureSession, Profile, Stage, Wallet, World } from './types';
 import type { useAccount } from './useAccount';
+import { useInventory } from './useInventory';
 import { useResource } from './useResource';
 import { WalletBar } from './WalletBar';
 import { HubIcon, HubMenuTitle } from './HubMenu';
 import { createShopCheckout, type PurchaseReceipt } from '../shop/checkout';
-import { ShopScreen } from '../shop/ShopScreen';
+import { ShopScreen, ShopTitle } from '../shop/ShopScreen';
+import { ShopHub } from '../shop/ShopHub';
 import './adventure.css';
 
 const api = '/api/v1';
 const adventure = `${api}/adventure`;
 const navigation = [
   ['adventure', 'Bản đồ'], ['quests', 'Nhiệm vụ'],
-  ['achievements', 'Thành tựu'], ['collection', 'Bộ sưu tập'], ['shop', 'Cửa hàng'],
+  ['achievements', 'Thành tựu'], ['collection', 'Túi đồ'], ['shop', 'Cửa hàng'],
 ] as const;
-type View = (typeof navigation)[number][0];
+type View = Exclude<(typeof navigation)[number][0], 'collection'>;
 
 function currentView(): View {
   const requested = new URLSearchParams(location.search).get('view');
-  return navigation.find(([id]) => id === requested)?.[0] ?? 'adventure';
+  const view = navigation.find(([id]) => id === requested)?.[0];
+  return !view || view === 'collection' ? 'adventure' : view;
 }
 
 function ResourceNotice({ failure, reload }: { failure: string; reload: () => void }) {
@@ -39,6 +44,7 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
   const { authorized, reloadProfile } = account;
   const [view, setView] = useState<View>(currentView);
   const [profileOpen, setProfileOpen] = useState(() => new URLSearchParams(location.search).get('view') === 'profile');
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const avatar = useRef<HTMLButtonElement>(null);
   const [worldId, setWorldId] = useState('');
   const [stageId, setStageId] = useState('');
@@ -54,21 +60,14 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
   const worlds = useResource<World[]>(legacyMap ? `${adventure}/worlds` : null, authorized);
   const active = useResource<AdventureSession | null>(legacyMap ? `${adventure}/matches/active` : null, authorized);
   const showQuestStatus = view === 'quests';
-  const quests = useResource<QuestList>(showQuestStatus ? `${api}/quests` : null, authorized);
+  const dailyQuests = useQuestList(authorized, profile.id, showQuestStatus, 'daily');
+  const weeklyQuests = useQuestList(authorized, profile.id, showQuestStatus, 'weekly');
   const achievements = useResource<{ achievements: Achievement[] }>(view === 'achievements' ? `${api}/achievements` : null, authorized);
-  const inventory = useResource<Inventory>(`${api}/inventory`, authorized);
+  const inventory = useInventory(authorized, profile.id);
   const world = worlds.data?.find(({ id }) => id === worldId) ?? worlds.data?.[0];
   const selected = world?.stages.find(({ id }) => id === stageId) ?? world?.stages[0];
   const stageDetails = useResource<Stage>(view === 'adventure' && selected ? `${adventure}/stages/${encodeURIComponent(selected.id)}` : null, authorized);
   const stage = stageDetails.data?.id === selected?.id ? stageDetails.data : selected;
-
-  useEffect(() => {
-    if (!showQuestStatus || !quests.data) return;
-    const untilReset = new Date(quests.data.resetAt).getTime() - Date.now();
-    if (!Number.isFinite(untilReset)) return;
-    const timer = window.setTimeout(quests.reload, Math.max(0, untilReset) + 250);
-    return () => window.clearTimeout(timer);
-  }, [showQuestStatus, quests.data, quests.reload]);
 
   useEffect(() => {
     function syncLocation() {
@@ -77,6 +76,7 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
       setConfirmAbandon(false);
       setNotice('');
       setProfileOpen(new URLSearchParams(location.search).get('view') === 'profile');
+      setInventoryOpen(false);
       active.reload();
     }
     window.addEventListener('popstate', syncLocation);
@@ -87,18 +87,24 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
     wallet.reload();
     worlds.reload();
     active.reload();
-    quests.reload();
+    dailyQuests.reload();
+    weeklyQuests.reload();
     achievements.reload();
     inventory.reload();
     stageDetails.reload();
     void reloadProfile().catch(() => undefined);
-  }, [wallet.reload, worlds.reload, active.reload, quests.reload, achievements.reload, inventory.reload, stageDetails.reload, reloadProfile]);
+  }, [wallet.reload, worlds.reload, active.reload, dailyQuests.reload, weeklyQuests.reload, achievements.reload, inventory.reload, stageDetails.reload, reloadProfile]);
 
   const starter = useMemo(() => createStageStarter(newRequestId, (id, requestId) =>
     authorized<AdventureSession>(`${adventure}/stages/${encodeURIComponent(id)}/start`, { method: 'POST', body: JSON.stringify({ requestId }) })), [authorized]);
 
   const checkout = useMemo(() => createShopCheckout(newRequestId, (purchase) =>
     authorized<PurchaseReceipt>(`${api}/shop/purchase`, { method: 'POST', body: JSON.stringify(purchase) })), [authorized]);
+
+  function refreshShop() {
+    wallet.reload();
+    inventory.reload();
+  }
 
   const gameId = game?.snapshot.matchId;
   const finish = useCallback(() => {
@@ -189,23 +195,6 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
     });
   }
 
-  function claim(id: string, periodId: string) {
-    void run(async () => {
-      const reward = await authorized<{ rewardGold: number }>(`${api}/quests/${encodeURIComponent(id)}/claim`, { method: 'POST', body: JSON.stringify({ periodId }) });
-      quests.reload();
-      wallet.reload();
-      setNotice(`Đã nhận ${reward.rewardGold} vàng.`);
-    });
-  }
-
-  function equip(item: Cosmetic) {
-    void run(async () => {
-      const next = await authorized<Inventory>(`${api}/inventory/equip`, { method: 'PATCH', body: JSON.stringify({ itemId: item.id, slot: item.slot }) });
-      inventory.setData(next);
-      setNotice(`Đã trang bị ${item.name}.`);
-    });
-  }
-
   if (game) return <GameView key={game.snapshot.matchId} adventure={{
     source: { initial: game.snapshot, endpoint: `${adventure}/matches`, request: authorized },
     stage: game.stage,
@@ -224,9 +213,12 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
     <header className="topbar hub-topbar"><Logo />{accountControls}</header>
     <nav className="hub-nav" aria-label="Điều hướng Adventure">
       <a href={MAIN_LOBBY_PATH} data-testid="nav-lobby"><HubIcon name="lobby" /><span>Sảnh</span></a>
-      {navigation.map(([id, label]) => id === 'adventure' && !legacyMap
-        ? <a key={id} href="/adventure" data-testid="nav-adventure"><HubIcon name={id} /><span>Adventure</span></a>
-        : <button key={id} data-testid={`nav-${id}`} aria-current={view === id ? 'page' : undefined} onClick={() => select(id)}><HubIcon name={id} /><span>{label}</span></button>)}
+      {navigation.map(([id, label]) => {
+        if (id === 'adventure' && !legacyMap) return <a key={id} href="/adventure" data-testid="nav-adventure"><HubIcon name={id} /><span>Adventure</span></a>;
+        if (id === 'collection') return <button key={id} type="button" data-testid="nav-collection" aria-haspopup="dialog"
+          aria-expanded={inventoryOpen} onClick={() => setInventoryOpen(true)}><HubIcon name={id} /><span>{label}</span></button>;
+        return <button key={id} data-testid={`nav-${id}`} aria-current={view === id ? 'page' : undefined} onClick={() => select(id)}><HubIcon name={id} /><span>{label}</span></button>;
+      })}
     </nav>
     <main className="hub-main" id="hub-main" tabIndex={-1}>
       {feedback}
@@ -256,11 +248,17 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
           </aside>}
         </div> : <ResourceNotice failure={worlds.failure} reload={worlds.reload} />}
       </section>}
-      {view === 'quests' && (quests.data ? <QuestScreen data={quests.data} busy={busy} claim={claim} /> : <ResourceNotice failure={quests.failure} reload={quests.reload} />)}
+      {view === 'quests' && <QuestBook daily={dailyQuests} weekly={weeklyQuests} request={authorized} onReward={wallet.reload} />}
       {view === 'achievements' && (achievements.data ? <AchievementScreen data={achievements.data.achievements} /> : <ResourceNotice failure={achievements.failure} reload={achievements.reload} />)}
-      {view === 'collection' && (inventory.data ? <CollectionScreen inventory={inventory.data} equip={equip} busy={busy} /> : <ResourceNotice failure={inventory.failure} reload={inventory.reload} />)}
-      {view === 'shop' && <ShopScreen request={authorized} purchase={checkout} gold={wallet.data?.gold} onPurchase={() => { wallet.reload(); inventory.reload(); }} />}
+      {view === 'shop' && <div className="shop-screen">
+        <ShopTitle onOpenInventory={() => setInventoryOpen(true)} />
+        <ShopHub request={authorized} playerId={profile.id} jumpToSkins={new URLSearchParams(location.search).has('item')} onPurchase={refreshShop}
+          skins={<ShopScreen request={authorized} purchase={checkout} gold={wallet.data?.gold}
+            onPurchase={refreshShop} onOpenInventory={() => setInventoryOpen(true)} />} />
+      </div>}
     </main>
+    {inventoryOpen && <InventoryDialog inventory={inventory.data} failure={inventory.failure} reload={inventory.reload} equip={inventory.equip}
+      busy={inventory.busy} feedback={inventory.feedback} onClose={() => setInventoryOpen(false)} />}
     {profileOpen && <ProfileDialog profile={profile} save={account.saveProfile} logout={account.logout} onClose={() => {
       setProfileOpen(false);
       window.requestAnimationFrame(() => avatar.current?.focus({ preventScroll: true }));

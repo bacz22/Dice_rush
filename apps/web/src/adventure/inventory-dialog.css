@@ -1,0 +1,81 @@
+.inventory-dialog {
+  --bag-ink: var(--hub-ink);
+  --bag-accent: var(--hub-accent);
+  --bag-line: var(--hub-line);
+  --bag-gold: var(--hub-gold);
+  --pawn-signature-ink: var(--bag-accent);
+}
+
+.inventory-dialog-feedback, .inventory-dialog-resource {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--bag-line);
+  border-radius: 9px;
+  background: #fff4d7;
+  color: #59421e;
+  font-size: .85rem;
+}
+.inventory-dialog-feedback[data-failed=true], .inventory-dialog-resource:has([role=alert]) { border-color: #b97b65; color: #703829; }
+.inventory-dialog-resource { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.inventory-dialog-resource p { margin: 0; }
+.inventory-dialog-resource button { flex: none; }
+.inventory-dialog .hub-collection { --menu-accent: var(--bag-accent); }
+
+.inventory-dialog .collection-tabs { border-color: var(--bag-line); background: #f4e9cd; }
+.inventory-dialog .collection-tabs button { border-color: #cdbb94; background: #fff8e8; color: var(--bag-ink); }
+.inventory-dialog .collection-tabs button[aria-pressed=true] {
+  border-color: #a67435;
+  background: linear-gradient(150deg,#ffe8ab,var(--bag-gold));
+  color: #49311a;
+}
+.inventory-dialog .collection-tabs button:hover:not([aria-pressed=true]) {
+  border-color: #b48242;
+  background: #ffebbc;
+  color: var(--bag-ink);
+}
+.inventory-dialog .inventory-card { border-color: #d0ba92; background: linear-gradient(160deg,#fffdf6,#f5e7cb); }
+.inventory-dialog .inventory-card:has(.inventory-select[aria-pressed=true]) {
+  border-color: #aa7637;
+  background: linear-gradient(150deg,#fff7db,#f1dcab);
+  box-shadow: inset 0 0 0 1px #dfb36c;
+}
+.inventory-dialog .inventory-select { color: var(--bag-ink); }
+.inventory-dialog .inventory-card-art {
+  border-color: #cfb987;
+  background: radial-gradient(ellipse at 50% 42%,#fffdf6,#e8d3a6 86%);
+}
+.inventory-dialog .inventory-select:hover .inventory-card-art { border-color: #a8773d; }
+.inventory-dialog .inventory-locked { border-color: #bda071; background: #fff8e9f0; color: #634a30; }
+.inventory-dialog .inventory-preview-jump { color: var(--bag-accent); }
+
+.inventory-dialog :is(.inventory-equip,.cosmetic-shop-link,.cosmetic-model-actions .quiet,.pawn-preview-copy .quiet,.pawn-demo-controls button,.inventory-dialog-resource .quiet) {
+  border-color: var(--bag-line);
+  background: #fff5da;
+  color: var(--bag-ink);
+}
+.inventory-dialog :is(.inventory-equip,.cosmetic-shop-link,.cosmetic-model-actions .quiet,.pawn-preview-copy .quiet,.pawn-demo-controls button,.inventory-dialog-resource .quiet):hover:not(:disabled),
+.inventory-dialog .pawn-preview-copy .quiet[aria-pressed=true],
+.inventory-dialog .pawn-demo-controls button[aria-pressed=true],
+.inventory-dialog .inventory-card[data-equipped=true] .inventory-equip {
+  border-color: #ad7937;
+  background: var(--bag-gold);
+  color: #4f351c;
+}
+
+.inventory-dialog :is(.cosmetic-preview,.inventory-empty,.pawn-preview) {
+  border-color: var(--bag-line);
+  background: #fff8e7;
+}
+.inventory-dialog :is(.cosmetic-map-stage,.cosmetic-dice-stage) { border-color: var(--bag-line); }
+.inventory-dialog .cosmetic-preview :is(h2,.collection-preview-description,.cosmetic-model-note),
+.inventory-dialog .pawn-demo-controls :is(legend,p) { color: var(--bag-ink); }
+.inventory-dialog :is(.pawn-preview-stage,.cosmetic-dice-stage) {
+  height: clamp(225px,28vw,252px);
+  min-height: 0;
+  background: radial-gradient(ellipse at 50% 46%,#fffcef,#ebd8ae 86%);
+}
+.inventory-dialog .cosmetic-dice-stand { --die-size: clamp(94px,9vw,110px); }
+
+@media (max-width: 460px) {
+  .inventory-dialog .collection-tabs button { font-size: .82rem; }
+}

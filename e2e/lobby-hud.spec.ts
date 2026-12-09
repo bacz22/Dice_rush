@@ -54,6 +54,10 @@ test('keeps the wallet and account in the main lobby header', async ({ page }, i
   await expect.poll(slideMovements).toEqual(['top:rest', 'left:rest', 'bottom:rest', 'bottom:rest']);
   await expect(gold).toHaveAttribute('data-value', String(balance.gold));
   await expect(dice).toHaveAttribute('data-value', String(balance.dice));
+  await expect(gold).not.toContainText('vàng');
+  await expect(dice).not.toContainText('xúc xắc');
+  await expect(gold).toHaveAccessibleName(`${balance.gold} vàng`);
+  await expect(dice).toHaveAccessibleName(`${balance.dice}/${balance.diceCap} xúc xắc`);
   const desktopHeader = (await account.boundingBox())!;
   expect(desktopHeader.x).toBeGreaterThan(720);
   expect(desktopHeader.y).toBeLessThan(70);
@@ -151,7 +155,17 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(menu.getByTestId('wallet-dice')).toBeInViewport();
     await expect(menu.getByTestId('nav-profile')).toBeInViewport();
     await expect(menu.getByTestId('nav-shop')).toBeVisible();
-    await expect(menu.getByTestId('nav-collection')).toBeVisible();
+    const bag = menu.getByRole('button', { name: 'Túi đồ', exact: true });
+    const board = await menu.getByTestId('race-loadout').elementHandle();
+    const lobbyUrl = page.url();
+    await bag.click();
+    const inventory = page.getByRole('dialog', { name: 'Túi đồ' });
+    await expect(inventory.getByTestId('cosmetic-equip-pawn-classic')).toBeVisible();
+    await expect(page).toHaveURL(lobbyUrl);
+    expect(await board?.evaluate((element) => element.isConnected)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(inventory).toHaveCount(0);
+    await expect(bag).toBeFocused();
     await expect(menu.getByTestId('nav-quests')).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Chọn chế độ' })).toHaveCount(0);
     await expect(modes.getByTestId('lobby-play-short')).toBeHidden();
@@ -194,11 +208,12 @@ test('old lobby links open the new lobby or their Adventure section', async ({ p
   await expect(page.getByTestId('lobby-preview-board')).toBeVisible();
   await expect(page.getByTestId('nav-profile')).toBeVisible();
   await page.goto('/?view=collection');
-  await expect(page).toHaveURL(/\/adventure\?view=collection$/);
-  await expect(page.getByRole('heading', { name: 'Bộ sưu tập' })).toBeVisible();
-  await page.getByRole('link', { name: 'Dice Rush, về sảnh' }).click();
+  await expect(page).toHaveURL(/\/\?view=modes&panel=inventory$/);
+  await expect(page.getByRole('dialog', { name: 'Túi đồ' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/\?view=modes$/);
   await expect(page.getByTestId('lobby-mode-screen')).toBeVisible();
+  await expect(page.getByTestId('nav-collection')).toBeFocused();
 });
 
 test('Adventure keeps the HUD while the lobby controls animate out', async ({ page }, info) => {

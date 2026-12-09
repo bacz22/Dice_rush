@@ -1,0 +1,64 @@
+.hub-dialog {
+  --hub-ink: #392b19;
+  --hub-accent: #755021;
+  --hub-line: #c9af79;
+  --hub-paper: #fff9ec;
+  --hub-gold: #f3d18c;
+  --hub-dialog-inset: 32px;
+  position: fixed;
+  inset: 0;
+  width: min(var(--hub-dialog-width, 1060px), calc(100% - var(--hub-dialog-inset)));
+  height: min(var(--hub-dialog-height, 660px), calc(100dvh - var(--hub-dialog-inset)));
+  margin: auto;
+  padding: 0;
+  border: 1px solid #ac8246;
+  border-radius: 20px;
+  background: var(--hub-paper);
+  color: var(--hub-ink);
+  box-shadow: 0 22px 68px #1b140c85;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scroll-padding-top: 76px;
+}
+
+.hub-dialog::-webkit-scrollbar { display: none; }
+.hub-dialog::backdrop { background: #16211959; }
+.hub-dialog-panel { min-height: 100%; background: linear-gradient(155deg,#fffdf5,#f5e6c7); }
+.hub-dialog-header {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px clamp(12px,2vw,22px);
+  border-bottom: 1px solid var(--hub-line);
+  background: linear-gradient(145deg,#fff6df,#f3e2b7);
+  box-shadow: 0 3px 10px #4b392318;
+}
+.hub-dialog-header h1 { margin: 0; font-size: clamp(1.4rem,3.2vw,2rem); line-height: 1.08; letter-spacing: -.045em; }
+.hub-dialog-header p { margin: 3px 0 0; color: var(--hub-accent); font-size: .76rem; font-weight: 700; }
+.hub-dialog-emblem, .hub-dialog-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--hub-line);
+  border-radius: 12px;
+  background: #fff7e2;
+  color: var(--hub-accent);
+}
+.hub-dialog-emblem .hub-icon { width: 24px; height: 24px; }
+.hub-dialog-actions { display: flex; align-items: center; gap: 8px; }
+.hub-dialog-close { font-size: 1.45rem; line-height: 1; }
+.hub-dialog-close:hover { background: var(--hub-gold); }
+.hub-dialog :is(button,a,aside):focus-visible { outline: 2px solid #865419; outline-offset: 2px; }
+.hub-dialog-content { padding: clamp(10px,2vw,22px); }
+
+@media (max-width: 460px) {
+  .hub-dialog { --hub-dialog-inset: 20px; border-radius: 15px; }
+  .hub-dialog-header { gap: 8px; }
+}

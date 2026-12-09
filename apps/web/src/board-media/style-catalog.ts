@@ -82,6 +82,8 @@ const boardPalettes = {
 const dicePalettes = {
   'dice-classic': { primary: '#ffbf69', accent: '#332719' },
   'dice-midnight': { primary: '#4e3a80', accent: '#f3e9ff' },
+  'dice-emerald': { primary: '#28866c', accent: '#e7ffe4' },
+  'dice-royal': { primary: '#274a97', accent: '#ffe5a3' },
 } as const;
 const courseKey = 'dice-rush:course:v1';
 const has = (record: object, key: unknown): key is string => typeof key === 'string' && Object.prototype.hasOwnProperty.call(record, key);

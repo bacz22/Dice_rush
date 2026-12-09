@@ -48,7 +48,7 @@ export type GameEvent =
 export type GameEventBatch = MatchEnvelope & { version: number; events: GameEvent[]; state: GameState };
 
 export type GameCommand = MatchEnvelope & { requestId: string; expectedVersion: number; turnNumber: number } & (
-  | { type: 'ROLL_DICE'; diceType: DiceType }
+  | { type: 'ROLL_DICE'; diceType: DiceType; automatic?: true }
   | { type: 'CHOOSE_PATH'; pathId: string; selectionId: string }
 );
 
@@ -67,7 +67,7 @@ export function parseGameCommand(value: unknown): ParsedCommand {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { ok: false, code: 'INVALID_PAYLOAD', requestId: null };
   }
-  const { protocolVersion, roomId, matchId, requestId, expectedVersion, turnNumber, type, diceType, pathId, selectionId } =
+  const { protocolVersion, roomId, matchId, requestId, expectedVersion, turnNumber, type, diceType, automatic, pathId, selectionId } =
     value as Record<string, unknown>;
   const id = typeof requestId === 'string' && uuid.test(requestId) ? requestId : null;
   const reject = (code: CommandErrorCode): ParsedCommand => ({ ok: false, code, requestId: id });
@@ -78,10 +78,12 @@ export function parseGameCommand(value: unknown): ParsedCommand {
   const envelope = { protocolVersion: PROTOCOL_VERSION, roomId, matchId, requestId: id, expectedVersion, turnNumber } as const;
   const keys = Object.keys(value);
   if (type === 'ROLL_DICE') {
-    if ((diceType !== 'NORMAL' && diceType !== 'DOUBLE' && diceType !== 'SHIELD') || keys.some((key) => ![...commonKeys, 'diceType'].includes(key))) {
+    if ((diceType !== 'NORMAL' && diceType !== 'DOUBLE' && diceType !== 'SHIELD') ||
+      (automatic !== undefined && (automatic !== true || diceType !== 'NORMAL')) ||
+      keys.some((key) => ![...commonKeys, 'diceType', 'automatic'].includes(key))) {
       return reject('INVALID_PAYLOAD');
     }
-    return { ok: true, command: { ...envelope, type, diceType } };
+    return { ok: true, command: { ...envelope, type, diceType, ...(automatic === true && { automatic }) } };
   }
   if (type === 'CHOOSE_PATH') {
     if (!validId(pathId) || !validId(selectionId) || keys.some((key) => ![...commonKeys, 'pathId', 'selectionId'].includes(key))) {
@@ -93,3 +95,4 @@ export function parseGameCommand(value: unknown): ParsedCommand {
 }
 
 export * from './race-maps';
+export * from './shop';

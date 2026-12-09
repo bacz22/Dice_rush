@@ -10,6 +10,7 @@ export type Wallet = {
   energy: number;
   energyCap: number;
   nextEnergyAt: number | null;
+  vip?: boolean;
 };
 export type Stage = {
   id: string; worldId: string; title: string; description: string; sortOrder: number; mapId: string; mapVersion: number;
@@ -34,6 +35,7 @@ export type Quest = {
   claimedAt: string | number | null; canClaim: boolean;
 };
 export type QuestList = { periodId: string; resetAt: string | number; quests: Quest[] };
+export type QuestCycle = 'daily' | 'weekly';
 export type Achievement = {
   id: string; name: string; description: string; target: number; progress: number; rewardGold: number;
   unlockedAt: string | number | null; rewardedAt: string | number | null;

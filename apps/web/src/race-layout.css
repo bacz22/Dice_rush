@@ -97,6 +97,14 @@
   right: max(var(--preview-edge), env(safe-area-inset-right));
   justify-content: flex-end;
 }
+.journey-vip-tools { display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 12px; pointer-events: auto; }
+.journey-vip-tools button {
+  min-height: 40px; padding: 0 8px; border: 1px solid #d9ffed25; border-radius: 8px;
+  color: #fff3dc; background: #ceeee014; font-weight: 800; font-size: 12px; white-space: nowrap;
+}
+.journey-vip-tools button[aria-pressed='true'] { background: #ffe1a0; border-color: #ffd687; color: #362617; }
+.journey-vip-tools button:focus-visible { outline: 2px solid #ffdd9c; outline-offset: 2px; }
+.journey-vip-tools button:disabled { opacity: .6; }
 .journey-race-dock {
   position: absolute; left: 50%; transform: translateX(-50%);
   bottom: calc(var(--preview-roll-bottom) + 55px); width: var(--journey-command-width); display: grid; gap: 5px;

@@ -15,11 +15,11 @@
 .auth-art, .lobby-hero { position: relative; overflow: hidden; isolation: isolate; border-radius: 19px; border: 1px solid #455442; background: radial-gradient(ellipse at 72% 12%, #455845, #243829 57%, #1a2a21); padding: clamp(24px, 6vw, 75px); }
 .auth-art { display: flex; flex-direction: column; align-items: flex-start; justify-content: end; gap: 25px; }
 .auth-panel { border-radius: 19px; padding: clamp(18px, 3vw, 38px); border: 1px solid var(--line); background: #202722; }
-.auth-tabs, .hub-nav, .collection-tabs { display: flex; gap: 5px; }
+.auth-tabs, .hub-nav { display: flex; gap: 5px; }
 .auth-tabs { background: #121b16; padding: 4px; border: 1px solid #3b493d; border-radius: 10px; margin: 0 0 25px; }
 .auth-tabs button, .hub-nav button { border: 1px solid transparent; padding: 9px 13px; border-radius: 7px; color: #bfc8bb; background: transparent; font-size: 14px; font-weight: 680; }
 .auth-tabs button { flex: 1; }
-.auth-tabs button[aria-pressed='true'], .hub-nav button[aria-current='page'], .collection-tabs button[aria-pressed='true'] { color: #ffe0a0; border-color: #695b3d; background: #3d382a; }
+.auth-tabs button[aria-pressed='true'], .hub-nav button[aria-current='page'] { color: #ffe0a0; border-color: #695b3d; background: #3d382a; }
 .auth-tabs button:hover:not(:disabled), .hub-nav button:hover:not([aria-current]) { color: var(--paper); background: #394438; }
 .hub-form { display: grid; gap: 15px; }
 .hub-form h2 { margin: 0 0 3px; font-size: 23px; letter-spacing: -.05em; }
@@ -51,8 +51,8 @@
 .world-card:hover, .stage-button:hover { background: #394a38; }
 .world-icon { display: grid; place-items: center; flex: none; width: clamp(32px, 5vw, 55px); aspect-ratio: 1; color: #172c22; background: linear-gradient(144deg, #c7d9a2, #84a87c); border-radius: 9px; font-size: 23px; }
 .world-icon.world-1 { color: #37271f; background: linear-gradient(144deg, #f6c67c, #b57d50); }
-.world-card strong, .world-card small, .stage-title strong, .stage-title small, .cosmetic-select strong, .cosmetic-select small { display: block; overflow-wrap: anywhere; }
-.world-card small, .stage-title small, .cosmetic-select small { margin-top: 3px; color: #c2cdba; font-size: 12px; font-weight: 500; }
+.world-card strong, .world-card small, .stage-title strong, .stage-title small { display: block; overflow-wrap: anywhere; }
+.world-card small, .stage-title small { margin-top: 3px; color: #c2cdba; font-size: 12px; font-weight: 500; }
 .world-stages > p, .stage-detail > p:not(.hub-kicker), .goal-card p, .cosmetic-preview p { color: #c2cdbe; margin: 12px 0; font-size: 14px; line-height: 1.5; }
 .stage-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .stage-button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px; background: #202b23; border: 1px solid #435141; border-radius: 10px; color: var(--paper); text-align: left; min-width: 0; }
@@ -73,9 +73,9 @@
 .abandon-warning p { margin: 0 6px 0 0; color: #f2d1a4; font-size: 13px; }
 
 .goal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(252px, 100%), 1fr)); gap: 12px; }
-.goal-card, .profile-panel, .cosmetic-preview, .cosmetic-row { min-width: 0; background: #222e24; border: 1px solid #43543f; border-radius: 13px; padding: 15px; }
+.goal-card, .profile-panel, .cosmetic-preview { min-width: 0; background: #222e24; border: 1px solid #43543f; border-radius: 13px; padding: 15px; }
 .goal-card { display: grid; align-content: start; gap: 10px; }
-.goal-card h2, .cosmetic-preview h2, .profile-panel h2 { margin: 0; color: var(--paper); font-size: 20px; letter-spacing: -.035em; }
+.goal-card :is(h2,h3), .cosmetic-preview h2, .profile-panel h2 { margin: 0; color: var(--paper); font-size: 20px; letter-spacing: -.035em; }
 .goal-card p, .cosmetic-preview p, .profile-summary p { margin: 0; color: #c5cfc0; }
 .goal-progress { display: flex; align-items: center; gap: 8px; margin-block: 3px; }
 .goal-progress progress { flex: 1; min-width: 0; height: 10px; border: 0; border-radius: 8px; accent-color: #e2b264; }
@@ -88,18 +88,7 @@
 .profile-stats dt, .reward-grid dt { font-size: 12px; color: #bec8b6; }
 .profile-stats dd, .reward-grid dd { margin: 4px 0 0; color: #f2cd8a; font-weight: 800; }
 
-.collection-tabs { flex-wrap: wrap; }
-.collection-layout { display: grid; grid-template-columns: minmax(170px, .55fr) minmax(0, 1fr); gap: 12px; }
 .cosmetic-preview { display: grid; align-content: center; justify-items: center; gap: 12px; min-height: 220px; text-align: center; background: radial-gradient(ellipse at 50% 22%, #405844, #223326 66%); }
-.cosmetic-shape { width: 88px; height: 88px; display: grid; place-items: center; font-size: 49px; border-radius: 18px; transform: rotate(-12deg); box-shadow: 8px 11px 0 #142119; border: 1px solid #c8c8a763; }
-.cosmetic-shape.pawn { border-radius: 50% 50% 39% 39%; }
-.cosmetic-shape.board { border-radius: 6px; transform: rotate(-21deg) skew(22deg) scaleY(.75); }
-.cosmetic-list { align-self: start; display: grid; gap: 8px; }
-.cosmetic-row { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 9px; }
-.cosmetic-select { color: var(--paper); border: 1px solid transparent; background: transparent; border-radius: 8px; display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; text-align: left; padding: 5px; }
-.cosmetic-select[aria-pressed='true'] { background: #334634; border-color: #71826a; }
-.cosmetic-select i { flex: none; width: 24px; height: 24px; border: 1px solid #b0bd9d; border-radius: 5px; }
-.cosmetic-row > button:last-child { flex: none; }
 .adventure-result .star-line, .adventure-result p, .adventure-result .reward-grid { margin: 0; }
 .adventure-result .reward-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .course-ice { border-color: #46666d; background: radial-gradient(ellipse at 50% 51%, #396576 4%, #243f4d 53%, #172931 95%); }
@@ -119,7 +108,7 @@
 @media (max-width: 475px) {
   .wallet-strip { order: 2; width: 100%; }
   .wallet-token { padding: 5px 7px; }
-  .stage-list, .collection-layout { grid-template-columns: 1fr; }
+  .stage-list { grid-template-columns: 1fr; }
   .world-card { gap: 7px; padding: 7px; font-size: 13px; }
   .world-card small { font-size: 10px; }
   .cosmetic-preview { min-height: 170px; }

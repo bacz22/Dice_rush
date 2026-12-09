@@ -107,7 +107,7 @@ function projectFrame(geometry: FrameGeometry, camera: OrthographicCamera, scrat
   return { minX, maxX, minY, maxY };
 }
 
-function BoardCamera({ board, lift, focus, followId, tracked, zoom, pan, viewCamera, journey, passage, preview = false, previewShot, previewTarget }: { journey: boolean; passage?: Passage; preview?: boolean; board: Board; lift: (x: number, z: number) => number; focus?: Position; followId?: string; tracked: TrackedPawn; zoom: number; pan: Point; viewCamera: MutableRefObject<OrthographicCamera | null>; previewShot?: boolean; previewTarget?: Position }) {
+function BoardCamera({ board, lift, focus, followId, tracked, zoom, pan, viewCamera, journey, passage, preview = false, previewShot, previewTarget, playbackRate }: { journey: boolean; passage?: Passage; preview?: boolean; board: Board; lift: (x: number, z: number) => number; focus?: Position; followId?: string; tracked: TrackedPawn; zoom: number; pan: Point; viewCamera: MutableRefObject<OrthographicCamera | null>; previewShot?: boolean; previewTarget?: Position; playbackRate: number }) {
   const { camera, size, invalidate } = useThree();
   const lastFocus = useRef<Point>();
   const previewOverview = useRef<{ target: Vector3; zoom: number }>();
@@ -193,7 +193,7 @@ function BoardCamera({ board, lift, focus, followId, tracked, zoom, pan, viewCam
         const targetX = blend * boardFollowShift(pawn.x - centerX, spanX, size.width / zoomedFit);
         const targetY = blend * boardFollowShift(pawn.y - centerY, spanY, usableHeight / zoomedFit);
         const damp = (current: number, target: number) => reducedMotion?.matches || blend === 0 || Math.abs(current - target) < .002
-          ? target : MathUtils.damp(current, target, 13, Math.min(delta, .1));
+          ? target : MathUtils.damp(current, target, 13, Math.min(delta, .1) * playbackRate);
         const biasX = damp(followShift.current[0], targetX), biasY = damp(followShift.current[1], targetY);
         followShift.current = [biasX, biasY];
         orthographic.zoom = zoomedFit;
@@ -237,7 +237,7 @@ type PawnMove = {
   preview?: { plan: ReturnType<typeof planPreviewMove>; initialHeading: number };
 };
 
-function Pawn({ player, nodes, active, visualEvents, color, accent, shape, offset, lift, scale, tracked, onImpact, idleSpin = false, turnTowardsPath = false, journeyMotion = false }: { player: Player; nodes: Map<string, Node>; active: boolean; visualEvents: VisualEvent[]; color: string; accent: string; shape: PawnShape; offset: Point; lift: (x: number, z: number) => number; scale: number; tracked?: TrackedPawn; onImpact: (impact: TileImpact) => void; idleSpin?: boolean; turnTowardsPath?: boolean; journeyMotion?: boolean }) {
+function Pawn({ player, nodes, active, visualEvents, color, accent, shape, offset, lift, scale, tracked, onImpact, idleSpin = false, turnTowardsPath = false, journeyMotion = false, playbackRate }: { player: Player; nodes: Map<string, Node>; active: boolean; visualEvents: VisualEvent[]; color: string; accent: string; shape: PawnShape; offset: Point; lift: (x: number, z: number) => number; scale: number; tracked?: TrackedPawn; onImpact: (impact: TileImpact) => void; idleSpin?: boolean; turnTowardsPath?: boolean; journeyMotion?: boolean; playbackRate: number }) {
   const model = useRef<Group>(null);
   const initialPosition = useRef<[number, number, number]>();
   const body = useRef<Group>(null);
@@ -330,7 +330,7 @@ function Pawn({ player, nodes, active, visualEvents, color, accent, shape, offse
       }
     }
     if (!clip) return;
-    const tick = MathUtils.clamp(delta, 0, .085);
+    const tick = MathUtils.clamp(delta, 0, .085) * playbackRate;
     if (tile) {
       if (!tile.started) {
         tile.started = true;
@@ -373,10 +373,10 @@ function Pawn({ player, nodes, active, visualEvents, color, accent, shape, offse
   );
 }
 
-function FlatPawn({ node, player, events, nodes, columns, rows, columnScale, rowScale, seat, color, shape, index, onImpact, turnTowardsPath }: {
+function FlatPawn({ node, player, events, nodes, columns, rows, columnScale, rowScale, seat, color, shape, index, onImpact, turnTowardsPath, playbackRate }: {
   node: Node; player: Player; events: VisualEvent[]; nodes: Map<string, Node>; columns: number; rows: number;
   columnScale: number; rowScale: number;
-  seat: number; color?: string; shape: PawnShape; index: number; onImpact: (impact: TileImpact) => void; turnTowardsPath: boolean;
+  seat: number; color?: string; shape: PawnShape; index: number; onImpact: (impact: TileImpact) => void; turnTowardsPath: boolean; playbackRate: number;
 }) {
   const token = useRef<HTMLElement>(null);
   const lastEvent = useRef(events.at(-1)?.key);
@@ -411,7 +411,7 @@ function FlatPawn({ node, player, events, nodes, columns, rows, columnScale, row
         const timer = window.setTimeout(() => {
           timers.current.delete(timer);
           onImpact(cue.impact);
-        }, elapsed * 1000);
+        }, elapsed * 1000 / playbackRate);
         timers.current.add(timer);
         // Allow the arrival effect to read before showing a bonus move or retreat.
         if (cues.at(-1) !== cue) {
@@ -449,9 +449,9 @@ function FlatPawn({ node, player, events, nodes, columns, rows, columnScale, row
     if (elapsed > 0 && keyframes.length && typeof target.animate === 'function') {
       animation.current?.cancel();
       const frames = keyframes.map(({ offset, ...frame }) => ({ ...frame, offset: Math.min(1, offset! / elapsed) }));
-      animation.current = target.animate(frames, { duration: elapsed * 1000, fill: 'backwards' });
+      animation.current = target.animate(frames, { duration: elapsed * 1000 / playbackRate, fill: 'backwards' });
     }
-  }, [events, nodes, player.id, columns, rows, columnScale, rowScale, node.x, node.y, onImpact, turnTowardsPath]);
+  }, [events, nodes, player.id, columns, rows, columnScale, rowScale, node.x, node.y, onImpact, turnTowardsPath, playbackRate]);
   useEffect(() => () => {
     animation.current?.cancel();
     timers.current.forEach((id) => window.clearTimeout(id));
@@ -462,7 +462,7 @@ function FlatPawn({ node, player, events, nodes, columns, rows, columnScale, row
   </span>;
 }
 
-function FlatBoard({ snapshot, selected, appearance, earth, colors, playerAppearances, focus, zoom, pan, events, epoch, nodes, onImpact, journeyGateId, journeyMap }: { snapshot: GameSnapshot; selected: Set<string>; appearance?: Appearance; earth: string; colors: Map<string, string>; playerAppearances: Record<string, Appearance>; focus?: Position; zoom: number; pan: Point; events: VisualEvent[]; epoch: number; nodes: Map<string, Node>; onImpact: (impact: TileImpact) => void; journeyGateId?: string; journeyMap?: JourneyMap }) {
+function FlatBoard({ snapshot, selected, appearance, earth, colors, playerAppearances, focus, zoom, pan, events, epoch, nodes, onImpact, journeyGateId, journeyMap, playbackRate }: { snapshot: GameSnapshot; selected: Set<string>; appearance?: Appearance; earth: string; colors: Map<string, string>; playerAppearances: Record<string, Appearance>; focus?: Position; zoom: number; pan: Point; events: VisualEvent[]; epoch: number; nodes: Map<string, Node>; onImpact: (impact: TileImpact) => void; journeyGateId?: string; journeyMap?: JourneyMap; playbackRate: number }) {
   const { board, state } = snapshot;
   const minX = Math.min(...board.nodes.map(({ x }) => x));
   const minY = Math.min(...board.nodes.map(({ y }) => y));
@@ -520,7 +520,7 @@ function FlatBoard({ snapshot, selected, appearance, earth, colors, playerAppear
       const node = nodes.get(player.nodeId);
       return node && <FlatPawn key={`${epoch}-${journeyMap ?? ''}-${player.id}`} node={node} player={player} events={events} nodes={nodes} columns={columns} rows={rows}
         columnScale={columnScale} rowScale={rowScale} seat={row(node.y) * columns + column(node.x)} color={colors.get(player.id)}
-        shape={pawnShape(playerAppearances[player.id]?.pawn?.id)} index={index} onImpact={onImpact} turnTowardsPath={Boolean(journeyMap)} />;
+        shape={pawnShape(playerAppearances[player.id]?.pawn?.id)} index={index} onImpact={onImpact} turnTowardsPath={Boolean(journeyMap)} playbackRate={playbackRate} />;
     })}
   </div>;
 }
@@ -531,7 +531,7 @@ class BoardBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-export function BoardView({ snapshot, events, epoch, appearance, playerAppearances = {}, themeId = 'forest', multiplayer = false, localPlayerId, view = 'overview', zoom = 100, onZoom, onTileImpact, routes, preview = false, previewShot, atmosphere = true, effectQuality, decorative = false, scenicReplay = 0, turnLocalPawn = false, journeyGateId }: { scenicReplay?: number; decorative?: boolean; atmosphere?: boolean; effectQuality?: EffectQuality; preview?: boolean; previewShot?: boolean; routes: BranchOption[]; snapshot: GameSnapshot; events: VisualEvent[]; epoch: number; appearance?: Appearance; playerAppearances?: Record<string, Appearance>; themeId?: ThemeId; multiplayer?: boolean; localPlayerId?: string; view?: 'overview' | 'follow'; zoom?: number; onZoom?: (factor: number) => void; onTileImpact?: (impact: TileImpact) => void; turnLocalPawn?: boolean; journeyGateId?: string }) {
+export function BoardView({ snapshot, events, epoch, appearance, playerAppearances = {}, themeId = 'forest', multiplayer = false, localPlayerId, view = 'overview', zoom = 100, onZoom, onTileImpact, routes, preview = false, previewShot, atmosphere = true, effectQuality, decorative = false, scenicReplay = 0, turnLocalPawn = false, journeyGateId, playbackRate = 1 }: { scenicReplay?: number; decorative?: boolean; atmosphere?: boolean; effectQuality?: EffectQuality; preview?: boolean; previewShot?: boolean; routes: BranchOption[]; snapshot: GameSnapshot; events: VisualEvent[]; epoch: number; appearance?: Appearance; playerAppearances?: Record<string, Appearance>; themeId?: ThemeId; multiplayer?: boolean; localPlayerId?: string; view?: 'overview' | 'follow'; zoom?: number; onZoom?: (factor: number) => void; onTileImpact?: (impact: TileImpact) => void; turnLocalPawn?: boolean; journeyGateId?: string; playbackRate?: number }) {
   const { board, state } = snapshot;
   const { quality: savedQuality } = useEffectSettings();
   const quality = atmosphere ? effectQuality ?? savedQuality : 'low';
@@ -571,15 +571,15 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
     const node = nodes.get(impact.nodeId);
     if (!node) return;
     const [x, z] = point(node);
-    const anchor: TileImpactAnchor = { ...impact, point: [x, lift(x, z) + .18, z] };
+    const anchor: TileImpactAnchor = { ...impact, point: [x, lift(x, z) + .18, z], playbackRate };
     setEffects((previous) => [...previous.filter(({ key }) => key !== impact.key), anchor].slice(-8));
     impactAudio.current?.(impact);
     const id = window.setTimeout(() => {
       impactTimers.current.delete(id);
       setEffects((previous) => previous.filter(({ key }) => key !== impact.key));
-    }, impactStyle[impact.kind].lifetime + 25);
+    }, impactStyle[impact.kind].lifetime / playbackRate + 25);
     impactTimers.current.add(id);
-  }, [nodes, lift]);
+  }, [nodes, lift, playbackRate]);
   const projectPoint = useCallback((position: readonly [number, number, number]) => {
     const viewport = surface.current, camera = viewCamera.current;
     if (!viewport || !camera) return undefined;
@@ -638,7 +638,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
       drag.current = { id, x, y };
     }
   };
-  const fallback = <FlatBoard snapshot={snapshot} selected={selected} appearance={appearance} earth={theme.earth} colors={colors} playerAppearances={playerAppearances} focus={previewShot ? followedNode : focus} zoom={zoom / 100} pan={offset} events={events} epoch={epoch} nodes={nodes} onImpact={emitImpact} journeyGateId={journeyGateId} journeyMap={journeyMap} />;
+  const fallback = <FlatBoard snapshot={snapshot} selected={selected} appearance={appearance} earth={theme.earth} colors={colors} playerAppearances={playerAppearances} focus={previewShot ? followedNode : focus} zoom={zoom / 100} pan={offset} events={events} epoch={epoch} nodes={nodes} onImpact={emitImpact} journeyGateId={journeyGateId} journeyMap={journeyMap} playbackRate={playbackRate} />;
   const boardDescription = interactivePreview
     ? 'Giữ chuột trái và kéo để di chuyển bản đồ. Cuộn hoặc dùng phím cộng và trừ để thu phóng.'
     : 'Cuộn, chụm hai ngón hoặc dùng phím cộng và trừ để thu phóng.';
@@ -691,7 +691,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
     onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}>
     <BoardBoundary fallback={fallback}>
       <Canvas orthographic frameloop="demand" camera={{ near: 0.1, far: 100 }} shadows={shadows} dpr={effectResolution[quality]} fallback={fallback}>
-        <BoardCamera board={board} journey={themeId === 'journey'} passage={passage} lift={lift} focus={focus} followId={followedPlayer?.id} tracked={followedPoint} zoom={zoom / 100} pan={offset} viewCamera={viewCamera} preview={preview} previewShot={previewShot} previewTarget={followedNode} />
+        <BoardCamera board={board} journey={themeId === 'journey'} passage={passage} lift={lift} focus={focus} followId={followedPlayer?.id} tracked={followedPoint} zoom={zoom / 100} pan={offset} viewCamera={viewCamera} preview={preview} previewShot={previewShot} previewTarget={followedNode} playbackRate={playbackRate} />
         <ambientLight intensity={1.65} color={theme.ambient} />
         <directionalLight key={shadowResolution} position={[-3, 12, -5]} intensity={2.6} color={theme.sun} castShadow={shadows}
           shadow-mapSize={[shadowResolution, shadowResolution]} shadow-camera-left={-16} shadow-camera-right={16} shadow-camera-top={16} shadow-camera-bottom={-16} />
@@ -702,7 +702,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
           ? <group position={[goalX + .57, lift(goalX + .57, goalZ + .75), goalZ + .75]}><LinhSonGate /></group>
           : <group position={[goalX + .36, lift(goalX + .36, goalZ + .46), goalZ + .46]}><FinishGate tint={appearance?.board?.primary ?? theme.earth} /></group>)}
         {state.players.map((player, index) => <Pawn key={`${epoch}-${journeyMap ?? ''}-${player.id}`} player={player} nodes={nodes} visualEvents={events} idleSpin={previewShot && decorative && player.id === followedPlayer?.id}
-          turnTowardsPath={turnLocalPawn && player.id === localPlayerId} journeyMotion={Boolean(journeyMap)}
+          turnTowardsPath={turnLocalPawn && player.id === localPlayerId} journeyMotion={Boolean(journeyMap)} playbackRate={playbackRate}
           tracked={player.id === followedPlayer?.id ? followedPoint : undefined} active={state.currentPlayerId === player.id} color={colors.get(player.id) ?? '#ffbd55'} shape={pawnShape(playerAppearances[player.id]?.pawn?.id)} accent={playerAppearances[player.id]?.pawn?.accent ?? '#fff0ca'} lift={lift} scale={multiplayer && state.players.length > 2 ? 0.78 : 1.07} offset={pawnOffset(index, state.players.length)} onImpact={emitImpact} />)}
       </Canvas>
     </BoardBoundary>

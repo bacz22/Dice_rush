@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { errorMessage, RequestError, type Requester } from '../api';
 import type { Cosmetic } from '../adventure/types';
 import type { PurchaseReceipt } from './checkout';
@@ -14,18 +14,19 @@ type Props = {
   request: Requester;
   purchase: (itemId: string, price: number) => Promise<PurchaseReceipt>;
   onPurchase: () => void;
+  onOpenInventory: () => void;
   gold?: number;
+  itemId?: string;
 };
 
 const slots = { pawn: 'Quân cờ', dice: 'Xúc xắc', board: 'Skin bản đồ' };
 const groups = [
-  { key: 'pawn', title: 'Skin quân cờ', hint: 'Chọn quân cờ để thử hiệu ứng khi đáp ô.' },
-  { key: 'board', title: 'Skin bản đồ', hint: 'Chọn bản đồ để xem địa hình và hiệu ứng thời tiết.' },
-  { key: 'dice', title: 'Xúc xắc', hint: 'Chọn xúc xắc rồi xoay mẫu 3D để xem các mặt.' },
+  { key: 'pawn', title: 'Skin quân cờ' },
+  { key: 'board', title: 'Skin bản đồ' },
+  { key: 'dice', title: 'Xúc xắc' },
 ] as const;
 type SkinGroup = (typeof groups)[number]['key'];
 const requestedItem = () => new URLSearchParams(location.search).get('item') ?? '';
-const groupForItem = (id: string): SkinGroup => groups.find(({ key }) => id.startsWith(key + '-'))?.key ?? 'pawn';
 
 function ShopGlyph({ group }: { group: SkinGroup }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
@@ -35,16 +36,19 @@ function ShopGlyph({ group }: { group: SkinGroup }) {
   </svg>;
 }
 
-export function ShopScreen({ request, purchase, onPurchase, gold }: Props) {
+export function ShopTitle({ onOpenInventory }: { onOpenInventory: () => void }) {
+  return <HubMenuTitle icon="shop" title="Cửa hàng" aside={<button type="button" aria-haspopup="dialog" className="quiet shop-collection" onClick={onOpenInventory}>Túi đồ</button>} />;
+}
+
+export function ShopScreen({ request, purchase, onPurchase, onOpenInventory, gold, itemId }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [revision, setRevision] = useState(0);
   const [catalogError, setCatalogError] = useState('');
   const [failure, setFailure] = useState('');
-  const [selection, setSelection] = useState(requestedItem);
-  const [group, setGroup] = useState<SkinGroup>(() => groupForItem(selection));
-  const lastSkin = useRef<Partial<Record<SkinGroup, string>>>({ [groupForItem(selection)]: selection });
+  const [selection, setSelection] = useState(() => itemId ?? requestedItem());
   const detailRef = useRef<HTMLElement>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
+  const catalogId = useId();
   const [confirming, setConfirming] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<PurchaseReceipt>();
@@ -109,7 +113,7 @@ export function ShopScreen({ request, purchase, onPurchase, gold }: Props) {
           onPurchase();
           break;
         case 'COSMETIC_ALREADY_OWNED':
-          setFailure('Vật phẩm đã có trong bộ sưu tập.');
+          setFailure('Vật phẩm đã có trong Túi đồ.');
           setConfirming(null);
           onPurchase();
           reload();
@@ -128,15 +132,12 @@ export function ShopScreen({ request, purchase, onPurchase, gold }: Props) {
     }
   }
 
-  const skins = catalog?.items.filter((item) => item.slot === group) ?? [];
-  const category = groups.find(({ key }) => key === group)!;
-  const selected = skins.find((item) => item.id === selection) ?? skins[0];
+  const selected = catalog?.items.find((item) => item.id === selection) ?? catalog?.items[0];
   const purchased = catalog?.items.find((item) => item.id === receipt?.itemId);
   const goldGap = selected && gold !== undefined ? Math.max(0, selected.price - gold) : 0;
 
   function choose(item: Item) {
     setSelection(item.id);
-    lastSkin.current[item.slot] = item.id;
     setFailure('');
     if (window.matchMedia('(max-width: 760px)').matches) {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -164,30 +165,22 @@ export function ShopScreen({ request, purchase, onPurchase, gold }: Props) {
   }
 
   return <section className="shop-screen" aria-label="Cửa hàng dùng vàng">
-    <HubMenuTitle icon="shop" title="Cửa hàng" aside={<a href="/adventure?view=collection" className="quiet shop-collection">Bộ sưu tập ↗</a>}>
-      Dùng vàng kiếm được sau mỗi ván để mở khóa ngoại hình. Skin không đổi luật đua.
-    </HubMenuTitle>
     {receipt && <p className="success-note" data-testid="shop-result" data-item={receipt.itemId} data-price={receipt.price} role="status">
-      Đã mua {purchased?.name ?? 'vật phẩm'}. <a href="/adventure?view=collection">Trang bị trong Bộ sưu tập</a>.
+      Đã mua {purchased?.name ?? 'vật phẩm'}. <button type="button" aria-haspopup="dialog" className="quiet shop-collection" onClick={onOpenInventory}>Trang bị trong Túi đồ</button>
     </p>}
     {failure && !confirming && <p className="notice" data-testid="shop-error" role="alert">{failure}</p>}
     {!catalog ? catalogError ? <div className="shop-loading"><p className="notice" role="alert">{catalogError}</p><button className="quiet" onClick={reload}>Tải lại</button></div>
       : <p className="shop-loading" role="status">Đang tải cửa hàng…</p> : <div className="shop-layout">
       <div ref={catalogRef} className="shop-catalog">
-        <div className="shop-groups" role="group" aria-label="Nhóm skin">
-          {groups.map(({ key, title }) => <button type="button" key={key} data-testid={`shop-group-${key}`}
-            aria-pressed={group === key} onClick={() => {
-              if (key === group) return;
-              setGroup(key);
-              setSelection(lastSkin.current[key] ?? '');
-              setFailure('');
-            }}><ShopGlyph group={key} /><span>{title}</span></button>)}
-        </div>
-        <p className="shop-group-hint">{category.hint}</p>
-        <ul className="shop-items" aria-label={category.title}>
-          {skins.map((item) => <li key={item.id}>{card(item)}</li>)}
-        </ul>
-        {!skins.length && <p className="shop-empty">Chưa có skin trong nhóm này.</p>}
+        {groups.map(({ key, title }) => {
+          const items = catalog.items.filter((item) => item.slot === key);
+          if (!items.length) return null;
+          const headingId = `${catalogId}-${key}`;
+          return <section key={key} className="shop-skin-group" data-testid={`shop-group-${key}`} aria-labelledby={headingId}>
+            <h3 id={headingId}><ShopGlyph group={key} />{title}</h3>
+            <ul className="shop-items">{items.map((item) => <li key={item.id}>{card(item)}</li>)}</ul>
+          </section>;
+        })}
       </div>
       <aside ref={detailRef} className="shop-item-detail" aria-label="Xem trước vật phẩm" data-testid="shop-detail">
         {selected ? <>
@@ -195,8 +188,9 @@ export function ShopScreen({ request, purchase, onPurchase, gold }: Props) {
             <div><p>{slots[selected.slot]}</p><h2>{selected.name}</h2></div>
             <span className="shop-live-pill">Xem trước 3D</span>
             <button type="button" className="quiet shop-back-to-catalog" onClick={() => {
-              catalogRef.current?.querySelector<HTMLButtonElement>('.shop-preview[aria-pressed="true"]')?.focus({ preventScroll: true });
-              catalogRef.current?.scrollIntoView({ block: 'start' });
+              const current = catalogRef.current?.querySelector<HTMLButtonElement>('.shop-preview[aria-pressed="true"]');
+              current?.scrollIntoView({ block: 'center' });
+              current?.focus({ preventScroll: true });
             }}>Đổi mẫu <span aria-hidden="true">↑</span></button>
           </header>
           <CosmeticPreview item={selected} showIdentity={false} />

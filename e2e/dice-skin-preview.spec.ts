@@ -16,7 +16,7 @@ test('collection and shop display the real styled cube and rotate it', async ({ 
   await page.getByRole('button', { name: /Xoay xúc xắc/ }).click();
   await expect(preview).toHaveAttribute('data-angle', '122');
   await page.getByRole('link', { name: /Xem trong Cửa hàng/ }).click();
-  await expect(page.getByTestId('shop-group-dice')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('shop-hub-section-skins')).toBeInViewport();
   await expect(page.getByTestId('shop-item-dice-midnight')).toHaveAttribute('aria-pressed', 'true');
   await expect(preview).toHaveAccessibleName('Mẫu 3D: Xúc xắc Đêm');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);

@@ -25,7 +25,7 @@ export async function readWallet(tx: Tx, playerId: string, now: Date = new Date(
   const wallet = await ensureWallet(tx, playerId, now);
   const energy = await refreshEnergy(tx, wallet, now);
   const dice = await refreshDice(tx, wallet, now);
-  return { gold: wallet.gold, energy: energy.energy, energyCap: ENERGY_CAP, nextEnergyAt: energy.nextEnergyAt,
+  return { gold: wallet.gold, vip: wallet.vip, energy: energy.energy, energyCap: ENERGY_CAP, nextEnergyAt: energy.nextEnergyAt,
     dice: dice.balance, diceCap: DICE_CAP, nextDiceAt: dice.nextAt };
 }
 
@@ -60,12 +60,18 @@ export async function spendJourneyDice(tx: Tx, playerId: string, requestId: stri
 }
 
 export async function awardJourneyDice(tx: Tx, playerId: string, referenceId: string, now: Date): Promise<0 | 1> {
+  return await creditDice(tx, playerId, 1, 'JOURNEY_PICKUP', referenceId, now) === 0 ? 0 : 1;
+}
+
+export async function creditDice(tx: Tx, playerId: string, amount: number, reason: string, referenceId: string, now: Date): Promise<number> {
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Dice credit must be a positive integer');
   const dice = await refreshDice(tx, await ensureWallet(tx, playerId, now), now);
-  if (dice.balance === DICE_CAP) return 0;
-  const balance = dice.balance + 1;
+  const credit = Math.min(amount, DICE_CAP - dice.balance);
+  if (credit <= 0) return 0;
+  const balance = dice.balance + credit;
   await tx.wallet.update({ where: { playerId }, data: { dice: balance, diceUpdatedAt: balance === DICE_CAP ? now : dice.anchor } });
-  await recordEntry(tx, playerId, 'DICE', 'JOURNEY_PICKUP', referenceId, 1, balance, now);
-  return 1;
+  await recordEntry(tx, playerId, 'DICE', reason, referenceId, credit, balance, now);
+  return credit;
 }
 
 export async function spendEnergy(tx: Tx, playerId: string, referenceId: string, now: Date = new Date()): Promise<void> {

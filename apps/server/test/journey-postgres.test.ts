@@ -5,10 +5,11 @@ import type { GameSnapshot } from '@dice-rush/shared-types';
 import { JourneyService } from '../src/adventure/journey.service';
 import { withPlayerLock } from '../src/database';
 import { InventoryService } from '../src/progression/inventory.service';
+import { ProgressionService } from '../src/progression/progression.service';
 import { DICE_CAP, DICE_INTERVAL, readWallet } from '../src/wallet/wallet.service';
 
 const dbUrl = process.env.DICE_RUSH_TEST_DATABASE_URL;
-type Move = { type: 'ROLL_DICE'; diceType: 'NORMAL' } | { type: 'CHOOSE_PATH'; pathId: string; selectionId: string };
+type Move = { type: 'ROLL_DICE'; diceType: 'NORMAL'; automatic?: true } | { type: 'CHOOSE_PATH'; pathId: string; selectionId: string };
 const normal = { type: 'ROLL_DICE', diceType: 'NORMAL' } as const;
 
 function command(snapshot: GameSnapshot, action: Move = normal) {
@@ -27,9 +28,11 @@ describe.skipIf(!dbUrl)('Adventure journey on PostgreSQL', () => {
     const player = { id: actor.id, displayName };
     let now = new Date('2026-12-04T00:00:00Z');
     let rollValue = 3;
-    const service = new JourneyService(db, new InventoryService(db), { now: () => now, journeyRandom: (max) => max === 6 ? rollValue - 1 : 0 });
+    const progression = new ProgressionService(db);
+    const service = new JourneyService(db, new InventoryService(db), progression, { now: () => now, journeyRandom: (max) => max === 6 ? rollValue - 1 : 0 });
     const balance = () => withPlayerLock(db, player.id, (tx) => readWallet(tx, player.id, now));
     const pickupEntries = () => db.walletTransaction.count({ where: { playerId: player.id, reason: 'JOURNEY_PICKUP' } });
+    const questEvents = (questId: string) => db.questEvent.count({ where: { playerId: player.id, questId } });
 
     try {
       const [first, second] = await Promise.all([service.open(player), service.open(player)]);
@@ -49,6 +52,7 @@ describe.skipIf(!dbUrl)('Adventure journey on PostgreSQL', () => {
       expect(accepted).toContainEqual(expect.objectContaining({ ok: false, code: 'STALE_STATE' }));
       expect(await service.command(player, id, packets[successful])).toEqual(accepted[successful]);
       expect(await service.command(player, id, { ...packets[successful], turnNumber: 2 })).toMatchObject({ ok: false, code: 'REQUEST_ID_CONFLICT' });
+      expect(await service.command(player, id, { ...packets[successful], automatic: true })).toMatchObject({ ok: false, code: 'REQUEST_ID_CONFLICT' });
       expect(await balance()).toMatchObject({ dice: 1, energy: 10, nextDiceAt: now.getTime() + DICE_INTERVAL });
       expect(await pickupEntries()).toBe(1);
 
@@ -57,7 +61,7 @@ describe.skipIf(!dbUrl)('Adventure journey on PostgreSQL', () => {
       expect((await service.updates(player, id, initial.version)).batches[0].events)
         .toContainEqual({ type: 'DICE_PICKED_UP', playerId: 'player', nodeId: 'map1:n3', amount: 1 });
 
-      expect(await service.command(player, id, command(state))).toMatchObject({ ok: true });
+      expect(await service.command(player, id, command(state, { ...normal, automatic: true }))).toMatchObject({ ok: true });
       state = await service.snapshot(player, id);
       expect(state.state).toMatchObject({ phase: 'WAITING_PATH', deadlineAt: null, pathSelection: { deadlineAt: null } });
       const { selectionId, allowedPathIds } = state.state.pathSelection!;
@@ -65,12 +69,15 @@ describe.skipIf(!dbUrl)('Adventure journey on PostgreSQL', () => {
       state = await service.snapshot(player, id);
       expect(await service.command(player, id, command(state))).toMatchObject({ ok: false, code: 'INSUFFICIENT_DICE', version: state.version });
       expect(await balance()).toMatchObject({ dice: 0, energy: 10 });
+      expect((await progression.listQuests(player.id, now)).quests[0]).toMatchObject({ id: 'roll-20', progress: 1 });
+      expect((await progression.listQuests(player.id, now, 'weekly')).quests[0]).toMatchObject({ id: 'weekly-roll-60', progress: 1 });
 
       now = new Date(now.getTime() + DICE_INTERVAL * 40);
       expect(await balance()).toMatchObject({ dice: DICE_CAP, nextDiceAt: null });
       let crossedWithSteps = false;
       let overshotFinish = false;
       let collectedAtCap = false;
+      let manualRolls = 1;
       for (let action = 0; action < 45 && state.state.phase !== 'FINISHED'; action++) {
         const nodeId = state.state.players[0].nodeId;
         const node = Number(nodeId.split(':n')[1]);
@@ -80,6 +87,7 @@ describe.skipIf(!dbUrl)('Adventure journey on PostgreSQL', () => {
         const packet = selection ? command(state, { type: 'CHOOSE_PATH', selectionId: selection.selectionId, pathId: selection.allowedPathIds[0] }) : command(state);
         const response = await service.command(player, id, packet);
         expect(response).toMatchObject({ ok: true });
+        if (packet.type === 'ROLL_DICE') manualRolls++;
         const { batches } = await service.updates(player, id, state.version);
         for (const batch of batches) {
           const events = batch.events;
@@ -93,6 +101,7 @@ describe.skipIf(!dbUrl)('Adventure journey on PostgreSQL', () => {
           }
           if (events.some((event) => event.type === 'JOURNEY_MAP_COMPLETED' && event.map === 1)) {
             crossedWithSteps = Boolean(movement?.path.includes('map2:n0') && movement.path.at(-1) !== 'map2:n0');
+            expect(await questEvents('win-2')).toBe(0);
           }
           if (events.some((event) => event.type === 'JOURNEY_MAP_COMPLETED' && event.map === 2)) {
             overshotFinish = Boolean(movement && events.some((event) => event.type === 'DICE_ROLLED' && event.result > movement.path.length - 1));
@@ -110,6 +119,10 @@ describe.skipIf(!dbUrl)('Adventure journey on PostgreSQL', () => {
       expect(await balance()).toMatchObject({ gold: 70, energy: 10 });
       expect(await db.walletTransaction.count({ where: { playerId: player.id, reason: 'JOURNEY_MAP_WIN' } })).toBe(2);
       expect(await db.adventureProgress.count({ where: { playerId: player.id } })).toBe(0);
+      expect(await db.playerAchievement.count({ where: { playerId: player.id } })).toBe(0);
+      expect(await questEvents('roll-20')).toBe(manualRolls);
+      expect(await questEvents('weekly-roll-60')).toBe(manualRolls);
+      expect(await questEvents('win-2')).toBe(1);
     } finally {
       await db.user.delete({ where: { id: player.id } });
     }

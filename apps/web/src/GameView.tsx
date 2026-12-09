@@ -26,6 +26,7 @@ const BoardView = lazy(() => import('./BoardView').then(({ BoardView }) => ({ de
 
 const mysteryLabels = { BOOST_1: 'Tiến 1 bước', TRAP_1: 'Lùi 1 bước', COIN_1: 'Thêm 1 xu' };
 const cellNumber = (id: string) => id.replace(/^(?:map[12]:)?n-?/i, '');
+const AUTO_ROLL_DELAY_MS = 550;
 
 function isEffectTile(event: GameEvent): event is Extract<GameEvent, { type: 'TILE_TRIGGERED' }> {
   return event.type === 'TILE_TRIGGERED' && event.tile !== 'NORMAL';
@@ -131,21 +132,31 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
   const state = snapshot?.state;
   const board = snapshot?.board;
   const player = state?.players.find((entry) => multiplayer ? entry.id === multiplayer.playerId : !entry.isBot);
+  const [autoRoll, setAutoRoll] = useState(false);
+  const [fastPlayback, setFastPlayback] = useState(false);
+  const journeyVip = journey?.wallet?.vip === true;
+  const activeJourneyVip = journeyVip && lobby?.active === true;
+  const playbackRate = journeyVip && fastPlayback ? 2 : 1;
   const playbackScope = snapshot ? `${snapshot.matchId}:${match.animationEpoch}` : null;
   const isJourney = Boolean(journey);
   const regions = useMemo(() => isJourney && board ? journeyScenes(board) : undefined, [isJourney, board]);
   const playbackEvents = useMemo(() => regions ? journeyClips(visualEvents, regions.gateId) : visualEvents, [regions, visualEvents]);
   const { played, scene, settling, passage } = useRollPresentation(playbackEvents, playbackScope,
-    (preview || regions) && board && player ? { board, playerId: player.id, regions: regions?.boards } : undefined);
+    (preview || regions) && board && player ? { board, playerId: player.id, regions: regions?.boards } : undefined, playbackRate);
   const shownBoard = snapshot ? holdPawnPositions(snapshot, playbackEvents, played) : null;
   const audio = useGameplayAudio(played, playbackScope);
   const { quality } = useEffectSettings();
   const [pendingDie, setPendingDie] = useState<DiceType | null>(null);
+  const turnKey = snapshot ? `${snapshot.matchId}:${snapshot.state.turnNumber}` : undefined;
+  const rollAttempt = useRef<string>();
   useEffect(() => { if (!sending && !retrying) setPendingDie(null); }, [sending, retrying]);
-  function requestRoll(diceType: DiceType) {
+  function requestRoll(diceType: DiceType, automatic = false) {
+    if (journey) rollAttempt.current = turnKey;
     setPendingDie(diceType);
-    void send({ type: 'ROLL_DICE', diceType });
+    void send({ type: 'ROLL_DICE', diceType, ...(automatic ? { automatic: true } : {}) });
   }
+  const latestRoll = useRef(requestRoll);
+  useLayoutEffect(() => { latestRoll.current = requestRoll; });
   const yourTurn = Boolean(player && !player.isBot && state?.currentPlayerId === player.id);
   const name = (other?: MatchPlayer) => other && other.id === player?.id ? 'Bạn' : multiplayer ? other?.name ?? 'Đối thủ' : 'Bot';
   const byId = (id: string | null | undefined) => state?.players.find((entry) => entry.id === id);
@@ -177,7 +188,8 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
     return () => window.clearTimeout(timer);
   }, [actionDeadline, settling, playbackScope]);
   const waitingForPlayback = journey ? settling : Boolean(actionDeadline && settling && paceBypass !== actionDeadline);
-  const outOfDice = Boolean(journey?.walletReady && journey.wallet?.dice === 0 && state?.phase === 'WAITING_ROLL');
+  const diceDepleted = journey?.walletReady === true && journey.wallet?.dice === 0;
+  const outOfDice = diceDepleted && state?.phase === 'WAITING_ROLL';
   const canRoll = canAct && (!journey || (journey.walletReady && (journey.wallet?.dice ?? 0) > 0));
   const normalRollReady = canRoll && !waitingForPlayback && state?.phase === 'WAITING_ROLL';
   const main = useRef<HTMLElement>(null);
@@ -198,6 +210,34 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
     setBoardZoom(100);
   }, [inJourneyLobby]);
   const raceMenu = useRef<HTMLDetailsElement>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (!activeJourneyVip || diceDepleted || finished) setAutoRoll(false);
+    if (!activeJourneyVip && !sending && !settling) setFastPlayback(false);
+    if (!activeJourneyVip) setSettingsOpen(false);
+  }, [activeJourneyVip, diceDepleted, finished, sending, settling]);
+  useLayoutEffect(() => {
+    if (!activeJourneyVip || !autoRoll || !normalRollReady || finished || !turnKey || settingsOpen) return;
+    let timer: number | undefined;
+    const canStart = () => document.visibilityState === 'visible' && !raceMenu.current?.open && !document.querySelector('dialog[open]');
+    function schedule() {
+      window.clearTimeout(timer);
+      if (!canStart() || rollAttempt.current === turnKey) return;
+      timer = window.setTimeout(() => {
+        if (canStart() && rollAttempt.current !== turnKey) latestRoll.current('NORMAL', true);
+      }, AUTO_ROLL_DELAY_MS);
+    }
+    document.addEventListener('visibilitychange', schedule);
+    document.addEventListener('close', schedule, true);
+    document.addEventListener('toggle', schedule, true);
+    schedule();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', schedule);
+      document.removeEventListener('close', schedule, true);
+      document.removeEventListener('toggle', schedule, true);
+    };
+  }, [activeJourneyVip, autoRoll, normalRollReady, finished, turnKey, settingsOpen]);
   const [fullscreen, setFullscreen] = useState(false);
   const ownsFullscreen = useRef(false);
   const [fullscreenNotice, setFullscreenNotice] = useState('');
@@ -308,13 +348,13 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
                 appearance={appearance} playerAppearances={appearances} themeId={themeId} multiplayer={Boolean(multiplayer)} localPlayerId={player?.id}
                 view={boardView} zoom={renderedZoom} previewShot={previewShot} decorative={inJourneyLobby} onZoom={inJourneyLobby ? undefined : zoomBy}
                 onTileImpact={audio.onImpact} routes={routes} effectQuality={quality} turnLocalPawn={preview || Boolean(regions)}
-                journeyGateId={regions?.gateId} />
+                journeyGateId={regions?.gateId} playbackRate={playbackRate} />
             </Suspense>
             {!inJourneyLobby && <DiceDrop scene={scene} pending={sending && !retrying ? pendingDie : null}
               name={scene ? name(byId(scene.roll.playerId)) : 'Bạn'}
-              palette={scene ? appearances[scene.roll.playerId]?.dice : appearance.dice} />}
+              palette={scene ? appearances[scene.roll.playerId]?.dice : appearance.dice} playbackRate={playbackRate} />}
             {passage && <div className="journey-passage" data-testid="journey-passage" data-phase={passage} aria-hidden="true"
-              style={{ '--passage-cover': `${PASSAGE_COVER_MS}ms`, '--passage-reveal': `${PASSAGE_REVEAL_MS}ms` } as CSSProperties} />}
+              style={{ '--passage-cover': `${PASSAGE_COVER_MS / playbackRate}ms`, '--passage-reveal': `${PASSAGE_REVEAL_MS / playbackRate}ms` } as CSSProperties} />}
           </div>
         </section>
 
@@ -339,7 +379,13 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
                   {adventure?.stage.title ?? boardThemes[themeId].name}
                 </h1>
               </div>}
-              <EffectSettings onToggleSound={audio.toggle} />
+              {activeJourneyVip && !finished && <div className="journey-vip-tools glass-panel" role="group" aria-label="Điều khiển VIP">
+                <button type="button" data-testid="journey-auto-roll" aria-pressed={autoRoll} disabled={diceDepleted}
+                  onClick={() => setAutoRoll((enabled) => !enabled)}>Tự tung</button>
+                <button type="button" data-testid="journey-speed" aria-label="Tốc độ trình diễn ×2" aria-pressed={fastPlayback} disabled={sending || retrying || settling}
+                  onClick={() => setFastPlayback((enabled) => !enabled)}>×2</button>
+              </div>}
+              <EffectSettings onToggleSound={audio.toggle} onOpenChange={setSettingsOpen} />
               <details className="race-menu" ref={raceMenu} onKeyDown={(event) => { if (event.key === 'Escape') closeRaceMenu(true); }}>
                 <summary className="glass-panel" aria-label="Menu bàn đua" title="Menu bàn đua" data-testid="race-menu-toggle">⋯</summary>
                 <div className="race-menu-panel glass-panel">

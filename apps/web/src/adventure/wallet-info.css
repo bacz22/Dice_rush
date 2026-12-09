@@ -1,6 +1,23 @@
 .wallet-strip { position:relative; }
 .wallet-token:hover,.wallet-token[aria-expanded="true"] { border-color:#d4a665; }
 .wallet-token.energy-token:hover,.wallet-token.energy-token[aria-expanded="true"] { border-color:#a9cc90; }
+.wallet-icon { display:block; width:13px; height:13px; flex:none; }
+.wallet-icon-gold {
+  position:relative; border:1px solid #ffd987; border-radius:50%;
+  background:linear-gradient(145deg,#ffdf8c,#c48a42); box-shadow:0 1px #704a27;
+}
+.wallet-icon-gold::after { content:''; position:absolute; inset:2px; border:1px solid #92612e; border-radius:inherit; }
+.wallet-icon-dice {
+  --wallet-dice-pip:#2e5039;
+  border:1px solid #e5f3d7; border-radius:3px; box-shadow:0 1px #56754f;
+  background:
+    radial-gradient(circle at 25% 25%,var(--wallet-dice-pip) 1px,transparent 1.3px),
+    radial-gradient(circle at 75% 25%,var(--wallet-dice-pip) 1px,transparent 1.3px),
+    radial-gradient(circle at 50% 50%,var(--wallet-dice-pip) 1px,transparent 1.3px),
+    radial-gradient(circle at 25% 75%,var(--wallet-dice-pip) 1px,transparent 1.3px),
+    radial-gradient(circle at 75% 75%,var(--wallet-dice-pip) 1px,transparent 1.3px),
+    linear-gradient(145deg,#def2c8,#a7c68b);
+}
 .wallet-info {
   position:absolute; z-index:15; top:calc(100% + 8px); right:0; width:min(300px, 72vw);
   display:grid; gap:9px; padding:12px;

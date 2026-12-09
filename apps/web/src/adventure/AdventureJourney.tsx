@@ -8,13 +8,14 @@ import { useResource } from './useResource';
 
 const endpoint = '/api/v1/adventure/journeys';
 
-type JourneyProps = { authorized: Requester; onBack: () => void; lobby: JourneyLobby };
+type JourneyProps = { authorized: Requester; onBack: () => void; lobby: JourneyLobby; walletRefresh: number; onProgress: () => void };
 
-export default function AdventureJourney({ authorized, onBack, lobby }: JourneyProps) {
+export default function AdventureJourney({ authorized, onBack, lobby, walletRefresh, onProgress }: JourneyProps) {
   const open = useCallback<Requester>((url, options) => authorized(url, { ...options, method: 'POST' }), [authorized]);
   const session = useResource<AdventureJourneySession>(endpoint, open);
 
-  if (session.data) return <JourneyGame key={session.data.snapshot.matchId} session={session.data} authorized={authorized} onBack={onBack} lobby={lobby} />;
+  if (session.data) return <JourneyGame key={session.data.snapshot.matchId} session={session.data} authorized={authorized}
+    onBack={onBack} lobby={lobby} walletRefresh={walletRefresh} onProgress={onProgress} />;
 
   if (!lobby.active) return <main className="lobby-preview" data-stage={lobby.ready ? 'ready' : 'entry'} data-testid="game-lobby" aria-label="Sảnh Dice Rush">
     {lobby.render({
@@ -35,13 +36,21 @@ export default function AdventureJourney({ authorized, onBack, lobby }: JourneyP
   </main>;
 }
 
-function JourneyGame({ session, authorized, onBack, lobby }: JourneyProps & { session: AdventureJourneySession }) {
+function JourneyGame({ session, authorized, onBack, lobby, walletRefresh, onProgress }: JourneyProps & { session: AdventureJourneySession }) {
   const match = useMatch({ initial: session.snapshot, endpoint, request: authorized });
-  const wallet = useResource<Wallet>('/api/v1/wallet', authorized, String(match.snapshot?.version));
+  const version = match.snapshot?.version;
+  const questVersion = useRef(version);
+  const inLobby = lobby.ready && !lobby.active;
+  const wallet = useResource<Wallet>('/api/v1/wallet', authorized, `${version}:${walletRefresh}`);
   const lastWallet = useRef<Wallet>();
   useEffect(() => {
     if (wallet.data) lastWallet.current = wallet.data;
   }, [wallet.data]);
+  useEffect(() => {
+    if (version === questVersion.current || version === undefined) return;
+    questVersion.current = version;
+    if (inLobby) onProgress();
+  }, [version, inLobby, onProgress]);
 
   return <RaceView match={match} journey={{
     cosmetics: session.cosmetics,

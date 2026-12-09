@@ -92,20 +92,24 @@ function EffectSettingsPanel({ dialogId, onClose, onToggleSound }: { dialogId: s
   </dialog>;
 }
 
-export function EffectSettings({ hub = false, onToggleSound }: { hub?: boolean; onToggleSound?: () => void }) {
+export function EffectSettings({ hub = false, onToggleSound, onOpenChange }: { hub?: boolean; onToggleSound?: () => void; onOpenChange?: (open: boolean) => void }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
 
   function close() {
     setOpen(false);
+    onOpenChange?.(false);
     window.requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
 
   return <>
     <button ref={trigger} type="button" className={`effect-settings-trigger${hub ? ' effect-settings-trigger--hub' : ''}`}
       data-testid="effect-settings-open" aria-label="Cài đặt hiệu ứng" title="Cài đặt hiệu ứng" aria-haspopup="dialog"
-      aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(true)}><EffectIcon /></button>
+      aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => {
+        setOpen(true);
+        onOpenChange?.(true);
+      }}><EffectIcon /></button>
     {open && <EffectSettingsPanel dialogId={id} onClose={close} onToggleSound={onToggleSound} />}
   </>;
 }

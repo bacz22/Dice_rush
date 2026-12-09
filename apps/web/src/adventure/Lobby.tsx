@@ -52,7 +52,7 @@ export function Lobby({
           <span className="lobby-arrow" aria-hidden="true">›</span>
         </button>}
         <div className="lobby-utilities">
-          <button type="button" data-testid="nav-collection" onClick={collection}><HubIcon name="collection" />Trang bị</button>
+          <button type="button" data-testid="nav-collection" onClick={collection}><HubIcon name="collection" />Túi đồ</button>
           <button type="button" data-testid="nav-shop" onClick={shop}><HubIcon name="shop" />Cửa hàng</button>
           <details className="lobby-progress">
             <summary data-testid="lobby-progress"><HubIcon name="quests" />Tiến độ

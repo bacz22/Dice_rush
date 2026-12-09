@@ -4,6 +4,7 @@ import { useAccount } from './adventure/useAccount';
 import { AuthScreen } from './adventure/Screens';
 import { Dice } from './GameView';
 import { MobileOrientation } from './MobileOrientation';
+import { LOBBY_INVENTORY_PANEL } from './routes';
 import './styles.css';
 import './adventure/adventure.css';
 import './adventure/lobby.css';
@@ -18,7 +19,11 @@ function canonicalPath() {
   const path = url.pathname.replace(/\/$/, '') || '/';
   const view = url.searchParams.get('view');
   if (path === '/preview/sanh') url.pathname = '/';
-  if (url.pathname === '/' && ['adventure', 'achievements', 'collection', 'profile', 'quests', 'shop'].some((id) => id === view)) {
+  if ((url.pathname === '/' || path === '/adventure') && view === 'collection') {
+    url.pathname = '/';
+    url.searchParams.set('view', 'modes');
+    url.searchParams.set('panel', LOBBY_INVENTORY_PANEL);
+  } else if (url.pathname === '/' && ['adventure', 'achievements', 'profile', 'quests', 'shop'].some((id) => id === view)) {
     url.pathname = '/adventure';
     if (view === 'adventure') url.searchParams.delete('view');
   } else if (path === '/adventure' && (view === 'lobby' || view === 'modes')) {

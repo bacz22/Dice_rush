@@ -52,7 +52,6 @@ test('a completed signed-in race earns Gold, then paid map and pawn equip for th
     await db.wallet.update({ where: { playerId: racer.id }, data: { gold: { increment: 399 } } });
     await matchResult.getByRole('link', { name: /Cửa hàng/ }).click();
     for (const [item, price] of [['board-frost', 300], ['pawn-jade', 100]] as const) {
-      await page.getByTestId(item.startsWith('board-') ? 'shop-group-board' : 'shop-group-pawn').click();
       await page.getByTestId(`shop-item-${item}`).click();
       await page.getByTestId(`shop-buy-${item}`).click();
       await expect(page.getByTestId('shop-confirm')).toHaveAttribute('data-price', String(price));
@@ -60,13 +59,17 @@ test('a completed signed-in race earns Gold, then paid map and pawn equip for th
       await expect(page.getByTestId('shop-result')).toHaveAttribute('data-item', item);
     }
     expect(await wallet()).toBe(gold - 1);
+    await page.getByRole('link', { name: 'Dice Rush, về sảnh' }).click();
     await page.getByTestId('nav-collection').click();
+    const bag = page.getByRole('dialog', { name: 'Túi đồ' });
+    await expect(bag).toBeVisible();
     await page.getByTestId('cosmetic-equip-pawn-jade').click();
     await expect(page.getByTestId('cosmetic-equip-pawn-jade')).toHaveText('Đã trang bị');
     await page.getByRole('button', { name: 'Skin bản đồ', exact: true }).click();
     await page.getByTestId('cosmetic-equip-board-frost').click();
     await expect(page.getByTestId('cosmetic-equip-board-frost')).toHaveText('Đã trang bị');
-    await page.getByRole('link', { name: 'Dice Rush, về sảnh' }).click();
+    await bag.getByRole('button', { name: 'Đóng Túi đồ' }).click();
+    await expect(page).toHaveURL(/\/\?view=modes$/);
     await expect(page.getByTestId('race-loadout')).toHaveAttribute('data-board', 'board-frost');
     await expect(page.getByTestId('race-loadout')).toHaveAttribute('data-pawn', 'pawn-jade');
     await page.getByTestId('lobby-bot').click();

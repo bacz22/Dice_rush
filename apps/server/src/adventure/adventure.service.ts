@@ -210,7 +210,7 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
         return reject(result.code);
       }
       const version = match.progress.state.version;
-      if (command.type === 'ROLL_DICE') {
+      if (command.type === 'ROLL_DICE' && !command.automatic) {
         await this.progression.recordRoll(tx, { playerId: actor.id, eventKey: `${matchId}:${version}`, at: now });
       }
       await this.persist(tx, row, saved, match, result.batches, now, [...receipts, { requestId: command.requestId, fingerprint, version,

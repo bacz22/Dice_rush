@@ -4,7 +4,6 @@ import { signIn } from './signed-race';
 test('skin samples show different animated effects, anchored to the volcano where applicable', async ({ page }, info) => {
   await signIn(page);
   await page.goto('/adventure?view=shop');
-  await page.getByTestId('shop-group-board').click();
   for (const [id, kind, animation, accent] of [
     ['board-sandstone', 'clouds', 'atmo-cloud', 'flock'],
     ['board-frost', 'snow', 'atmo-snow', 'aurora'],

@@ -31,6 +31,7 @@ model User {
   achievements PlayerAchievement[]
   cosmetics    PlayerCosmetic[]
   equipment    PlayerEquipment[]
+  shopActions  ShopActionRecord[]
 
   @@map("users")
 }
@@ -69,6 +70,7 @@ model Wallet {
   energyUpdatedAt DateTime @default(now())
   dice            Int      @default(25)
   diceUpdatedAt   DateTime @default(now())
+  vip             Boolean  @default(false)
 
   @@map("wallets")
 }
@@ -87,6 +89,20 @@ model WalletTransaction {
   @@unique([playerId, currency, reason, referenceId])
   @@index([playerId, createdAt, id])
   @@map("wallet_transactions")
+}
+
+model ShopActionRecord {
+  playerId    String
+  user        User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  requestId   String   @db.Uuid
+  actionKey   String
+  fingerprint String
+  receipt     Json
+  createdAt   DateTime @default(now())
+
+  @@id([playerId, requestId])
+  @@index([playerId, actionKey, createdAt])
+  @@map("shop_action_receipts")
 }
 
 model AdventureWorld {

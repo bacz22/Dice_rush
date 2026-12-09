@@ -13,7 +13,7 @@ export function isCommandAck(value: unknown): value is Ack {
   return typeof ok === 'boolean' && typeof version === 'number' && Number.isSafeInteger(version)
     && version > 0 && (code === undefined || typeof code === 'string');
 }
-export type Intent = { type: 'ROLL_DICE'; diceType: DiceType } |
+export type Intent = { type: 'ROLL_DICE'; diceType: DiceType; automatic?: true } |
   { type: 'CHOOSE_PATH'; selectionId: string; pathId: string };
 export type VisualEvent = { key: string; event: GameEventBatch['events'][number] };
 

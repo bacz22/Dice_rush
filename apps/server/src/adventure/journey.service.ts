@@ -6,6 +6,7 @@ import { createMatch, executeCommand, getSnapshot, restoreMatch, serializeMatch,
 import { parseGameCommand, type Board, type CommandErrorCode, type CosmeticLoadout, type GameEventBatch } from '@dice-rush/shared-types';
 import { DB, withPlayerLock } from '../database';
 import { InventoryService } from '../progression/inventory.service';
+import { ProgressionService } from '../progression/progression.service';
 import { awardJourneyDice, changeGold, spendJourneyDice } from '../wallet/wallet.service';
 import { ADVENTURE_OPTIONS, type AdventureOptions } from './adventure.service';
 
@@ -36,6 +37,7 @@ export class JourneyService {
   constructor(
     @Inject(DB) private readonly db: PrismaClient,
     @Inject(InventoryService) private readonly inventory: InventoryService,
+    @Inject(ProgressionService) private readonly progression: ProgressionService,
     @Optional() @Inject(ADVENTURE_OPTIONS) private readonly options: AdventureOptions = {},
   ) {}
 
@@ -93,11 +95,15 @@ export class JourneyService {
       const now = this.now();
       const error = validateCommand(match, PLAYER_SLOT, command, now.getTime());
       if (error) return reject(error);
-      if (command.type === 'ROLL_DICE' && !await spendJourneyDice(tx, actor.id, `${id}:${command.requestId}`, now)) {
+      const eventKey = `${id}:${command.requestId}`;
+      if (command.type === 'ROLL_DICE' && !await spendJourneyDice(tx, actor.id, eventKey, now)) {
         return reject('INSUFFICIENT_DICE');
       }
       const result = executeCommand(match, PLAYER_SLOT, command, now.getTime(), this.random);
       if (!result.ok) throw new Error(`Validated journey command failed: ${result.code}`);
+      if (command.type === 'ROLL_DICE') {
+        await this.progression.recordRoll(tx, { playerId: actor.id, eventKey, at: now, automatic: command.automatic });
+      }
       for (const batch of result.batches) {
         for (const event of batch.events) {
           if (event.type === 'DICE_PICKED_UP') event.amount = await awardJourneyDice(tx, actor.id, `${id}:${event.nodeId}`, now);
@@ -105,6 +111,7 @@ export class JourneyService {
             const { gold, xp } = saved.rewards[event.map - 1];
             if (gold) await changeGold(tx, actor.id, gold, 'JOURNEY_MAP_WIN', `${id}:${event.map}`, now);
             if (xp) await tx.playerProfile.update({ where: { playerId: actor.id }, data: { xp: { increment: xp } } });
+            if (event.map === 2) await this.progression.recordQuestWin(tx, { playerId: actor.id, matchId: id, at: now });
           }
         }
       }

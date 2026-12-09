@@ -37,7 +37,7 @@
 
 .preview-brand, .preview-mode-back, .preview-entry-actions, .preview-rail, .preview-ready-controls { z-index: 2; }
 .preview-brand, .preview-mode-screen, .preview-rail, .preview-ready-controls { pointer-events: none; }
-.preview-rail a, .preview-mode-back, .preview-mode-card, .preview-pve-courses, .preview-roll { pointer-events: auto; }
+.preview-rail > :is(a, button), .preview-quest-entry > button, .preview-mode-back, .preview-mode-card, .preview-pve-courses, .preview-roll { pointer-events: auto; }
 
 .lobby-preview::after {
   content: '';
@@ -103,7 +103,7 @@
 }
 
 .preview-play, .preview-roll, .preview-mode-back,
-.preview-rail a {
+.preview-rail > :is(a, button), .preview-quest-entry > button {
   border-color: var(--preview-button-border);
   color: var(--preview-button-ink);
   background: var(--preview-button-fill);
@@ -111,7 +111,7 @@
 }
 
 .preview-play:hover, .preview-roll:hover, .preview-mode-back:hover,
-.preview-rail a:hover {
+.preview-rail > :is(a, button):hover, .preview-quest-entry > button:hover {
   background: var(--preview-button-hover);
 }
 
@@ -202,7 +202,7 @@
   width: clamp(130px, 16vw, 224px);
 }
 
-.preview-rail a {
+.preview-rail > :is(a, button), .preview-quest-entry > button {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -215,21 +215,56 @@
   font-weight: 750;
 }
 
-.preview-rail a { animation: preview-rail-in .37s both; }
-.preview-rail a:nth-of-type(1) { animation-delay: .37s; }
-.preview-rail a:nth-of-type(2) { animation-delay: .43s; }
-.preview-rail a:nth-of-type(3) { animation-delay: .49s; }
-.preview-rail a:nth-of-type(n+4) { animation-delay: .52s; }
-.preview-rail[data-exiting] a { animation: preview-rail-out .18s ease-in both; pointer-events: none; }
-.preview-rail[data-exiting] a:nth-of-type(2) { animation-delay: 40ms; }
-.preview-rail[data-exiting] a:nth-of-type(3) { animation-delay: 80ms; }
-.preview-rail[data-exiting] a:nth-of-type(4) { animation-delay: 120ms; }
-.preview-rail a {
+.preview-rail > :is(a, button, .preview-quest-entry) { animation: preview-rail-in .37s both; }
+.preview-rail > :nth-child(1) { animation-delay: .37s; }
+.preview-rail > :nth-child(2) { animation-delay: .43s; }
+.preview-rail > :nth-child(3) { animation-delay: .49s; }
+.preview-rail > :nth-child(n+4) { animation-delay: .52s; }
+.preview-rail[data-exiting] > :is(a, button, .preview-quest-entry) { animation: preview-rail-out .18s ease-in both; pointer-events: none; }
+.preview-rail[data-exiting] .preview-quest-entry > button { pointer-events: none; }
+.preview-rail[data-exiting] > :nth-child(2) { animation-delay: 40ms; }
+.preview-rail[data-exiting] > :nth-child(3) { animation-delay: 80ms; }
+.preview-rail[data-exiting] > :nth-child(4) { animation-delay: 120ms; }
+.preview-rail > :is(a, button), .preview-quest-entry > button {
   background-image: linear-gradient(180deg, #e5cea1, #e6dbc6);
   white-space: nowrap;
 }
-.preview-rail a:hover { background-image: linear-gradient(180deg, #ecd8b2, #ede2cf); }
+.preview-rail > :is(a, button):hover, .preview-quest-entry > button:hover { background-image: linear-gradient(180deg, #ecd8b2, #ede2cf); }
 .preview-rail svg { width: 18px; height: 18px; flex: none; }
+
+.preview-quest-entry { display: grid; gap: 4px; min-width: 0; }
+.preview-daily-quests {
+  display: grid;
+  gap: 7px;
+  padding: 7px 9px;
+  border: 1px solid #dbc49b;
+  border-radius: 8px;
+  background: #fff4da;
+  color: #584025;
+  font-size: .72rem;
+}
+.preview-daily-quest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 3px 6px;
+}
+.preview-daily-quest span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-daily-quest strong { font-variant-numeric: tabular-nums; }
+.preview-daily-quest progress {
+  grid-column: 1 / -1;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: #e8d4ac;
+  overflow: hidden;
+  width: 100%;
+  height: 5px;
+  accent-color: #ad7838;
+}
+.preview-daily-quest progress::-webkit-progress-bar { background: #e8d4ac; }
+.preview-daily-quest progress::-webkit-progress-value { background: #ad7838; }
+.preview-daily-quest progress::-moz-progress-bar { background: #ad7838; }
 
 .preview-mode-back {
   position: absolute;
@@ -345,10 +380,16 @@
 
 @media (max-height: 500px) and (orientation: landscape) {
   .lobby-preview { --preview-edge: clamp(17px, 4vw, 35px); }
-  .preview-rail { top: max(75px, calc(env(safe-area-inset-top) + 49px)); }
-  .preview-rail a { min-height: 38px; gap: 7px; padding-inline: 10px; }
+  .preview-rail { top: max(75px, calc(env(safe-area-inset-top) + 49px)); gap: 7px; }
+  .preview-rail > :is(a, button), .preview-quest-entry > button { min-height: 38px; gap: 7px; padding-inline: 10px; }
+  .preview-daily-quests { padding: 5px 7px; gap: 5px; font-size: .67rem; }
   .preview-entry-actions { top: calc(50% + var(--preview-intro-title) * .62); }
   .preview-auth-dialog .hub-form { gap: 8px; }
+}
+
+@media (max-height: 340px) and (orientation: landscape) {
+  .preview-rail { top: max(65px, calc(env(safe-area-inset-top) + 45px)); }
+  .preview-rail > :is(a, button), .preview-quest-entry > button { min-height: 34px; padding-block: 4px; }
 }
 
 @media (max-width: 560px) {
@@ -367,5 +408,5 @@
 @media (prefers-reduced-motion: reduce) {
   .lobby-preview::after, .preview-brand, .preview-brand span, .preview-play, .preview-mode-back, .preview-back-label, .preview-slide { transition: none; }
   :is(.preview-ready-controls, .preview-mode-options):not([hidden]) { transition: none; }
-  .preview-mode-options, .preview-rail a, .preview-journey-region { animation: none; }
+  .preview-mode-options, .preview-rail > :is(a, button, .preview-quest-entry), .preview-journey-region { animation: none; }
 }

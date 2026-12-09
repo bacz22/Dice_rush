@@ -78,7 +78,7 @@ export function routeMoveTiming({ board, playerId, regions }: RouteFacing, direc
 }
 
 // Stage the dice, then the moves, then leave a beat before the next throw.
-export function useRollPresentation(events: PresentationEvent[], scope: string | null, facing?: RouteFacing) {
+export function useRollPresentation(events: PresentationEvent[], scope: string | null, facing?: RouteFacing, playbackRate = 1) {
   const facingBoard = facing?.board;
   const facingPlayerId = facing?.playerId;
   const facingRegions = facing?.regions;
@@ -122,15 +122,16 @@ export function useRollPresentation(events: PresentationEvent[], scope: string |
     track.queued.push(...events.slice(index + 1));
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handoff = HANDOFF_MS / playbackRate;
     const moveTiming = facingBoard && facingPlayerId
       ? routeMoveTiming({ board: facingBoard, playerId: facingPlayerId, regions: facingRegions }, track.direction) : undefined;
     const publish = (entries: PresentationEvent[], paced = true) => {
       if (!entries.length) return;
-      const duration = paced || moveTiming ? movementPlaybackMs(entries, moveTiming) : 0;
+      const duration = paced || moveTiming ? movementPlaybackMs(entries, moveTiming) / playbackRate : 0;
       if (paced) {
         if (duration && !motion.matches) {
-          const start = Math.max(performance.now(), track.nextRollAt - HANDOFF_MS);
-          track.nextRollAt = start + duration + HANDOFF_MS;
+          const start = Math.max(performance.now(), track.nextRollAt - handoff);
+          track.nextRollAt = start + duration + handoff;
         }
       }
       setPlayed((previous) => [...previous, ...entries].slice(-120));
@@ -176,8 +177,8 @@ export function useRollPresentation(events: PresentationEvent[], scope: string |
             setPassage(null);
             drainBeforeNextRoll([track.queued.shift()!]);
             pump();
-          }, PASSAGE_REVEAL_MS);
-        }, PASSAGE_COVER_MS);
+          }, PASSAGE_REVEAL_MS / playbackRate);
+        }, PASSAGE_COVER_MS / playbackRate);
         return;
       }
       const entry = track.queued.shift()!;
@@ -192,17 +193,17 @@ export function useRollPresentation(events: PresentationEvent[], scope: string |
           track.phase = 'idle';
           setScene(null);
           pump();
-        }, RESULT_HOLD_MS);
+        }, RESULT_HOLD_MS / playbackRate);
       };
       if (motion.matches) reveal();
       else {
         track.phase = 'drop';
         setScene({ ...preview, phase: 'drop' });
-        track.timer = window.setTimeout(reveal, DICE_DROP_MS);
+        track.timer = window.setTimeout(reveal, DICE_DROP_MS / playbackRate);
       }
     };
     pump();
-  }, [events, scope, facingBoard, facingPlayerId, facingRegions]);
+  }, [events, scope, facingBoard, facingPlayerId, facingRegions, playbackRate]);
 
   return { played, scene, settling, passage };
 }
