@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useAccount } from './adventure/useAccount';
 import { AuthScreen } from './adventure/Screens';
+import { useAppAudio } from './board-media/game-audio';
 import { Dice } from './GameView';
 import { MobileOrientation } from './MobileOrientation';
 import { LOBBY_INVENTORY_PANEL } from './routes';
@@ -56,7 +57,13 @@ function App({ path }: { path: string }) {
 const path = canonicalPath();
 const view = new URLSearchParams(location.search).get('view');
 
+function AppAudio() {
+  useAppAudio();
+  return null;
+}
+
 createRoot(document.getElementById('root')!).render(<StrictMode>
+  <AppAudio />
   {path === '/' || (path === '/adventure' && (!view || view === 'adventure')) ?
     <Suspense fallback={<p className="page-loading" role="status">Đang mở sảnh Dice Rush…</p>}>
       <LobbyPreview />

@@ -385,7 +385,7 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
                 <button type="button" data-testid="journey-speed" aria-label="Tốc độ trình diễn ×2" aria-pressed={fastPlayback} disabled={sending || retrying || settling}
                   onClick={() => setFastPlayback((enabled) => !enabled)}>×2</button>
               </div>}
-              <EffectSettings onToggleSound={audio.toggle} onOpenChange={setSettingsOpen} />
+              <EffectSettings onOpenChange={setSettingsOpen} />
               <details className="race-menu" ref={raceMenu} onKeyDown={(event) => { if (event.key === 'Escape') closeRaceMenu(true); }}>
                 <summary className="glass-panel" aria-label="Menu bàn đua" title="Menu bàn đua" data-testid="race-menu-toggle">⋯</summary>
                 <div className="race-menu-panel glass-panel">

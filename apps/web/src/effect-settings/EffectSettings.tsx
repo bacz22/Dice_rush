@@ -1,13 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { useEffectSoundPreview } from '../board-media/game-audio';
+import { activateAudio, useEffectSoundPreview } from '../board-media/game-audio';
 import { type EffectQuality, useEffectSettings } from './preferences';
 import './effect-settings.css';
 
-const qualityOptions: { value: EffectQuality; label: string; description: string; bars: number }[] = [
-  { value: 'low', label: 'Thấp', description: 'Tắt hiệu ứng nền', bars: 1 },
-  { value: 'medium', label: 'Trung', description: 'Giảm mật độ hiệu ứng', bars: 2 },
-  { value: 'high', label: 'Cao', description: 'Hiệu ứng đầy đủ', bars: 3 },
-];
+const qualityOptions = [
+  { value: 'low', label: 'Thấp' },
+  { value: 'medium', label: 'Trung' },
+  { value: 'high', label: 'Cao' },
+] as const satisfies ReadonlyArray<{ value: EffectQuality; label: string }>;
 
 function EffectIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" aria-hidden="true" focusable="false">
@@ -16,18 +16,27 @@ function EffectIcon() {
   </svg>;
 }
 
-function SoundIcon() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    <path d="M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10" />
-  </svg>;
+function VolumeSlider({ id, label, volume, disabled, onChange }: {
+  id: string; label: string; volume: number; disabled: boolean; onChange: (value: number) => void;
+}) {
+  return <div className="effect-volume">
+    <label htmlFor={id}>{label}</label>
+    <span aria-hidden="true">{volume}%</span>
+    <input id={id} type="range" min={0} max={100} step={1} value={volume} aria-valuetext={`${volume}%`}
+      disabled={disabled} onChange={(event) => {
+        onChange(event.currentTarget.valueAsNumber);
+        activateAudio();
+      }} />
+  </div>;
 }
 
-function EffectSettingsPanel({ dialogId, onClose, onToggleSound }: { dialogId: string; onClose: () => void; onToggleSound?: () => void }) {
+function EffectSettingsPanel({ dialogId, onClose }: { dialogId: string; onClose: () => void }) {
   const panel = useRef<HTMLDialogElement>(null);
-  const { quality, setQuality, soundEnabled, setSoundEnabled } = useEffectSettings();
+  const { quality, setQuality, musicVolume, setMusicVolume, effectsVolume, setEffectsVolume } = useEffectSettings();
   const { supported, playPreview } = useEffectSoundPreview();
   const [previewing, setPreviewing] = useState(false);
   const [status, setStatus] = useState('');
+  const qualityIndex = qualityOptions.findIndex(({ value }) => value === quality);
 
   useLayoutEffect(() => {
     const dialog = panel.current;
@@ -59,40 +68,34 @@ function EffectSettingsPanel({ dialogId, onClose, onToggleSound }: { dialogId: s
         </button>
       </header>
 
-      <fieldset className="effect-quality">
-        <legend>Hiệu ứng cảnh</legend>
-        <div className="effect-quality-options">
-          {qualityOptions.map(({ value, label, description, bars }) => <label className="effect-quality-option" key={value}>
-            <input type="radio" name={`${dialogId}-quality`} value={value} checked={quality === value}
-              aria-label={label} aria-describedby={`${dialogId}-${value}-description`} onChange={() => setQuality(value)} />
-            <span className="effect-quality-card">
-              <span className="effect-quality-bars" data-bars={bars} aria-hidden="true"><i /><i /><i /></span>
-              <strong>{label}</strong>
-              <small id={`${dialogId}-${value}-description`}>{description}</small>
-            </span>
-          </label>)}
+      <div className="effect-quality">
+        <label htmlFor={`${dialogId}-quality`}>Đồ họa</label>
+        <input id={`${dialogId}-quality`} type="range" min={0} max={2} step={1} value={qualityIndex}
+          aria-valuetext={qualityOptions[qualityIndex].label} onChange={(event) => setQuality(qualityOptions[event.currentTarget.valueAsNumber].value)} />
+        <div className="effect-quality-levels" aria-hidden="true">
+          {qualityOptions.map(({ value, label }) => <span key={value} data-selected={value === quality}>{label}</span>)}
         </div>
-      </fieldset>
+      </div>
 
       <section className="effect-sound" aria-label="Âm thanh">
-        <span className="effect-sound-emblem"><SoundIcon /></span>
-        <div className="effect-sound-label">
-          <strong>Âm thanh</strong>
-          <small>Tiếng xúc xắc và hiệu ứng trong trận</small>
+        <VolumeSlider id={`${dialogId}-music`} label="Nhạc nền" volume={musicVolume} disabled={!supported} onChange={setMusicVolume} />
+        <VolumeSlider id={`${dialogId}-effects`} label="Hiệu ứng" volume={effectsVolume} disabled={!supported} onChange={(value) => {
+          setEffectsVolume(value);
+          setStatus('');
+        }} />
+        <div className="effect-sound-preview-row">
+          <button type="button" className="effect-sound-preview" disabled={!supported || effectsVolume === 0 || previewing} onClick={() => void previewSound()}>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5 19 12 8 18.5z" /></svg>
+            {previewing ? 'Đang phát…' : 'Nghe thử'}
+          </button>
+          <div className="effect-sound-status" role="status">{!supported ? 'Thiết bị không hỗ trợ âm thanh.' : effectsVolume === 0 ? 'Hiệu ứng đang tắt.' : status}</div>
         </div>
-        <button type="button" className="effect-sound-toggle" role="switch" aria-checked={soundEnabled}
-          aria-label="Âm thanh trong trận" disabled={!supported} onClick={onToggleSound ?? (() => setSoundEnabled(!soundEnabled))}><span /></button>
-        <button type="button" className="effect-sound-preview" disabled={!supported || previewing} onClick={() => void previewSound()}>
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5 19 12 8 18.5z" /></svg>
-          {previewing ? 'Đang phát…' : 'Nghe thử'}
-        </button>
-        <div className="effect-sound-status" role="status">{!supported ? 'Thiết bị không hỗ trợ âm thanh.' : status}</div>
       </section>
     </div>
   </dialog>;
 }
 
-export function EffectSettings({ hub = false, onToggleSound, onOpenChange }: { hub?: boolean; onToggleSound?: () => void; onOpenChange?: (open: boolean) => void }) {
+export function EffectSettings({ hub = false, onOpenChange }: { hub?: boolean; onOpenChange?: (open: boolean) => void }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -110,6 +113,6 @@ export function EffectSettings({ hub = false, onToggleSound, onOpenChange }: { h
         setOpen(true);
         onOpenChange?.(true);
       }}><EffectIcon /></button>
-    {open && <EffectSettingsPanel dialogId={id} onClose={close} onToggleSound={onToggleSound} />}
+    {open && <EffectSettingsPanel dialogId={id} onClose={close} />}
   </>;
 }
