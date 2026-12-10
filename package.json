@@ -13,7 +13,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "content:check": "tsx scripts/content-check.ts",
-    "content:sync": "tsx scripts/content-sync.ts"
+    "content:sync": "tsx scripts/content-sync.ts",
+    "achievements:backfill": "tsx --tsconfig apps/server/tsconfig.json scripts/achievements-backfill.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",

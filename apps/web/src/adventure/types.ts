@@ -1,4 +1,4 @@
-import type { GameSnapshot, Profile } from '@dice-rush/shared-types';
+import type { AchievementUnlock, GameSnapshot, Profile } from '@dice-rush/shared-types';
 export type { Profile } from '@dice-rush/shared-types';
 
 export type AuthSession = { accessToken: string; profile: Profile };
@@ -29,6 +29,7 @@ export type AdventureJourneySession = { snapshot: GameSnapshot; cosmetics: Equip
 export type AdventureOutcome = {
   matchId: string; stageId: string; status: 'WON' | 'LOST' | 'ABANDONED';
   stars: number; turns: number; runCoins: number; gold: number; xp: number; firstWin: boolean;
+  unlockedAchievements?: AchievementUnlock[];
 };
 export type Quest = {
   id: string; name: string; description: string; target: number; progress: number; rewardGold: number;

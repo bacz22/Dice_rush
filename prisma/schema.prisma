@@ -30,6 +30,8 @@ model User {
   quests       QuestProgress[]
   questEvents  QuestEvent[]
   achievements PlayerAchievement[]
+  playerStats PlayerStat[]
+  statEvents   PlayerStatEvent[]
   cosmetics    PlayerCosmetic[]
   equipment    PlayerEquipment[]
   shopActions  ShopActionRecord[]
@@ -262,14 +264,37 @@ model QuestEvent {
 }
 
 model PlayerAchievement {
-  playerId      String
-  achievementId String
-  user          User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  unlockedAt    DateTime
-  rewardedAt    DateTime
+  playerId          String
+  achievementId     String
+  user              User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  unlockedAt        DateTime
+  rewardedAt        DateTime
+  definitionVersion Int      @default(1)
+  reward            Json?
 
   @@id([playerId, achievementId])
   @@map("player_achievements")
+}
+
+model PlayerStat {
+  playerId String
+  metric   String
+  value    Int      @default(0)
+  updatedAt DateTime @updatedAt
+  user     User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, metric])
+  @@map("player_statistics")
+}
+
+model PlayerStatEvent {
+  playerId String
+  metric   String
+  eventKey String
+  user     User   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, metric, eventKey])
+  @@map("player_stat_events")
 }
 
 model PlayerCosmetic {

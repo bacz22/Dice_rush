@@ -61,6 +61,30 @@ describe.skipIf(!url)('Gold shop on PostgreSQL', () => {
     expect((await shop.catalog(bearer)).items.find(({ id: itemId }) => itemId === input.itemId)).toMatchObject({ owned: true });
   });
 
+  it('unlocks Collector once when a direct shop purchase becomes the tenth owned cosmetic', async () => {
+    const { id, bearer, shop } = await account(300);
+    await db.playerCosmetic.createMany({ data: [
+      'pawn-ember', 'pawn-comet', 'board-sandstone', 'board-frost', 'board-ember', 'board-tet',
+    ].map((cosmeticId) => ({ playerId: id, cosmeticId })) });
+    const input = { itemId: 'pawn-jade', expectedPrice: 100, requestId: randomUUID() };
+    const [first, replay] = await Promise.all([shop.purchase(bearer, input), shop.purchase(bearer, input)]);
+    expect(replay).toEqual(first);
+    expect(await db.wallet.findUnique({ where: { playerId: id } })).toMatchObject({ gold: 250 });
+    expect(await db.walletTransaction.count({ where: { playerId: id, reason: 'ACHIEVEMENT', referenceId: 'collector-10' } })).toBe(1);
+  });
+
+  it('includes the Collector payout in the saved receipt for a draw that adds a new cosmetic', async () => {
+    const { id, bearer, shop } = await account(300);
+    await db.playerCosmetic.createMany({ data: [
+      'pawn-ember', 'pawn-jade', 'pawn-comet', 'board-sandstone', 'board-frost', 'board-ember',
+    ].map((cosmeticId) => ({ playerId: id, cosmeticId })) });
+    const input = { kind: 'draw', bannerId: 'dice', count: 1, expectedPrice: 150, requestId: randomUUID() };
+    const first = await shop.actions(bearer, input);
+    expect(first).toMatchObject({ rewards: [{ kind: 'cosmetic', duplicate: false }], gold: 200 });
+    expect(await shop.actions(bearer, input)).toEqual(first);
+    expect(await db.walletTransaction.count({ where: { playerId: id, reason: 'ACHIEVEMENT', referenceId: 'collector-10' } })).toBe(1);
+  });
+
   it('charges a ten-draw once, compensates repeated items and replays the stored results', async () => {
     const { id, bearer, shop } = await account(1_500);
     const input = { kind: 'draw', bannerId: 'dice', count: 10, expectedPrice: 1_200, requestId: randomUUID() };

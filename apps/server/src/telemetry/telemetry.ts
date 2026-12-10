@@ -12,7 +12,8 @@ type RoomEvent = SeenAt & { name: 'MATCH_CREATED' | 'MATCH_JOINED'; roomId: stri
 type MatchEvent = SeenAt & { name: 'MATCH_STARTED' | 'MATCH_COMPLETED' | 'MATCH_ABANDONED'; roomId: string; matchId: string;
   seats?: number; humans?: number; turns?: number; reason?: 'EXACT_FINISH' | 'TURN_LIMIT' | 'ABANDONED' };
 type DisconnectEvent = SeenAt & { name: 'MATCH_DISCONNECTED'; roomId: string; matchId: string; playerId: string; occurrenceId?: string };
-export type TelemetryInput = ActivityEvent | StageEvent | RoomEvent | MatchEvent | DisconnectEvent;
+type AchievementEvent = SeenAt & { name: 'ACHIEVEMENT_UNLOCKED'; playerId: string; achievementId: string; definitionVersion: number };
+export type TelemetryInput = ActivityEvent | StageEvent | RoomEvent | MatchEvent | DisconnectEvent | AchievementEvent;
 
 function opaqueId(value: string) {
   if (!uuid.test(value)) throw new Error('Telemetry requires an opaque UUID');
@@ -77,6 +78,13 @@ export function telemetryRecord(input: TelemetryInput): Prisma.TelemetryEventCre
       const playerId = opaqueId(input.playerId);
       const key = dedupeKey(name, matchId, playerId, input.occurrenceId ? opaqueId(input.occurrenceId) : String(occurredAt.getTime()));
       return { ...base, roomId, matchId, playerId, dedupeKey: key };
+    }
+    case 'ACHIEVEMENT_UNLOCKED': {
+      const playerId = opaqueId(input.playerId);
+      const { achievementId, definitionVersion } = input;
+      if (!contentId.test(achievementId)) throw new Error('Invalid achievement telemetry identifier');
+      if (!count(definitionVersion, 0x7fffffff)) throw new Error('Invalid achievement definition version');
+      return { ...base, playerId, dedupeKey: dedupeKey(name, playerId, achievementId), data: { achievementId, definitionVersion } };
     }
     default: throw new Error('Unsupported telemetry event');
   }

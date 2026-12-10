@@ -2,6 +2,8 @@ import type { RaceTheme } from './race-maps';
 
 export const PROTOCOL_VERSION = 1;
 
+export type AchievementUnlock = { id: string; name: string; reward: { gold: number } };
+
 export const tileKinds = ['NORMAL', 'BOOST', 'TRAP', 'COIN', 'MYSTERY'] as const;
 export type TileKind = typeof tileKinds[number];
 export type MysteryOutcome = 'BOOST_1' | 'TRAP_1' | 'COIN_1';

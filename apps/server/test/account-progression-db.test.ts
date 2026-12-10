@@ -319,13 +319,45 @@ describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () 
     });
     expect(await db.walletTransaction.count({ where: { playerId, reason: 'ACHIEVEMENT', referenceId: 'first-finish' } })).toBe(1);
     const data = await (await request('/achievements', 'GET', undefined, auth)).json() as { achievements: { id: string }[] };
-    expect(data.achievements).toHaveLength(6);
-    expect(data.achievements.find(({ id }) => id === 'first-finish')).toMatchObject({ progress: 1, rewardedAt: expect.any(String) });
+    expect(data).toMatchObject({ summary: { unlocked: 2, total: 10 } });
+    expect(data.achievements).toHaveLength(10);
+    expect(data.achievements.find(({ id }) => id === 'first-finish')).toMatchObject({
+      category: 'EXPLORER', version: 1, progress: 1, target: 1, reward: { gold: 50 },
+      status: 'CLAIMED', rewardedAt: expect.any(String),
+    });
+    expect(data.achievements.find(({ id }) => id === 'collector-10')).toMatchObject({
+      category: 'COLLECTOR', progress: 3, target: 10, status: 'LOCKED', unlockedAt: null,
+    });
+    expect((await request('/achievements', 'GET')).status).toBe(401);
     expect((await service.listQuests(playerId)).quests[1]).toMatchObject({ progress: 1 });
     expect((await request('/inventory/equip', 'PATCH', { itemId: 'pawn-ember' }, auth)).status).toBe(403);
     expect(await (await request('/inventory', 'GET', undefined, auth)).json()).toMatchObject({
       equipped: { pawn: 'pawn-classic', dice: 'dice-classic', board: 'board-classic' },
       items: expect.arrayContaining([expect.objectContaining({ id: 'pawn-ember', owned: false, price: 130 })]),
     });
+  });
+
+  it('keeps achievements GET read-only and reconciles existing stage progress once on a later event', async () => {
+    const { playerId, auth } = await account();
+    const service = app.get(ProgressionService);
+    const at = new Date('2030-01-02T03:04:05.000Z');
+    await db.adventureProgress.create({ data: { playerId, stageId, bestStars: 2, bestTurns: 12, wins: 1 } });
+
+    const data = await (await request('/achievements', 'GET', undefined, auth)).json() as { achievements: { id: string }[] };
+    expect(data.achievements.find(({ id }) => id === 'first-finish')).toMatchObject({
+      progress: 1, target: 1, status: 'LOCKED', unlockedAt: null, rewardedAt: null,
+    });
+    expect(await db.playerAchievement.count({ where: { playerId } })).toBe(0);
+    expect(await db.walletTransaction.count({ where: { playerId } })).toBe(0);
+    expect(await db.telemetryEvent.count({ where: { playerId, name: 'ACHIEVEMENT_UNLOCKED' } })).toBe(0);
+
+    const win = { playerId, matchId: randomUUID(), at };
+    const reconcile = () => withPlayerLock(db, playerId, (tx) => service.recordWin(tx, win));
+    const results = await Promise.all([reconcile(), reconcile()]);
+    expect(results.flat()).toEqual([{ id: 'first-finish', name: 'Về đích lần đầu', reward: { gold: 50 } }]);
+    expect(await db.walletTransaction.findMany({ where: { playerId, reason: 'ACHIEVEMENT' } }))
+      .toMatchObject([{ amount: 50, referenceId: 'first-finish' }]);
+    expect(await db.telemetryEvent.findMany({ where: { playerId, name: 'ACHIEVEMENT_UNLOCKED' } }))
+      .toMatchObject([{ occurredAt: at, data: { achievementId: 'first-finish', definitionVersion: 1 } }]);
   });
 });

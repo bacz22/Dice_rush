@@ -8,8 +8,9 @@ import { createStageBoard, layoutMapVersion, legacyStageLayout, type StageLayout
 import { abandonMatch, advanceMatch, createMatch, executeCommand, getSnapshot, restoreMatch, serializeMatch } from '@dice-rush/game-rules';
 import type { Match, SerializedMatch } from '@dice-rush/game-rules';
 import { parseGameCommand } from '@dice-rush/shared-types';
-import type { Board, CommandErrorCode, GameEventBatch } from '@dice-rush/shared-types';
+import type { AchievementUnlock, Board, CommandErrorCode, GameEventBatch } from '@dice-rush/shared-types';
 import { DB } from '../database';
+import { reconcileAchievements, recordAchievementMetric } from '../progression/achievements';
 import { InventoryService } from '../progression/inventory.service';
 import { ProgressionService } from '../progression/progression.service';
 import { changeGold, spendEnergy } from '../wallet/wallet.service';
@@ -37,13 +38,14 @@ type StageRow = Omit<AdventureStage, 'board' | 'definition'> & { board: Board; d
 /** Stage snapshot stored with a match and sent to clients: the row without its internal definition. */
 type Stage = Omit<StageRow, 'definition'>;
 type Cosmetics = { pawn: string; dice: string; board: string };
-type PersistedGame = { match: SerializedMatch; stage: Stage; cosmetics: Cosmetics };
+type PersistedGame = { match: SerializedMatch; stage: Stage; cosmetics: Cosmetics; achievementUnlocks?: AchievementUnlock[] };
 type Receipt = { requestId: string; fingerprint: string; version: number; rollTurn?: number };
 type Tx = Prisma.TransactionClient;
 
 export type AdventureResult = {
   matchId: string; stageId: string; status: OutcomeStatus; stars: number;
   turns: number; runCoins: number; gold: number; xp: number; firstWin: boolean;
+  unlockedAchievements: AchievementUnlock[];
 };
 
 const BATCH_LIMIT = 64;
@@ -72,6 +74,11 @@ function listedStage(row: AdventureStage): Stage {
 
 function game(row: AdventureMatch): PersistedGame {
   return row.game as unknown as PersistedGame;
+}
+
+function storedResult(value: Prisma.JsonValue): AdventureResult {
+  const result = value as unknown as Omit<AdventureResult, 'unlockedAchievements'> & { unlockedAchievements?: AchievementUnlock[] };
+  return { ...result, unlockedAchievements: result.unlockedAchievements ?? [] };
 }
 
 function session(row: AdventureMatch) {
@@ -231,6 +238,9 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
       const version = match.progress.state.version;
       if (command.type === 'ROLL_DICE' && !command.automatic) {
         await this.progression.recordRoll(tx, { playerId: actor.id, eventKey: `${matchId}:${version}`, at: now });
+        if (command.diceType !== 'NORMAL') await recordAchievementMetric(tx, actor.id, 'SKILL_DICE_USED', `${matchId}:${command.requestId}`);
+        const unlocked = await reconcileAchievements(tx, actor.id, now);
+        if (unlocked.length) saved.achievementUnlocks = [...(saved.achievementUnlocks ?? []), ...unlocked];
       }
       await this.persist(tx, row, saved, match, result.batches, now, [...receipts, { requestId: command.requestId, fingerprint, version,
         ...(command.type === 'ROLL_DICE' ? { rollTurn: command.turnNumber } : {}) }]);
@@ -241,20 +251,20 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
   async finish(actor: Actor, matchId: string) {
     const row = await this.read(actor, matchId);
     if (!row.result) throw new ConflictException({ code: 'MATCH_IN_PROGRESS' });
-    return row.result as unknown as AdventureResult;
+    return storedResult(row.result);
   }
 
   async abandon(actor: Actor, matchId: string) {
     const now = this.now();
     return withAdventurePlayerLock(this.db, actor.id, async (tx) => {
       const row = await this.advanceDue(tx, await this.requireMatch(tx, actor.id, matchId), now);
-      if (row.result) return row.result as unknown as AdventureResult;
+      if (row.result) return storedResult(row.result);
       const saved = game(row);
       const match = restoreMatch(saved.match);
       const batch = abandonMatch(match);
       if (!batch) throw new Error('Terminal Adventure match has no stored result');
       const latest = await this.persist(tx, row, saved, match, [batch], now);
-      return latest.result as unknown as AdventureResult;
+      return storedResult(latest.result);
     });
   }
 
@@ -320,7 +330,8 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
       const previous = await tx.adventureProgress.findUnique({ where: { playerId_stageId: { playerId: row.playerId, stageId: row.stageId } } });
       const runCoins = state.players[0].runCoins;
       const rewards = calculateStageOutcome(saved.stage, status, state.turnNumber, runCoins, (previous?.wins ?? 0) > 0);
-      result = { matchId: row.id, stageId: row.stageId, status, turns: state.turnNumber, runCoins, ...rewards };
+      result = { matchId: row.id, stageId: row.stageId, status, turns: state.turnNumber, runCoins, ...rewards,
+        unlockedAchievements: [...(saved.achievementUnlocks ?? [])] };
       if (status === 'LOST') {
         const last = [...(receipts ?? row.receipts as unknown as Receipt[])].reverse().find((receipt) => receipt.rollTurn !== undefined);
         result.gold = raceGold('adventure', false, runCoins, recentlyRolled(last?.rollTurn, state.turnNumber, 1));
@@ -333,15 +344,17 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
         await grantNewAdventureAccess(tx, row.playerId);
         if (result.gold) await changeGold(tx, row.playerId, result.gold, 'ADVENTURE_WIN', row.id, now);
         if (result.xp) await tx.playerProfile.update({ where: { playerId: row.playerId }, data: { xp: { increment: result.xp } } });
+        result.unlockedAchievements.push(...await this.progression.recordWin(tx, { playerId: row.playerId, matchId: row.id, at: now }));
       }
     }
+    const { achievementUnlocks, ...gameState } = saved;
     const updated = await tx.adventureMatch.update({ where: { id: row.id }, data: {
-      game: json({ ...saved, match: serializeMatch(match) }), batches: json(batches), deadlineAt: this.deadline(match),
+      game: json({ ...gameState, match: serializeMatch(match), ...(!result && achievementUnlocks?.length ? { achievementUnlocks } : {}) }),
+      batches: json(batches), deadlineAt: this.deadline(match),
       ...(receipts ? { receipts: json(receipts) } : {}), ...(result ? { result: json(result), status: result.status } : {}),
     } });
     if (result) {
       const won = result.status === 'WON';
-      if (won) await this.progression.recordWin(tx, { playerId: row.playerId, matchId: row.id, at: now });
       await recordTelemetry(tx, { name: won ? 'STAGE_COMPLETED' : 'STAGE_FAILED', playerId: row.playerId,
         matchId: row.id, stageId: row.stageId, turns: result.turns, stars: result.stars, reason: result.status, occurredAt: now });
     }

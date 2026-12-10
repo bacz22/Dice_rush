@@ -145,15 +145,48 @@ describe.skipIf(!dbUrl)('Adventure PostgreSQL transactions', () => {
     }
 
     const first = await win();
-    expect(first).toMatchObject({ status: 'WON', firstWin: true, gold: 30, xp: 20, stars: 2 });
+    expect(first).toMatchObject({ status: 'WON', firstWin: true, gold: 30, xp: 20, stars: 2,
+      unlockedAchievements: [{ id: 'first-finish', reward: { gold: 50 } }] });
     expect(await adventure.stage(actor, 'green-2')).toMatchObject({ unlocked: true });
     const repeat = await win();
-    expect(repeat).toMatchObject({ status: 'WON', firstWin: false, gold: 10, xp: 10, stars: 2 });
+    expect(repeat).toMatchObject({ status: 'WON', firstWin: false, gold: 10, xp: 10, stars: 2, unlockedAchievements: [] });
     const entries = await db.walletTransaction.findMany({ where: { playerId: actor.id, reason: 'ADVENTURE_WIN' } });
     expect(entries.map(({ amount }) => amount).sort((a, b) => a - b)).toEqual([10, 30]);
     expect(await db.playerProfile.findUnique({ where: { playerId: actor.id } })).toMatchObject({ xp: 30 });
     expect(await db.adventureProgress.findFirst({ where: { playerId: actor.id } })).toMatchObject({ bestStars: 2, bestTurns: 3, wins: 2 });
     expect(await db.questProgress.findUnique({ where: { playerId_questId_periodId: { playerId: actor.id, questId: 'win-2', periodId: '2030-01-02' } } })).toMatchObject({ count: 2 });
+  });
+
+  it('keeps a skill achievement unlocked mid-match in the persisted finish receipt', async () => {
+    const actor = await profile();
+    const createService = () => new AdventureService(db, new ProgressionService(db), new InventoryService(db), {
+      now: () => epoch, random: () => 0, sweepIntervalMs: 0,
+      createBoard: (board) => ({
+        ...board, finishNodeId: 'n3', nodes: board.nodes.slice(0, 4).map((node) => ({ ...node, tile: 'NORMAL' })),
+        edges: board.edges.slice(0, 3),
+      }),
+    });
+    const adventure = createService();
+    for (let attempt = 1; attempt <= 10; attempt++) {
+      const { snapshot } = await adventure.start(actor, 'green-1', { requestId: randomUUID() });
+      const skill = roll(snapshot, 'DOUBLE');
+      const accepted = await adventure.command(actor, snapshot.matchId, skill);
+      expect(accepted).toMatchObject({ ok: true });
+      expect(await adventure.command(actor, snapshot.matchId, skill)).toEqual(accepted);
+      if (attempt < 10) {
+        await adventure.abandon(actor, snapshot.matchId);
+        continue;
+      }
+      expect(await db.walletTransaction.count({ where: { playerId: actor.id, reason: 'ACHIEVEMENT', referenceId: 'strategist-skill-10' } }))
+        .toBe(1);
+      const reopened = createService();
+      const resumed = await reopened.snapshot(actor, snapshot.matchId);
+      expect(resumed.state.phase).toBe('WAITING_ROLL');
+      expect(await reopened.command(actor, snapshot.matchId, roll(resumed))).toMatchObject({ ok: true });
+      const result = await reopened.finish(actor, snapshot.matchId);
+      expect(result.unlockedAchievements.map(({ id }) => id)).toEqual(['strategist-skill-10', 'first-finish']);
+      expect(await adventure.finish(actor, snapshot.matchId)).toEqual(result);
+    }
   });
 
   it('advances elapsed turns from persisted time and does not credit automatic rolls to a quest', async () => {
@@ -165,5 +198,6 @@ describe.skipIf(!dbUrl)('Adventure PostgreSQL transactions', () => {
     const recovered = await adventure.snapshot(actor, snapshot.matchId);
     expect(recovered).toMatchObject({ version: 2, state: { turnNumber: 2, players: [{ nodeId: 'n1' }] } });
     expect(await db.questEvent.count({ where: { playerId: actor.id } })).toBe(0);
+    expect(await db.playerStatEvent.count({ where: { playerId: actor.id, metric: 'SKILL_DICE_USED' } })).toBe(0);
   });
 });

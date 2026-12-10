@@ -21,25 +21,14 @@ export function questPeriod(now: Date, period: QuestPeriod = 'daily') {
   return { periodId, resetAt };
 }
 
-export const achievements = [
-  { id: 'first-finish', name: 'Về đích lần đầu', description: 'Thắng một trận Adventure.' },
-  { id: 'three-star', name: 'Ba sao đầu tiên', description: 'Đạt ba sao ở một stage.' },
-  { id: 'three-stages', name: 'Khám phá ba màn', description: 'Thắng ba stage khác nhau.' },
-  { id: 'first-world', name: 'Hoàn thành world đầu', description: 'Thắng tất cả stage của world đầu tiên.' },
-  { id: 'ten-stages', name: 'Khám phá mười màn', description: 'Thắng mười stage khác nhau.' },
-  { id: 'twelve-stars', name: 'Mười hai sao', description: 'Đạt tổng cộng 12 sao tốt nhất qua các stage.' },
-] as const;
-
-export const achievementReward = 50;
-
-export function achievementProgress(rows: { stageId: string; wins: number; bestStars: number }[], firstWorldStageIds: string[]) {
-  const wins = new Set(rows.filter((row) => row.wins > 0).map((row) => row.stageId));
+export function adventureAchievementFacts(rows: { stageId: string; wins: number; bestStars: number }[]) {
+  const wonStageIds = new Set(rows.filter((row) => row.wins > 0).map((row) => row.stageId));
   return {
-    'first-finish': { progress: Number(wins.size > 0), target: 1 },
-    'three-star': { progress: Number(rows.some((row) => row.bestStars >= 3)), target: 1 },
-    'three-stages': { progress: wins.size, target: 3 },
-    'first-world': { progress: firstWorldStageIds.filter((id) => wins.has(id)).length, target: firstWorldStageIds.length || 1 },
-    'ten-stages': { progress: wins.size, target: 10 },
-    'twelve-stars': { progress: rows.reduce((total, row) => total + row.bestStars, 0), target: 12 },
+    wonStageIds,
+    values: {
+      ADVENTURE_DISTINCT_STAGES_WON: wonStageIds.size,
+      ADVENTURE_ANY_STAGE_3_STARS: Number(rows.some((row) => row.bestStars >= 3)),
+      ADVENTURE_TOTAL_BEST_STARS: rows.reduce((total, row) => total + row.bestStars, 0),
+    },
   };
 }

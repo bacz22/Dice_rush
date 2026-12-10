@@ -5,6 +5,7 @@ import { createJourneyBoard } from '@dice-rush/game-config';
 import { createMatch, executeCommand, getSnapshot, restoreMatch, resumeJourneyPath, serializeMatch, validateCommand, type Match, type SerializedMatch } from '@dice-rush/game-rules';
 import { parseGameCommand, type Board, type CommandErrorCode, type CosmeticLoadout, type GameEventBatch } from '@dice-rush/shared-types';
 import { DB, withPlayerLock } from '../database';
+import { reconcileAchievements, recordAchievementMetric } from '../progression/achievements';
 import { InventoryService } from '../progression/inventory.service';
 import { ProgressionService } from '../progression/progression.service';
 import { awardJourneyDice, changeGold, spendJourneyDice } from '../wallet/wallet.service';
@@ -122,10 +123,11 @@ export class JourneyService {
       if (!result.ok) throw new Error(`Validated journey command failed: ${result.code}`);
       if (command.type === 'ROLL_DICE') {
         await this.progression.recordRoll(tx, { playerId: actor.id, eventKey, at: now, automatic: command.automatic });
+        if (!command.automatic && command.diceType !== 'NORMAL') await recordAchievementMetric(tx, actor.id, 'SKILL_DICE_USED', eventKey);
       }
       const nextVersion = match.progress.state.version;
       await this.persist(tx, row, saved, match, result.batches, now,
-        [...receipts, { requestId: command.requestId, fingerprint, version: nextVersion }]);
+        [...receipts, { requestId: command.requestId, fingerprint, version: nextVersion }], command.type === 'ROLL_DICE' && !command.automatic);
       return { ok: true, requestId: command.requestId, version: nextVersion, batches: result.batches };
     });
   }
@@ -148,8 +150,10 @@ export class JourneyService {
     return batches.length ? this.persist(tx, row, saved, match, batches, now) : row;
   }
 
-  private async persist(tx: Tx, row: AdventureJourney, saved: JourneySave, match: Match, added: GameEventBatch[], now: Date, receipts?: Receipt[]) {
+  private async persist(tx: Tx, row: AdventureJourney, saved: JourneySave, match: Match, added: GameEventBatch[], now: Date,
+    receipts?: Receipt[], manualRoll = false) {
     const { id, playerId } = row;
+    let progressionChanged = manualRoll;
     for (const batch of added) {
       for (const event of batch.events) {
         if (event.type === 'DICE_PICKED_UP') event.amount = await awardJourneyDice(tx, playerId, `${id}:${event.nodeId}`, now);
@@ -157,10 +161,15 @@ export class JourneyService {
           const { gold, xp } = saved.rewards[event.map - 1];
           if (gold) await changeGold(tx, playerId, gold, 'JOURNEY_MAP_WIN', `${id}:${event.map}`, now);
           if (xp) await tx.playerProfile.update({ where: { playerId }, data: { xp: { increment: xp } } });
-          if (event.map === 2) await this.progression.recordQuestWin(tx, { playerId, matchId: id, at: now });
+          if (event.map === 2) {
+            await this.progression.recordQuestWin(tx, { playerId, matchId: id, at: now });
+            await recordAchievementMetric(tx, playerId, 'JOURNEY_COMPLETED', id);
+            progressionChanged = true;
+          }
         }
       }
     }
+    if (progressionChanged) await reconcileAchievements(tx, playerId, now);
     const batches = (row.batches as unknown as GameEventBatch[]).concat(added).slice(-BATCH_LIMIT);
     return tx.adventureJourney.update({ where: { id }, data: {
       game: json({ ...saved, match: serializeMatch(match) }), batches: json(batches),

@@ -36,6 +36,7 @@ jobs:
       - run: pnpm db:generate
       - run: pnpm db:migrate
       - run: pnpm content:sync
+      - run: pnpm achievements:backfill
       - run: pnpm typecheck
       - run: pnpm content:check
       - run: pnpm test

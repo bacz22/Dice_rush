@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { ShopAction, ShopActionReceipt, ShopBannerId, ShopBannerItem, ShopHubCatalog, ShopHubOffer, ShopProductId, ShopReward } from '@dice-rush/shared-types';
+import { reconcileAchievements } from '../progression/achievements';
 import { cosmetics } from '../progression/inventory.service';
 import { changeGold, creditDice, ensureWallet, readWallet } from '../wallet/wallet.service';
 
@@ -100,6 +101,7 @@ async function draw(tx: Tx, playerId: string, requestId: string, action: Extract
   if (acquired.length) await tx.playerCosmetic.createMany({ data: acquired });
   const refund = (rolled.length - acquired.length) * duplicateGold;
   if (refund) await changeGold(tx, playerId, refund, 'SHOP_DRAW_DUPLICATE', requestId, now);
+  if (acquired.length) await reconcileAchievements(tx, playerId, now);
   return rewards;
 }
 

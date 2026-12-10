@@ -36,6 +36,10 @@ Khi nâng cấp từ luật mở khóa D07, chạy migration sau khi API cũ đ�
 
 Khi nâng phiên bản bộ sinh bản đồ, triển khai server và đồng bộ nội dung trong cùng đợt. Mỗi bản server chỉ tạo trận mới với phiên bản bộ sinh đi kèm.
 
+Chạy `pnpm achievements:backfill` sau migration, `pnpm content:sync` và khi mọi server đã chạy bản hỗ trợ D17. Lệnh cấp các mốc còn thiếu từ tiến trình, quyền sở hữu và lịch sử trận đã lưu. Server cũng kiểm tra lịch sử ở sự kiện tiến trình kế tiếp nếu tài khoản chưa được xử lý. Có thể chạy lại lệnh sau khi gián đoạn. Hai luồng dùng cùng khóa sự kiện để chỉ tính mỗi sự kiện một lần và giữ nguyên phần thưởng đã cấp.
+
+Competitor tính trận multiplayer thắng khi người chơi đã có ít nhất một lượt tung tay hợp lệ. Strategist tính các lượt dùng Skill Dice trong những chế độ lưu trận, gồm Adventure, Journey và multiplayer.
+
 Truy cập `/api/health` trên cổng 3000 để kiểm tra server hoặc `/api/health/ready` để kiểm tra PostgreSQL và Redis. Nếu một dịch vụ hạ tầng dừng, endpoint readiness báo lỗi còn liveness vẫn có thể hoạt động.
 
 Adventure có năm stage ở Thung lũng Xanh và năm stage ở Vương quốc Băng. Thắng stage mở chặng kế tiếp. Mỗi lần vào chặng sinh tuyến mới nhưng giữ nguyên mục tiêu sao, giới hạn lượt và cơ chế ô đặc biệt. Người chơi cũ đã mở quân Tàn Lửa vẫn giữ quyền sở hữu. Mức mặc định là 100 XP mỗi level. Daily Quest làm mới lúc 00:00 UTC theo giờ server.

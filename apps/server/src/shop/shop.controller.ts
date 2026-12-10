@@ -2,6 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Get, Header, 
 import type { PrismaClient } from '@prisma/client';
 import { AuthService } from '../account/auth.service';
 import { DB, withPlayerLock } from '../database';
+import { reconcileAchievements } from '../progression/achievements';
 import { shopCosmetics } from '../progression/inventory.service';
 import { changeGold } from '../wallet/wallet.service';
 import { applyShopAction, parseShopRequest, readShopHub, requestIdPattern } from './shop-hub';
@@ -58,8 +59,11 @@ export class ShopController {
       if (item.price !== expectedPrice) throw new ConflictException({ code: 'PRICE_CHANGED', price: item.price });
       const existing = await tx.playerCosmetic.findUnique({ where: { playerId_cosmeticId: { playerId, cosmeticId: itemId } } });
       if (existing) throw new ConflictException({ code: 'COSMETIC_ALREADY_OWNED' });
-      const gold = await changeGold(tx, playerId, -item.price, reason, requestId);
+      const now = new Date();
+      const gold = await changeGold(tx, playerId, -item.price, reason, requestId, now);
       await tx.playerCosmetic.create({ data: { playerId, cosmeticId: itemId } });
+      await reconcileAchievements(tx, playerId, now);
+      // Gold on this receipt is the debit's balance, including when the receipt is replayed.
       return { itemId, price: item.price, gold };
     });
   }
