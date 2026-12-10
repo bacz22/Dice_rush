@@ -9,7 +9,6 @@ import { type EffectQuality, useEffectSettings } from './effect-settings/prefere
 import { pawnColors } from './multiplayer/types';
 import { boardThemes, pawnShape, type PawnShape, type ThemeId } from './board-media/style-catalog';
 import { LinhSonGate } from './board-media/JourneyTrials';
-import { JourneyFinishLabel } from './board-media/JourneyFinishLabel';
 import { JourneyPassageLandmark } from './board-media/JourneyPassageLandmark';
 import { resolveStartHousePlacement, StartHouseLandmark, type StartHousePlacement } from './board-media/StartHouseLandmark';
 import { ForestLivingWorld } from './board-media/ForestLivingWorld';
@@ -33,6 +32,8 @@ import { resolveFloatingTileItems, resolveGroundTilePlacements } from './board-m
 import { findNearestBoardItem, resolveInspectableBoardItems } from './board-media/tile-item-info';
 import { TileItemTooltip } from './board-media/TileItemTooltip';
 import { TileImpact3D } from './board-media/TileImpact3D';
+import { JourneyScenery } from './board-media/JourneyScenery';
+import { WukongCloudFlyer } from './board-media/WukongCloudFlyer';
 import { resolveEffectTileScenery } from './board-media/tile-scenery';
 import { signForNode, TileBadge, tileSigns } from './board-media/tile-signs';
 import { TileImpactLayer, type TileImpactAnchor } from './board-media/TileImpactLayer';
@@ -704,7 +705,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
   const lift = useCallback((x: number, z: number) => terrainHeight(x, z, goalX, goalZ, themeId), [goalX, goalZ, themeId]);
   const frostLayout = useMemo(() => isStandaloneFrost(board, themeId) ? createFrostLayout(board, spacing, lift) : undefined, [board, themeId, lift]);
   const frostWorld = useMemo(() => frostLayout && createFrostWorld(board, spacing, frostLayout), [board, frostLayout]);
-  const canyonLandscape = useMemo(() => themeId === 'canyon' ? createCanyonLandscape(board, spacing, lift) : undefined, [board, lift, themeId]);
+  const canyonLandscape = useMemo(() => themeId === 'canyon' || themeId === 'journey' ? createCanyonLandscape(board, spacing, lift, themeId) : undefined, [board, lift, themeId]);
   const floatingItems = useMemo(() => resolveFloatingTileItems(board, spacing, lift, collectedDice, journeyGateId, themeId),
     [board, lift, collectedDice, journeyGateId, themeId]);
   const floatingById = useMemo(() => new Map(floatingItems.map((item) => [item.id, item])), [floatingItems]);
@@ -726,7 +727,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
   const animateWaterfalls = animateAmbient && Boolean(canyonLandscape?.spillways.length);
   const spinLobbyPawn = animateAmbient && lobbyScene && previewShot;
   const animateTiles = !lobbyScene && placements.some(({ kind }) => quality === 'high' || kind === 'TRAP');
-  const ambientFrames = animateAmbient && (themeId === 'forest' || themeId === 'canyon' || animateWaterfalls || spinLobbyPawn || animateTiles || floatingItems.length > 0);
+  const ambientFrames = animateAmbient && (themeId === 'forest' || themeId === 'canyon' || themeId === 'journey' || animateWaterfalls || spinLobbyPawn || animateTiles || floatingItems.length > 0);
   const followedPlayer = state.players.find(({ id }) => id === localPlayerId) ?? state.players.find(({ id }) => id === state.currentPlayerId);
   const followedNode = followedPlayer && nodes.get(followedPlayer.nodeId);
   const focus = previewShot === undefined && view === 'follow' ? followedNode : undefined;
@@ -920,7 +921,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
   const boardDescription = interactivePreview
     ? 'Giữ chuột trái và kéo để di chuyển bản đồ. Cuộn hoặc dùng phím cộng và trừ để thu phóng.'
     : 'Cuộn, chụm hai ngón hoặc dùng phím cộng và trừ để thu phóng.';
-  const sky = canyonLandscape ? canyonSky : richValley ? valleySky : dioramaSky(themeId);
+  const sky = themeId === 'canyon' ? canyonSky : richValley ? valleySky : dioramaSky(themeId);
   const background = backgroundImageUrl ? `url("${backgroundImageUrl}") center / cover no-repeat, ${sky}` : sky;
   return <div ref={surface} className="board-render" role={decorative ? undefined : 'img'} tabIndex={decorative ? undefined : 0} aria-label={decorative ? undefined : preview ? 'Mẫu bản đồ 3D' : 'Bàn đua Dice Rush'} aria-description={decorative ? undefined : boardDescription} data-terrain-renderer="diorama" data-finish-landmark={finish && themeId === 'journey' ? 'linh-son' : undefined} data-camera-view={view} data-camera-zoom={zoom} data-can-pan={limit > 0} data-camera-pan={offset.join(',')} style={{ background }}
     data-testid={passage ? 'journey-passage-landmark' : undefined} data-node-id={passage ? journeyGateId : undefined}
@@ -1015,10 +1016,12 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
         </>}
         <DioramaTerrain board={board} spacing={spacing} themeId={themeId} activeEdges={routes} highlightRoutes={!pveShowcase} skin={appearance?.board} atmosphereVent={atmosphereVent} passageId={journeyGateId} richValley={richValley} frostLayout={frostLayout} canyonLandscape={canyonLandscape} animateWaterfalls={animateWaterfalls} placements={scenery} />
         {frostWorld && <FrostOutlands world={frostWorld} animateYeti={animateAmbient} />}
-        {canyonLandscape && <CanyonScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} />}
+        {canyonLandscape && themeId === 'canyon' && <CanyonScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} />}
+        {canyonLandscape && themeId === 'journey' && <JourneyScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} />}
+        {canyonLandscape && themeId === 'journey' && quality !== 'low' && <WukongCloudFlyer landscape={canyonLandscape} animate={animateAmbient} replay={scenicReplay} />}
         {richValley && <ValleyHighScenery board={board} spacing={spacing} lift={lift} passageId={journeyGateId} />}
         {themeId === 'forest' && <ForestLivingWorld board={board} spacing={spacing} lift={lift} quality={quality} paused={paused} reducedMotion={reducedMotion} passageId={journeyGateId} richValley={richValley} />}
-        {(themeId === 'forest' || themeId === 'canyon') && <TileBorders3D board={board} spacing={spacing} lift={lift} players={state.players} currentPlayerId={state.currentPlayerId} localPlayerId={localPlayerId} playerColors={colors} quality={quality} paused={paused || lobbyScene} reducedMotion={reducedMotion} passageId={journeyGateId} />}
+        {(themeId === 'forest' || themeId === 'canyon' || themeId === 'journey') && <TileBorders3D board={board} spacing={spacing} lift={lift} players={state.players} currentPlayerId={state.currentPlayerId} localPlayerId={localPlayerId} playerColors={colors} quality={quality} paused={paused || lobbyScene} reducedMotion={reducedMotion} passageId={journeyGateId} />}
         <TileSigns3D board={board} spacing={spacing} lift={lift} selected={selected} collected={collectedDice} passageId={journeyGateId} placements={placements} floatingById={floatingById} />
         <TileScenery3D themeId={themeId} quality={quality} paused={paused || lobbyScene} reducedMotion={reducedMotion} placements={placements} />
         {floatingItems.length > 0 && <FloatingTileItems3D items={floatingItems} quality={quality} paused={paused} reducedMotion={reducedMotion} />}
@@ -1035,8 +1038,6 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
       </Canvas>
     </BoardBoundary>
     {quality !== 'low' && <BoardAtmosphere key={themeId} theme={themeId} quality={quality} vent={atmosphereVent} project={projectPoint} scenicReplay={scenicReplay} />}
-    {finish && themeId === 'journey' && <JourneyFinishLabel target={surface} goal={board.finishNodeId}
-      point={[goalX + .57, lift(goalX + .57, goalZ + .75) + 1.04, goalZ + .75]} project={projectPoint} />}
     <BranchMarkers routes={routes} target={surface} project3D={projectBranch} />
     <TileImpactLayer effects={effects} target={surface} coinValue={board.tileConfig?.coinValue ?? 1} project3D={projectImpact} playerAppearances={playerAppearances} />
     {inspectedItem && (

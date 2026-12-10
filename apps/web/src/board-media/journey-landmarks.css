@@ -1,11 +1,4 @@
 .cosmetic-map-stage[data-skin-theme="journey"] { height:clamp(257px, 27vw, 395px); }
-.journey-finish-label {
-  position:absolute; top:0; left:0; transform:translate(-50%, -102%); z-index:2; pointer-events:none;
-  visibility:hidden; white-space:nowrap; padding:3px 8px; border:1px solid #f7d384; border-radius:7px;
-  color:#ffe6ac; background:#2e2b22ec; font-weight:800; font-size:clamp(10px,2cqw,14px);
-  line-height:1.2; box-shadow:0 2px 8px #18201c89;
-}
-.journey-finish-label span { color:#ffdc82; margin-right:2px; }
 .journey-trial-legend {
   display:flex; flex-wrap:wrap; gap:5px; justify-content:center; list-style:none; margin:0; padding:0;
   color:#e8e1ca; font-size:.71rem;

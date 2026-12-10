@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, ShaderMaterial } from 'three';
 import type { Board } from '@dice-rush/shared-types';
 import { createBoardClearance } from './forest-world';
+import { journeySites } from './journey-sites';
 
 type Point = readonly [number, number, number];
 type Plane = readonly [number, number];
@@ -14,7 +15,12 @@ type LayoutLayer = readonly Point[];
 type Batch = { vertices: number[]; colors: number[] };
 type Surface = { x: number; z: number; y: number; wet: number };
 
+export type IslandStyle = 'canyon' | 'journey';
+type IslandPalette = { light: Color; dark: Color; paleRock: Color; pondBed: Color; cliffs: readonly RockLayer[]; meadow?: Color; moss?: Color };
+
 export type CanyonLandscape = {
+  style: IslandStyle;
+  palette: IslandPalette;
   outline: LayoutLayer;
   cameraBounds: LayoutLayer;
   surfaceHeight: Height;
@@ -29,11 +35,7 @@ export type CanyonLandscape = {
 const full = Math.PI * 2;
 const sectors = 64;
 const layers = 32;
-const sandLight = new Color('#d4a074');
-const sandDark = new Color('#a7613e');
-const paleRock = new Color('#dfae78');
-const pondBed = new Color('#957456');
-const cliffLayers: readonly RockLayer[] = [
+const canyonCliffs: readonly RockLayer[] = [
   { spread: 1, drop: 0, shade: new Color('#bd7952') },
   { spread: 1.017, drop: .27, shade: new Color('#b77350') },
   { spread: .997, drop: .49, shade: new Color('#804439') },
@@ -47,6 +49,26 @@ const cliffLayers: readonly RockLayer[] = [
   { spread: .799, drop: 2.57, shade: new Color('#4c3037') },
   { spread: .602, drop: 2.85, shade: new Color('#352938') },
 ];
+
+// Linh Son: lush grass top, a mossy lip, then weathered grey-brown karst cliffs.
+const journeyCliffs: readonly RockLayer[] = [
+  { spread: 1, drop: 0, shade: new Color('#5f9440') },
+  { spread: 1.014, drop: .16, shade: new Color('#4f7f38') },
+  { spread: 1.004, drop: .38, shade: new Color('#8c7559') },
+  { spread: 1.008, drop: .62, shade: new Color('#a58c6b') },
+  { spread: .99, drop: .86, shade: new Color('#7a6350') },
+  { spread: .982, drop: 1.18, shade: new Color('#957c61') },
+  { spread: .968, drop: 1.38, shade: new Color('#6a5446') },
+  { spread: .958, drop: 1.62, shade: new Color('#866e58') },
+  { spread: .928, drop: 1.92, shade: new Color('#5b4840') },
+  { spread: .884, drop: 2.26, shade: new Color('#4c3d39') },
+  { spread: .792, drop: 2.58, shade: new Color('#3d3234') },
+  { spread: .598, drop: 2.86, shade: new Color('#2f2830') },
+];
+const palettes: Record<IslandStyle, IslandPalette> = {
+  canyon: { light: new Color('#d4a074'), dark: new Color('#a7613e'), paleRock: new Color('#dfae78'), pondBed: new Color('#957456'), cliffs: canyonCliffs },
+  journey: { light: new Color('#8fbf5a'), dark: new Color('#4f8738'), paleRock: new Color('#c4b393'), pondBed: new Color('#7f8f5c'), cliffs: journeyCliffs, meadow: new Color('#c2c96f'), moss: new Color('#3f7434') },
+};
 
 function hash(seed: number) {
   const value = Math.sin(seed * 63.731 + .227) * 39463.719;
@@ -106,7 +128,9 @@ function faceHeight(x: number, z: number, a: Point, b: Point, c: Point) {
   return a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]);
 }
 
-export function createCanyonLandscape(board: Board, spacing: number, lift: Height): CanyonLandscape | undefined {
+export function createCanyonLandscape(board: Board, spacing: number, lift: Height, style: IslandStyle = 'canyon'): CanyonLandscape | undefined {
+  const palette = palettes[style];
+  const cliffLayers = palette.cliffs;
   if (!board.nodes.length) return undefined;
   const xs = board.nodes.map(({ x }) => x * spacing), zs = board.nodes.map(({ y }) => y * spacing);
   const [minX, maxX, minZ, maxZ] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
@@ -133,7 +157,8 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
   // Start on the camera-facing shelves. A graded outlet carries the lagoon
   // over the cliff, while sampled clearance keeps both water and lips off lanes.
   outer: for (const shelf of [.80, .86, .90]) for (const sector of [40, 44, 36, 47, 52, 33, 55, 59, 27, 19, 8, 4, 1, 63, 23, 12]) {
-    if (spillways.length === 2) break outer;
+    // Linh Son keeps a single cascade: the main river's outlet.
+    if (spillways.length === (style === 'journey' ? 1 : 2)) break outer;
     const angle = sector / sectors * full;
     const center = rimPoint(angle, shelf);
     const radius = (spillways.length ? .96 : 1.28) - (shelf - .80) * 3.1;
@@ -168,7 +193,7 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
   }
   pockets.sort((a, b) => b.score - a.score);
   for (const { x, z, gap } of pockets) {
-    if (basins.length >= 4) break;
+    if (basins.length >= (style === 'journey' ? 1 : 4)) break;
     const radius = Math.min(1.19, (gap - .69) / 1.19);
     if (basins.some((b) => Math.hypot(b.x - x, b.z - z) < radius + b.radius + .64)) continue;
     basins.push({ x, z, radius, yaw: hash(x * 9 + z * 13 + seed) * full, waterY: plainHeight(x, z) - .22 });
@@ -178,7 +203,16 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
   if (main) {
     const lagoon = basins[0];
     const interior = pockets.find(({ x, z }) => Math.hypot(x - lagoon.x, z - lagoon.z) > 2.4);
-    const origin: Plane = interior ? [interior.x, interior.z] : [cx, cz];
+    // On Linh Son the river springs from the foot of Ngu Hanh Son (the five-peak hand).
+    const spring = style === 'journey' ? journeySites(board, spacing).find(({ id }) => id === 'five-peaks') : undefined;
+    const origin: Plane = spring
+      ? (() => {
+        const [sx, , sz] = spring.point;
+        const away = Math.hypot(lagoon.x - sx, lagoon.z - sz) || 1;
+        const offset = Math.min(away * .5, 1.05 * spring.scale);
+        return [sx + (lagoon.x - sx) / away * offset, sz + (lagoon.z - sz) / away * offset];
+      })()
+      : interior ? [interior.x, interior.z] : [cx, cz];
     const dx = lagoon.x - origin[0], dz = lagoon.z - origin[1];
     const span = Math.hypot(dx, dz) || 1;
     const steps = Math.max(8, Math.ceil(span / .47));
@@ -281,7 +315,7 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
       y: [...y, ...spill.y.slice(spill.rimIndex)], rimIndex };
   });
   return {
-    outline, cameraBounds: [...outline, ...terraces[terraces.length - 1], ...watercourses.flatMap(({ points, y }) =>
+    style, palette, outline, cameraBounds: [...outline, ...terraces[terraces.length - 1], ...watercourses.flatMap(({ points, y }) =>
       points.slice(-3).map(([x, z], i): Point => [x, y[y.length - 3 + i], z]))],
     surfaceHeight, isDry: (x, z) => surface(x, z).wet < .14 && Number.isFinite(surfaceHeight(x, z)),
     surface: radial, terraces, scourAt: (x, z) => surface(x, z).wet, basins, spillways: watercourses,
@@ -293,12 +327,20 @@ function triangle(batch: Batch, a: Point, b: Point, c: Point, color: Color, bc =
   batch.colors.push(color.r, color.g, color.b, bc.r, bc.g, bc.b, cc.r, cc.g, cc.b);
 }
 
-function surfaceGeometry({ surface, terraces, scourAt }: CanyonLandscape) {
+function surfaceGeometry({ surface, terraces, scourAt, palette }: CanyonLandscape) {
+  const { light: sandLight, dark: sandDark, paleRock, pondBed, cliffs: cliffLayers } = palette;
   const data: Batch = { vertices: [], colors: [] };
   const tint = (point: Point, seed: number) => {
     const [x, , z] = point;
     const grain = .54 + .19 * Math.sin(x * .85 - z * 1.18) + .052 * hash(seed);
-    return sandDark.clone().lerp(sandLight, grain).lerp(pondBed, scourAt(x, z) * .63);
+    const base = sandDark.clone().lerp(sandLight, grain);
+    if (palette.meadow && palette.moss) {
+      // Soft sunlit clearings and shaded mossy hollows break up the meadow.
+      const sun = smooth((Math.sin(x * .37 + 1.3) * Math.cos(z * .43 - .6) + .25 * Math.sin(x * 1.3 + z * .9)) * 1.6 - .25);
+      const shade = smooth((Math.cos(x * .29 - z * .31 + 2.1) + .3 * Math.sin(z * 1.1)) * 1.4 - .55);
+      base.lerp(palette.meadow, sun * .55).lerp(palette.moss, shade * .45).multiplyScalar(.94 + .1 * hash(seed * 3));
+    }
+    return base.lerp(pondBed, scourAt(x, z) * .63);
   };
   for (let row = 0; row < surface.length - 1; row++) {
     const a = surface[row], b = surface[row + 1];
@@ -413,13 +455,13 @@ function liquids({ basins, spillways, surfaceHeight }: CanyonLandscape) {
         const left = across[j], right = across[j + 1];
         const start = downstream[i], end = downstream[i + 1];
         const total = downstream[downstream.length - 1] || 1, ps = start / total, pe = end / total;
-        flowCoordinates.push(left, start, ps, right, end, pe, left, end, pe,
-          left, start, ps, right, start, ps, right, end, pe);
+        flowCoordinates.push(left, start, curtain, ps, right, end, curtain, pe, left, end, curtain, pe,
+          left, start, curtain, ps, right, start, curtain, ps, right, end, curtain, pe);
       }
     }
   }
   const curtains = geometry(falls);
-  curtains.setAttribute('flowCoordinate', new Float32BufferAttribute(flowCoordinates, 3));
+  curtains.setAttribute('flowCoordinate', new Float32BufferAttribute(flowCoordinates, 4));
   // Third component: normalised distance to the nearest basin (1 = rim), so the river
   // and the ponds share one colour/noise field and blend without a seam.
   const poolDistance = (vertices: number[], coords: number[]) => {
@@ -467,8 +509,8 @@ function waterfallMaterial() {
     transparent: true,
     depthWrite: false,
     vertexShader: /* glsl */ `
-      attribute vec3 flowCoordinate;
-      varying vec3 vFlow;
+      attribute vec4 flowCoordinate;
+      varying vec4 vFlow;
       varying vec3 vTint;
 
       void main() {
@@ -479,7 +521,7 @@ function waterfallMaterial() {
     `,
     fragmentShader: /* glsl */ `
       uniform float uFlowTime;
-      varying vec3 vFlow;
+      varying vec4 vFlow;
       varying vec3 vTint;
       ${noiseGlsl}
 
@@ -501,7 +543,7 @@ function waterfallMaterial() {
         float white = smoothstep(0.3, 2.4, y) * smoothstep(0.55, 0.85, streak);
         float rim = smoothstep(0.85, 1.0, abs(across));
         col = mix(col, vec3(0.70, 0.96, 0.93), clamp(white * 0.45 + rim * 0.2, 0.0, 1.0));
-        float progress = vFlow.z;
+        float progress = vFlow.w;
         // The tail breaks up into mist instead of ending on a hard edge.
         float mist = fbm(vec2(across * 3.0, s * 1.5 - t * 0.9));
         col = mix(col, vec3(0.82, 0.97, 0.98), smoothstep(0.6, 1.0, progress) * 0.5);

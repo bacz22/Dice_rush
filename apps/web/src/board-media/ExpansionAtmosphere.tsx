@@ -26,6 +26,6 @@ export function ExpansionAtmosphere({ theme, replay, anchor, project, quality = 
       '--travel': `${i % 2 ? -27 - i * 2 : 19 + i * 3}px`, '--delay': `${-.84 * i}s`, '--time': `${6 + i % 6}s`,
       '--particle-size': `${3 + i % 5}px`,
     } as CSSProperties} />)}
-    {full && <ScenicActor theme={theme} replay={replay} anchor={anchor} project={project} />}
+    {full && theme !== 'journey' && <ScenicActor theme={theme} replay={replay} anchor={anchor} project={project} />}
   </div>;
 }

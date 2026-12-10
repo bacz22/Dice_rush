@@ -22,6 +22,16 @@ test('four new maps preview their original 3D scenes and unique ambient animatio
     await expect(scenery.locator(animated).first()).toHaveCSS('animation-name', motion);
     await expect(scenery).toHaveCSS('pointer-events', 'none');
     const actor = sample.locator(`[data-scenic-actor="${id}"]`);
+    if (id === 'journey') {
+      // The monkey king now flies in the Three.js scene, so no DOM actor is rendered for this map.
+      await expect(actor).toHaveCount(0);
+      const legend = page.getByRole('list', { name: 'Các cảnh Tây Du Ký' });
+      for (const name of ['Ngũ Hành Sơn', 'Hỏa Diệm Sơn', 'Bàn Tơ Động', 'Linh Sơn']) await expect(legend).toContainText(name);
+      await expect(sample.getByTestId('journey-finish-label')).toHaveCount(0);
+      await expect(sample.locator('.board-render')).toHaveAttribute('data-finish-landmark', 'linh-son');
+      frames.push(await sample.screenshot({ path: info.outputPath('expansion-' + id + '.jpg'), type: 'jpeg' }));
+      continue;
+    }
     if (id === 'dragon') {
       const art = actor.locator('canvas.scenic-actor-art');
       await expect(art).toBeVisible();
@@ -63,9 +73,7 @@ test('four new maps preview their original 3D scenes and unique ambient animatio
     if (id === 'journey') {
       const legend = page.getByRole('list', { name: 'Các cảnh Tây Du Ký' });
       for (const name of ['Ngũ Hành Sơn', 'Hỏa Diệm Sơn', 'Bàn Tơ Động', 'Linh Sơn']) await expect(legend).toContainText(name);
-      const destination = sample.getByTestId('journey-finish-label');
-      await expect(destination).toHaveText(/Linh Sơn/);
-      await expect(destination).toBeVisible();
+      await expect(sample.getByTestId('journey-finish-label')).toHaveCount(0);
       await expect(sample.locator('.board-render')).toHaveAttribute('data-finish-landmark', 'linh-son');
     }
     if (id === 'tet') {
@@ -162,8 +170,8 @@ test('all four expansion skins equip without changing the race graph', async ({ 
     const { snapshot } = await (await journeyMatch).json();
     expect(snapshot.board.finishNodeId).toBe(beforeBoard.finishNodeId);
     expect(snapshot.board.edges).toEqual(beforeBoard.edges);
-    await expect(page.getByTestId('journey-finish-label')).toBeVisible();
-    await expect(page.locator('[data-map-theme="journey"] [data-scenic-actor="journey"] img.scenic-actor-art')).toBeVisible();
+    await expect(page.getByTestId('journey-finish-label')).toHaveCount(0);
+    await expect(page.locator('[data-map-theme="journey"] [data-scenic-actor="journey"]')).toHaveCount(0);
     for (const [theme, price] of [['dragon', 420], ['tet', 350]] as const) {
       await db.wallet.update({ where: { playerId: player.id }, data: { gold: price } });
       const itemId = 'board-' + theme;

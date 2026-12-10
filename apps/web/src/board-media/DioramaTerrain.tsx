@@ -236,7 +236,17 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
   const skinPrimary = skin?.primary;
   const skinAccent = skin?.accent;
   const Landmark = isNewTheme(themeId) && themeId !== 'journey' ? newLandmarks[themeId] : undefined;
-  const trialSites = useMemo(() => themeId === 'journey' ? journeySites(board, spacing) : [], [board, spacing, themeId]);
+  const trialSites = useMemo(() => {
+    if (themeId !== 'journey') return [];
+    const sites = journeySites(board, spacing);
+    if (!canyonLandscape) return sites;
+    // On the floating isle, seat each diorama on the rendered meadow instead of a sunken plinth.
+    return sites.map((site) => {
+      const [x, , z] = site.point;
+      const ground = canyonLandscape.surfaceHeight(x, z);
+      return Number.isFinite(ground) ? { ...site, point: [x, ground - .1 * site.scale, z] as typeof site.point } : site;
+    });
+  }, [board, spacing, themeId, canyonLandscape]);
   const { land, cliffs, roads, scenery, streams, roadById, eruptionVent, landmark } = useMemo(() => {
     let eruptionVent: V | null = null;
     let landmark: { point: V; size: number } | undefined;
@@ -253,8 +263,9 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
     const goal = nodes.get(board.finishNodeId);
     const y = (x: number, z: number) => terrainHeight(x, z, goal?.wx ?? 0, goal?.wz ?? 0, themeId);
     const top = new Color(palette.top), rock = new Color(frostLayout ? '#234461' : palette.rock);
-    const road = new Color(frostLayout ? '#243750' : canyonLandscape ? '#614338' : palette.road);
-    const shoulder = new Color(frostLayout ? '#87c2d9' : canyonLandscape ? '#c59265' : palette.shoulder);
+    const journeyIsle = canyonLandscape?.style === 'journey';
+    const road = new Color(frostLayout ? '#243750' : journeyIsle ? '#9b958a' : canyonLandscape ? '#614338' : palette.road);
+    const shoulder = new Color(frostLayout ? '#87c2d9' : journeyIsle ? '#cfc8b4' : canyonLandscape ? '#c59265' : palette.shoulder);
     if (skinPrimary !== undefined && skinAccent !== undefined) {
       const tint = new Color(skinPrimary);
       top.lerp(tint, .12);
@@ -708,7 +719,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
       landmarks.push(site);
     }
     const cascadeTint = new Color(palette.water), foam = cascadeTint.clone().lerp(new Color('#fff3dc'), .68);
-    for (const site of trialSites) {
+    for (const site of canyonLandscape ? [] : trialSites) {
       const [x,base,z] = site.point, width = site.scale * 2.80;
       stamp('post', x, base-.43, z, width, .84, width, .48, rock);
       stamp('post', x, base-.075, z, width * .98, .15, width * .98, .48, top);

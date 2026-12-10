@@ -4,6 +4,7 @@ import { BoardView } from '../BoardView';
 import type { Palette } from '../adventure/types';
 import { clampBoardZoom } from './board-zoom';
 import { themeForBoard } from './style-catalog';
+import './journey-landmarks.css';
 import { trials } from './journey-sites';
 import example from './cosmetic-preview-track.json';
 
