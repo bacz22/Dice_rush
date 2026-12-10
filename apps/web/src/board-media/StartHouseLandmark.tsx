@@ -24,6 +24,7 @@ export function resolveStartHousePlacement(
   board: Board,
   spacing: number,
   lift: (x: number, z: number) => number,
+  isDry?: (x: number, z: number) => boolean,
 ): StartHousePlacement | null {
   const nodes = new Map(board.nodes.map((node) => [node.id, node]));
   const start = nodes.get(board.startNodeId);
@@ -55,9 +56,7 @@ export function resolveStartHousePlacement(
   };
 
   let best: { px: number; pz: number; score: number } | null = null;
-  const distance = 1.02;
-
-  for (const offset of CANDIDATE_OFFSETS) {
+  for (const distance of isDry ? [1.02, 1.38] : [1.02]) for (const offset of CANDIDATE_OFFSETS) {
     const angle = baseAngle + offset;
     const px = sx + Math.sin(angle) * distance;
     const pz = sz + Math.cos(angle) * distance;
@@ -70,6 +69,8 @@ export function resolveStartHousePlacement(
 
     const minEdge = edgeClearance(px, pz);
     const clear = minOtherNode > 0.92 && minEdge > 0.68;
+    if (isDry && (!clear || [[0, 0], [-.43, 0], [.43, 0], [0, -.43], [0, .43]]
+      .some(([dx, dz]) => !isDry(px + dx, pz + dz)))) continue;
     const score = (clear ? 100 : 0) + Math.min(minOtherNode, 2) + Math.min(minEdge, 2) - Math.abs(offset - Math.PI) * 0.15;
 
     if (!best || score > best.score) {

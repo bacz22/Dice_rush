@@ -25,7 +25,7 @@ export const boardThemes = {
   ember: {
     name: 'Miệng Núi Lửa', mood: 'Đá đen và hồ dung nham',
     mist: '#663128', sky: '#211722', rim: '#a05038', earth: '#382a35', path: '#b67457',
-    ambient: '#f7d3c5', sun: '#ffb887', prop: '#553742', detail: '#ff864c',
+    ambient: '#e3d8ec', sun: '#ffe0be', prop: '#553742', detail: '#ff864c',
     tiles: { NORMAL: '#7b5b65', BOOST: '#43b1a6', TRAP: '#d66e58', COIN: '#f9ac53', MYSTERY: '#ad86cb' },
   },
   dragon: {

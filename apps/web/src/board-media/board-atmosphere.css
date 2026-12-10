@@ -92,6 +92,8 @@
   to { transform:rotate(-35deg); opacity:1; }
 }
 .atmo-eruption { position:absolute; top:0; left:0; width:0; height:0; }
+.atmo-embers[data-ember-paused] .atmo-particle,
+.atmo-embers[data-ember-paused] .atmo-eruption span { animation-play-state:paused; }
 .atmo-vent-glow,.atmo-smoke,.atmo-lava-spark { position:absolute; display:block; top:0; left:0; border-radius:50%; }
 .atmo-vent-glow { inset:auto; left:-32px; top:-15px; width:64px; height:30px;
   background:radial-gradient(ellipse,#ffe1a8b0 0%,#ff623680 37%,transparent 73%);

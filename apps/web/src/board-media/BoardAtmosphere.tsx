@@ -56,12 +56,14 @@ function ScenicAccent({ kind }: { kind: (typeof weather)[keyof typeof weather] }
   }
 }
 
-function Eruption({ vent, project }: {
+function Eruption({ vent, project, paused }: {
   vent: MutableRefObject<AtmospherePoint | null>;
   project: (point: AtmospherePoint) => readonly [number, number] | undefined;
+  paused: boolean;
 }) {
   const mark = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (paused) return;
     let frame = 0, last = '';
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => {
@@ -87,7 +89,7 @@ function Eruption({ vent, project }: {
     change();
     motion.addEventListener('change', change);
     return () => { cancelAnimationFrame(frame); motion.removeEventListener('change', change); };
-  }, [project, vent]);
+  }, [paused, project, vent]);
   return <div ref={mark} className="atmo-eruption" data-testid="volcano-plume" style={{ visibility: 'hidden' }}>
     <span className="atmo-vent-glow" />
     <div className="atmo-lava-fountain" data-atmo-accent="lava-fountain">
@@ -106,8 +108,8 @@ function Eruption({ vent, project }: {
   </div>;
 }
 
-export function BoardAtmosphere({ theme, vent, project, quality = 'high', scenicReplay = 0 }: {
-  theme: ThemeId; quality?: Exclude<EffectQuality, 'low'>; scenicReplay?: number; vent: MutableRefObject<AtmospherePoint | null>;
+export function BoardAtmosphere({ theme, vent, project, quality = 'high', scenicReplay = 0, paused = false }: {
+  theme: ThemeId; quality?: Exclude<EffectQuality, 'low'>; scenicReplay?: number; vent: MutableRefObject<AtmospherePoint | null>; paused?: boolean;
   project: (point: AtmospherePoint) => readonly [number, number] | undefined;
 }) {
   if (theme === 'dragon' || theme === 'future' || theme === 'journey' || theme === 'tet') {
@@ -116,9 +118,9 @@ export function BoardAtmosphere({ theme, vent, project, quality = 'high', scenic
   const kind = weather[theme];
   const full = quality === 'high';
   const particles = full ? fxNodes[kind] : fxNodes[kind].filter((_, index) => index % 2 === 0);
-  return <div className={`board-atmosphere atmo-${kind}`} data-atmosphere={kind} aria-hidden="true">
+  return <div className={`board-atmosphere atmo-${kind}`} data-atmosphere={kind} data-ember-paused={kind === 'embers' && paused || undefined} aria-hidden="true">
     {full && <ScenicAccent kind={kind} />}
     {particles.map((style, index) => <i key={index} className="atmo-particle" style={style}>{kind === 'clouds' && <Cloud />}</i>)}
-    {full && kind === 'embers' && <Eruption vent={vent} project={project} />}
+    {full && kind === 'embers' && <Eruption vent={vent} project={project} paused={paused} />}
   </div>;
 }
