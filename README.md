@@ -21,7 +21,14 @@ Khởi động Docker Desktop hoặc Docker Engine. Sao chép `.env.example` th�
 ```sh
 docker compose up -d --wait postgres redis
 pnpm db:migrate
+pnpm content:sync
 ```
+
+`pnpm content:sync` ghi world và stage Adventure từ `packages/game-config/src/adventure.ts` vào DB. Lệnh kiểm tra nội dung trước khi ghi, chạy nhiều lần không đổi gì thêm. Stage bị bỏ khỏi cấu hình được ẩn bằng `enabled = false`, không bị xóa. `pnpm content:check` chỉ kiểm tra nội dung, không cần DB.
+
+Khi đổi thứ tự world hoặc stage, sửa `sortOrder` và giữ nguyên `id` đã phát hành để tiến trình và lịch sử trận tiếp tục trỏ đến đúng stage.
+
+Khi nâng phiên bản bộ sinh bản đồ, triển khai server và đồng bộ nội dung trong cùng đợt. Mỗi bản server chỉ tạo trận mới với phiên bản bộ sinh đi kèm.
 
 Truy cập `/api/health` trên cổng 3000 để kiểm tra server hoặc `/api/health/ready` để kiểm tra PostgreSQL và Redis. Nếu một dịch vụ hạ tầng dừng, endpoint readiness báo lỗi còn liveness vẫn có thể hoạt động.
 
@@ -42,6 +49,7 @@ Adventure có năm stage ở Thung lũng Xanh và năm stage ở Vương quốc 
 
 ```sh
 pnpm typecheck
+pnpm content:check
 pnpm test
 pnpm build
 pnpm exec playwright install chromium
@@ -58,6 +66,7 @@ $diceRushPreviousDatabase = $env:DATABASE_URL
 try {
   $env:DATABASE_URL = $env:DICE_RUSH_TEST_DATABASE_URL
   pnpm db:migrate
+  pnpm content:sync
 } finally {
   $env:DATABASE_URL = $diceRushPreviousDatabase
 }
@@ -75,5 +84,5 @@ Giữ Exact Finish cho Vertical Slice vì phần lớn trận vẫn kết thúc 
 
 ## Tài liệu
 
-- [Quyết định thiết kế D01–D16](docs/dice-rush-design-decisions.md)
+- [Quyết định thiết kế D01–D17](docs/dice-rush-design-decisions.md)
 - [Backlog triển khai](docs/superpowers/plans/2026-12-04-dice-rush-implementation.md)

@@ -89,10 +89,13 @@ export class ProgressionService {
 
   private async readAchievementProgress(db: Prisma.TransactionClient, playerId: string) {
     const [firstWorld, rows] = await Promise.all([
-      db.adventureWorld.findFirst({ orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { id: true } }),
+      db.adventureWorld.findFirst({
+        where: { enabled: true },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        select: { stages: { where: { enabled: true }, select: { id: true } } },
+      }),
       db.adventureProgress.findMany({ where: { playerId }, select: { stageId: true, wins: true, bestStars: true } }),
     ]);
-    const stages = firstWorld ? await db.adventureStage.findMany({ where: { worldId: firstWorld.id }, select: { id: true } }) : [];
-    return achievementProgress(rows, stages.map(({ id }) => id));
+    return achievementProgress(rows, firstWorld?.stages.map(({ id }) => id) ?? []);
   }
 }

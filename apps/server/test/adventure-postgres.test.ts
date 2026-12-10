@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import type { GameCommand, GameSnapshot } from '@dice-rush/shared-types';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { adventureWorlds } from '../../../packages/game-config/src/adventure';
+import { adventureContent, adventureWorlds } from '../../../packages/game-config/src/adventure';
 import { AuthService } from '../src/account/auth.service';
 import { AdventureService } from '../src/adventure/adventure.service';
+import { syncAdventureContent } from '../src/adventure/content-sync';
 import { InventoryService } from '../src/progression/inventory.service';
 import { ProgressionService } from '../src/progression/progression.service';
 
@@ -19,7 +20,9 @@ describe.skipIf(!dbUrl)('Adventure PostgreSQL transactions', () => {
   beforeAll(async () => {
     db = new PrismaClient({ datasourceUrl: dbUrl });
     await db.$connect();
-  });
+    // Content sync replaces hand-written INSERTs. Other test files add their own worlds, so leave unknown rows alone here.
+    await syncAdventureContent(db, adventureContent, { retireMissing: false });
+  }, 60_000);
 
   afterEach(async () => {
     await db.user.deleteMany({ where: { id: { in: players.splice(0) } } });
@@ -45,7 +48,7 @@ describe.skipIf(!dbUrl)('Adventure PostgreSQL transactions', () => {
       requestId: randomUUID(), type: 'ROLL_DICE', diceType };
   }
 
-  it('uses the same stage and map versions as the checked content on a migrated DB', async () => {
+  it('uses the same stage and map versions as the checked content on a synced DB', async () => {
     const stored = await db.adventureWorld.findMany({
       where: { id: { in: campaignWorldIds } },
       orderBy: { sortOrder: 'asc' }, include: { stages: { orderBy: { sortOrder: 'asc' } } },
@@ -71,6 +74,12 @@ describe.skipIf(!dbUrl)('Adventure PostgreSQL transactions', () => {
     expect(next.snapshot.board).toMatchObject({ id: 'adventure-green-1', version: 2, seed: 2 });
     expect(next.snapshot.board.edges).not.toEqual(first.snapshot.board.edges);
     expect(next.snapshot.board.tileConfig).toEqual(first.snapshot.board.tileConfig);
+    // mapVersion describes the board actually played, and the match records the seed and versions it started with.
+    expect(first.stage.mapVersion).toBe(first.snapshot.board.version);
+    expect(next.stage).not.toHaveProperty('definition');
+    expect((await adventure.stage(actor, 'green-1')).mapVersion).toBe(next.snapshot.board.version);
+    expect(await db.adventureMatch.findUnique({ where: { id: next.snapshot.matchId }, select: { stageVersion: true, mapVersion: true, mapSeed: true } }))
+      .toEqual({ stageVersion: 1, mapVersion: next.snapshot.board.version, mapSeed: 2n });
   });
 
   it('locks competing starts, isolates an account, and preserves a debit and pending branch after reload', async () => {

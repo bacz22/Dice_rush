@@ -11,7 +11,9 @@
     "test:e2e": "playwright test",
     "playtest:exact-finish": "tsx scripts/playtest-exact-finish.ts",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "content:check": "tsx scripts/content-check.ts",
+    "content:sync": "tsx scripts/content-sync.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",

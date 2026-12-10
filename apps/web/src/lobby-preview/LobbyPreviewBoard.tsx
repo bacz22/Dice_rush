@@ -25,8 +25,10 @@ const snapshot: GameSnapshot = {
     players: [{ id: playerId, name: 'Tay đua', nodeId: board.startNodeId, isBot: false, doubleUses: 0, runCoins: 0 }],
   },
 };
-const [green, ice] = adventureWorlds;
-const journeyPreview = journeyScenes(createJourneyBoard(green.stages[0].board, ice.stages[0].board));
+const referenceStages = adventureWorlds.flatMap(({ stages }) => stages);
+const green = referenceStages.find(({ id }) => id === 'green-1');
+const ice = referenceStages.find(({ id }) => id === 'ice-1');
+const journeyPreview = green && ice ? journeyScenes(createJourneyBoard(green.board, ice.board)) : undefined;
 
 function showcaseAt(showcaseBoard: Board, nodeId: string): GameSnapshot {
   return { ...snapshot, board: showcaseBoard,
