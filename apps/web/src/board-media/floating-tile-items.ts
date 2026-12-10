@@ -13,7 +13,7 @@ export type FloatingTileItem = {
 };
 
 const hoverHeight = .56;
-const floatingItemThemes = new Set<ThemeId>(['forest', 'frost', 'canyon', 'journey', 'ember', 'dragon']);
+const floatingItemThemes = new Set<ThemeId>(['forest', 'frost', 'canyon', 'journey', 'ember', 'dragon', 'future', 'tet']);
 
 export function resolveFloatingTileItems(
   board: Board,

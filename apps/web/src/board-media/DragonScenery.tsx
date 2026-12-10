@@ -20,6 +20,9 @@ const needles = ['#2c5d47', '#486e47', '#628646', '#7b9a4e', '#456a41'];
 const petals = ['#e8a1b8', '#ffaac7', '#be6288', '#f7c6d2', '#d47e9e'];
 const moss = ['#607d47', '#719546', '#4e784c', '#3d6b49'];
 const wood = ['#674a34', '#805c3b', '#493b2d'];
+const stones = ['#8a877c', '#9d998c', '#77746b', '#aaa698', '#6a675f'];
+const willow = ['#7fa548', '#93b955', '#6b9440', '#a6c562'];
+const pick = (palette: readonly string[], key: number) => palette[((Math.floor(key) % palette.length) + palette.length) % palette.length];
 
 function random(seed: number) {
   const value = Math.sin(seed * 29.731 + 1.7) * 43758.55;
@@ -165,6 +168,56 @@ function buildScenery(
     }
   }
 
+  /** Weeping willow: short leaning trunk, a soft crown and curtains of hanging strands. */
+  function willowTree([x, y, z]: Point, scale: number, key: number) {
+    const lean = (random(key * 3) - .5) * .25 * scale;
+    const top: Point = [x + lean, y + .6 * scale, z];
+    limb([x, y, z], top, .07 * scale, wood[0]);
+    const crown = .3 * scale;
+    add(new IcosahedronGeometry(crown, 1).scale(1.2, .7, 1.2), [top[0], top[1] + crown * .25, top[2]], pick(willow, key), key);
+    for (let i = 0; i < 14; i++) {
+      const a = key + i * tau / 14, d = crown * (.75 + .3 * random(key + i));
+      const len = (.35 + .25 * random(key * 5 + i)) * scale;
+      add(new ConeGeometry(.045 * scale, len, 4).rotateX(Math.PI).rotateZ((random(i + key) - .5) * .2),
+        [top[0] + Math.cos(a) * d, top[1] + crown * .1 - len / 2, top[2] + Math.sin(a) * d], pick(willow, key + i), a);
+    }
+  }
+
+  // Grey boulders and mossy ledges dress every plateau riser.
+  {
+    const xs = outline.map(([x]) => x), zs = outline.map(([, , z]) => z);
+    for (let x = Math.min(...xs); x < Math.max(...xs); x += .42) for (let z = Math.min(...zs); z < Math.max(...zs); z += .42) {
+      const jx = x + (random(x * 13 + z * 7) - .5) * .14, jz = z + (random(x * 5 + z * 17) - .5) * .14;
+      if (!landscape.isDry(jx, jz) || clearTrack(jx, jz) < .42) continue;
+      if (occupied.some(({ point, radius }) => Math.hypot(jx - point[0], jz - point[2]) < radius + .05)) continue;
+      const h = landscape.surfaceHeight(jx, jz);
+      let low = h, high = h;
+      for (let k = 0; k < 6; k++) {
+        const a = k * tau / 6, ph = landscape.surfaceHeight(jx + Math.cos(a) * .3, jz + Math.sin(a) * .3);
+        if (Number.isFinite(ph)) { low = Math.min(low, ph); high = Math.max(high, ph); }
+      }
+      if (high - low < .5) continue;
+      const key = Math.floor(x * 31 + z * 57), r = .13 + .1 * random(key);
+      if (random(key * 13) > .55) continue;
+      add(new IcosahedronGeometry(r, 0).scale(1.2, .9 + .5 * random(key * 3), 1), [jx, h - r * .2, jz], pick(stones, key), key);
+      if (random(key * 7) > .45) add(new IcosahedronGeometry(r * .75, 1).scale(1.3, .25, 1.2), [jx, h + r * .55, jz], pick(moss, key), key);
+      if (random(key * 11) > .8) add(new ConeGeometry(.03, .14, 3), [jx + r * .6, h + .05, jz], pick(moss, key + 1), key);
+    }
+  }
+
+  // Stepping stones across the shallow upper streams.
+  for (const spill of landscape.spillways) {
+    for (let i = 3; i < spill.rimIndex - 3; i += 9) {
+      const [ax, az] = spill.points[i], [bx, bz] = spill.points[i + 1];
+      const len = Math.hypot(bx - ax, bz - az) || 1, sx = -(bz - az) / len, sz = (bx - ax) / len;
+      if (clearTrack(ax, az) < .55) continue;
+      for (let k = -2; k <= 2; k++) {
+        const px = ax + sx * k * spill.width * .42, pz = az + sz * k * spill.width * .42;
+        add(new CylinderGeometry(.08, .095, .06, 7).scale(1.2, 1, 1), [px, spill.y[i] + .02, pz], pick(stones, i + k), i + k);
+      }
+    }
+  }
+
   // Put larger tree and pagoda silhouettes on the far and side edges.
   let halls = 0;
   for (const sector of [7, 15, 25, 1, 9, 23, 29, 55]) {
@@ -201,7 +254,10 @@ function buildScenery(
     const [x, z] = rim(angle, .44 + .48 * random(seed + i * 71));
     const size = (.62 + .31 * random(i * 37 + seed)) * (rear ? 1 : .84);
     const site = reserve(x, z, size * .68, .30);
-    if (site) tree(site, size, i, i % 6 === 2);
+    if (site) {
+      if (i % 5 === 3) willowTree(site, size * 1.05, i);
+      else tree(site, size, i, i % 6 === 2);
+    }
   }
 
   for (const [i, sector] of [36, 40, 43, 47, 51, 55, 29, 21].entries()) {

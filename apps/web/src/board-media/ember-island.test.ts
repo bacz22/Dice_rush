@@ -29,9 +29,11 @@ describe('volcanic terrain', () => {
       const [fallX, fallZ] = spill.points.at(-1)!;
       expect(landscape.cameraBounds).toContainEqual([fallX, spill.y.at(-1), fallZ]);
     }
+    // The track climbs the stepped plateaus, always a little above the rock it crosses.
+    const track = landscape.trackHeight ?? lift;
     for (const node of board.nodes) {
       const x = node.x * spacing, z = node.y * spacing;
-      expect(landscape.surfaceHeight(x, z)).toBeLessThan(lift(x, z));
+      expect(landscape.surfaceHeight(x, z)).toBeLessThan(track(x, z));
     }
   });
 
@@ -69,15 +71,16 @@ describe('volcanic terrain', () => {
     }
   });
 
-  it('supports the finish gate when the ledge beside the finish overlooks a lava channel', () => {
+  it('seats the finish gate foundation on the rock beside the finish', () => {
     const board = createProceduralRaceBoard('ember', 'standard', 14);
     const goal = board.nodes.find((node) => node.id === board.finishNodeId)!;
     const x = goal.x * spacing, z = goal.y * spacing;
     const lift = (px: number, pz: number) => terrainHeight(px, pz, x, z, 'ember');
     const landscape = createCanyonLandscape(board, spacing, lift, 'ember')!;
     const gateX = x + .36, gateZ = z + .46;
-    const depth = finishGateFoundation(gateX, lift(gateX, gateZ), gateZ, landscape);
-    expect(depth).toBeGreaterThan(1);
-    expect(lift(gateX, gateZ) - depth).toBeLessThan(landscape.surfaceHeight(gateX, gateZ));
+    const track = landscape.trackHeight ?? lift;
+    const depth = finishGateFoundation(gateX, track(gateX, gateZ), gateZ, landscape);
+    expect(depth).toBeGreaterThan(0);
+    expect(track(gateX, gateZ) - depth).toBeLessThan(landscape.surfaceHeight(gateX, gateZ));
   });
 });

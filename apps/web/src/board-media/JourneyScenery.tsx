@@ -3,6 +3,7 @@ import { BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Dod
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Board } from '@dice-rush/shared-types';
 import type { CanyonLandscape } from './CanyonIsland';
+import { findPilgrimSite } from './JourneyPilgrims';
 import { createBoardClearance } from './forest-world';
 import { journeySites } from './journey-sites';
 import type { TileSceneryPlacement } from './tile-scenery';
@@ -21,6 +22,7 @@ function noise(seed: number) {
 /** Scenery for the Linh Son floating isle: karst peaks, bonsai pines, blossom and peach trees,
  *  a giant stone palm, a stone pagoda, a pavilion, lotus ponds and a ring of clouds. */
 function buildScenery(board: Board, spacing: number, landscape: CanyonLandscape, placements: readonly TileSceneryPlacement[]) {
+  const pilgrims = findPilgrimSite(board, spacing, landscape);
   const pieces: BufferGeometry[] = [];
   const clouds: BufferGeometry[] = [];
   const clearTrack = createBoardClearance(board, spacing);
@@ -50,7 +52,9 @@ function buildScenery(board: Board, spacing: number, landscape: CanyonLandscape,
   const keepOut = [
     ...journeySites(board, spacing).map(({ point, scale }) => ({ x: point[0], z: point[2], r: 1.55 * scale })),
     ...(goal ? [{ x: goal.x * spacing + .57, z: goal.y * spacing + .75, r: .95 }] : []),
+    ...(pilgrims ? [{ x: pilgrims.point[0], z: pilgrims.point[2], r: pilgrims.radius }] : []),
   ];
+
   const blocked = (x: number, z: number, radius: number) => keepOut.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + radius);
 
   function reserve(x: number, z: number, radius: number, margin = .72, slope = .42): Site | undefined {
@@ -367,6 +371,74 @@ function buildScenery(board: Board, spacing: number, landscape: CanyonLandscape,
       const pick = (kind + (t === 3 ? 1 : 0)) % 4;
       if (pick === 0 || pick === 3) bonsai(site, g * 4 + t);
       else blossom(site, g * 4 + t, pick === 2);
+    }
+  }
+
+  // Bamboo clumps: jointed green canes topped with drooping leaf blades.
+  function bamboo(site: Site, key: number) {
+    for (let c = 0; c < 6; c++) {
+      const a = c * 2.4 + key, d = site.radius * .55 * noise(key * 3 + c);
+      const x = site.x + Math.cos(a) * d, z = site.z + Math.sin(a) * d;
+      const h = .55 + .45 * noise(key * 7 + c), lean = (noise(key + c * 5) - .5) * .12;
+      const tone = c % 3 === 0 ? '#9cbf4a' : c % 3 === 1 ? '#7aa83e' : '#5f9036';
+      for (let j = 0; j < 4; j++) {
+        const y0 = site.y + j * h / 4, y1 = y0 + h / 4;
+        limb([x + lean * j / 4, y0, z], [x + lean * (j + 1) / 4, y1, z], .022, tone);
+        add(new CylinderGeometry(.026, .026, .012, 6), [x + lean * (j + 1) / 4, y1, z], '#c9d27a');
+      }
+      for (let l = 0; l < 4; l++) {
+        const la = l * tau / 4 + c, tx = x + lean, ty = site.y + h * (.82 + .06 * l);
+        add(new ConeGeometry(.03, .2, 3).rotateZ(Math.PI / 2 + .5).scale(1, 1, .35), [tx + Math.cos(la) * .08, ty, z + Math.sin(la) * .08], '#6fae4c', la, .1);
+      }
+    }
+  }
+
+  for (let i = 0; i < 26; i++) {
+    const [x, z] = atRim(Math.floor(noise(i * 4.7 + 3) * count), .35 + .58 * noise(i * 8.9));
+    const site = reserve(x, z, .24, .32, .3);
+    if (site) bamboo(site, 900 + i);
+  }
+
+  // Grey-brown boulders and moss pads dress the plateau risers.
+  {
+    const xs = landscape.outline.map(([x]) => x), zs = landscape.outline.map(([, , z]) => z);
+    for (let x = Math.min(...xs); x < Math.max(...xs); x += .4) for (let z = Math.min(...zs); z < Math.max(...zs); z += .4) {
+      const jx = x + (noise(x * 13 + z * 7) - .5) * .16, jz = z + (noise(x * 5 + z * 17) - .5) * .16;
+      if (!landscape.isDry(jx, jz) || clearTrack(jx, jz) < .45 || blocked(jx, jz, .1)) continue;
+      const h = landscape.surfaceHeight(jx, jz);
+      let low = h, high = h;
+      for (let k = 0; k < 6; k++) {
+        const a = k * tau / 6, ph = landscape.surfaceHeight(jx + Math.cos(a) * .3, jz + Math.sin(a) * .3);
+        if (Number.isFinite(ph)) { low = Math.min(low, ph); high = Math.max(high, ph); }
+      }
+      if (high - low < .5 || noise(x * 3.3 + z * 9.1) > .5) continue;
+      const key = Math.floor(x * 31 + z * 57), r = .12 + .1 * noise(key);
+      add(new IcosahedronGeometry(r, 0).scale(1.25, .85 + .4 * noise(key * 3), 1), [jx, h - r * .2, jz], noise(key * 5) > .5 ? '#8f8573' : '#a39883', key, .1);
+      if (noise(key * 7) > .4) add(new IcosahedronGeometry(r * .8, 1).scale(1.3, .25, 1.2), [jx, h + r * .5, jz], '#5b8f3f', key, .1);
+    }
+  }
+
+  // Ruined stone gate beside the largest pond.
+  {
+    const pond = [...landscape.basins].sort((a, b) => b.radius - a.radius)[0];
+    if (pond) for (let k = 0; k < 12; k++) {
+      const a = k * tau / 12, d = pond.radius + .45;
+      const site = reserve(pond.x + Math.cos(a) * d, pond.z + Math.sin(a) * d, .36, .35, .3);
+      if (!site) continue;
+      const yaw = a + Math.PI / 2, cos = Math.cos(yaw), sin = Math.sin(yaw);
+      const at = (u: number, y: number): Point => [site.x + cos * u, site.y + y, site.z - sin * u];
+      add(new BoxGeometry(.6, .08, .3), at(0, .04), '#9d9483', yaw);
+      add(new BoxGeometry(.5, .06, .24), at(0, .11), '#b0a693', yaw);
+      for (const u of [-.2, .2]) {
+        const tall = u < 0 ? .55 : .38;
+        add(new BoxGeometry(.1, tall, .1), at(u, .14 + tall / 2), '#a89e8b', yaw, .1);
+        add(new BoxGeometry(.13, .04, .13), at(u, .16), '#8d8473', yaw);
+      }
+      add(new BoxGeometry(.34, .07, .12), at(-.1, .72), '#a39985', yaw + .08, .1);
+      add(new BoxGeometry(.12, .07, .1), at(.12, .56), '#958b78', yaw - .3, .1);
+      for (let r = 0; r < 4; r++) add(new IcosahedronGeometry(.04 + .02 * noise(r), 0), at(-.32 + r * .2, .03), '#9a907e', r);
+      add(new IcosahedronGeometry(.1, 1).scale(1.2, .3, 1), at(-.2, .2 + .55), '#5b8f3f', 0, .1);
+      break;
     }
   }
 

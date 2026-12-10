@@ -19,8 +19,8 @@ type Spillway = {
 type Batch = { vertices: number[]; colors: number[] };
 type Surface = { x: number; z: number; y: number; wet: number };
 
-export type IslandStyle = 'canyon' | 'journey' | 'ember' | 'dragon';
-type IslandPalette = { light: Color; dark: Color; paleRock: Color; pondBed: Color; cliffs: readonly RockLayer[]; meadow?: Color; moss?: Color };
+export type IslandStyle = 'canyon' | 'journey' | 'ember' | 'dragon' | 'frost' | 'forest' | 'tet';
+type IslandPalette = { light: Color; dark: Color; paleRock: Color; pondBed: Color; cliffs: readonly RockLayer[]; meadow?: Color; moss?: Color; wall?: Color };
 
 export type CanyonLandscape = {
   style: IslandStyle;
@@ -70,37 +70,86 @@ const journeyCliffs: readonly RockLayer[] = [
   { spread: .792, drop: 2.58, shade: new Color('#3d3234') },
   { spread: .598, drop: 2.86, shade: new Color('#2f2830') },
 ];
+// Charcoal basalt walls: an ashen lip, then alternating dark column bands down to a near-black base.
 const emberCliffs: readonly RockLayer[] = [
-  { spread: 1, drop: 0, shade: new Color('#453639') },
-  { spread: 1.012, drop: .22, shade: new Color('#564043') },
-  { spread: 1.006, drop: .67, shade: new Color('#33282e') },
-  { spread: .982, drop: .92, shade: new Color('#261d25') },
-  { spread: .980, drop: 1.19, shade: new Color('#493032') },
-  { spread: .970, drop: 1.66, shade: new Color('#32232a') },
-  { spread: .968, drop: 2.05, shade: new Color('#241b24') },
-  { spread: .910, drop: 2.37, shade: new Color('#3c242b') },
-  { spread: .838, drop: 2.93, shade: new Color('#261923') },
-  { spread: .710, drop: 3.52, shade: new Color('#190f1b') },
+  { spread: 1, drop: 0, shade: new Color('#5a5354') },
+  { spread: 1.012, drop: .2, shade: new Color('#474144') },
+  { spread: 1.006, drop: .62, shade: new Color('#2f2b2f') },
+  { spread: .984, drop: .9, shade: new Color('#3a3538') },
+  { spread: .98, drop: 1.2, shade: new Color('#262327') },
+  { spread: .97, drop: 1.62, shade: new Color('#332e32') },
+  { spread: .966, drop: 2.02, shade: new Color('#211e22') },
+  { spread: .91, drop: 2.38, shade: new Color('#2c272b') },
+  { spread: .836, drop: 2.92, shade: new Color('#1b181c') },
+  { spread: .7, drop: 3.5, shade: new Color('#131115') },
 ];
 const dragonCliffs: readonly RockLayer[] = [
-  { spread: 1, drop: 0, shade: new Color('#528248') },
-  { spread: 1.014, drop: .14, shade: new Color('#457346') },
-  { spread: 1.006, drop: .37, shade: new Color('#526b53') },
-  { spread: 1.008, drop: .63, shade: new Color('#768571') },
-  { spread: .991, drop: .94, shade: new Color('#4a625d') },
-  { spread: .985, drop: 1.26, shade: new Color('#5c7269') },
-  { spread: .972, drop: 1.55, shade: new Color('#3b5551') },
-  { spread: .954, drop: 1.88, shade: new Color('#536a63') },
-  { spread: .92, drop: 2.21, shade: new Color('#324d4c') },
-  { spread: .878, drop: 2.60, shade: new Color('#2f4749') },
-  { spread: .782, drop: 2.98, shade: new Color('#263e43') },
-  { spread: .629, drop: 3.36, shade: new Color('#203541') },
+  { spread: 1, drop: 0, shade: new Color('#5d8f45') },
+  { spread: 1.014, drop: .14, shade: new Color('#4c7a3c') },
+  { spread: 1.006, drop: .34, shade: new Color('#8a877c') },
+  { spread: 1.008, drop: .6, shade: new Color('#a19d90') },
+  { spread: .991, drop: .9, shade: new Color('#77746b') },
+  { spread: .985, drop: 1.22, shade: new Color('#8f8b7f') },
+  { spread: .972, drop: 1.52, shade: new Color('#65625b') },
+  { spread: .954, drop: 1.86, shade: new Color('#7d796f') },
+  { spread: .92, drop: 2.2, shade: new Color('#55534e') },
+  { spread: .878, drop: 2.58, shade: new Color('#4a4844') },
+  { spread: .782, drop: 2.96, shade: new Color('#3d3c3a') },
+  { spread: .629, drop: 3.34, shade: new Color('#32312f') },
+];
+// Frost Kingdom: a snow cap and packed-snow ledge over blue glacier ice and slate rock.
+const frostCliffs: readonly RockLayer[] = [
+  { spread: 1, drop: 0, shade: new Color('#f4f8fc') },
+  { spread: 1.016, drop: .13, shade: new Color('#dfeaf4') },
+  { spread: 1.008, drop: .34, shade: new Color('#a9cbe4') },
+  { spread: 1.006, drop: .58, shade: new Color('#7fa9cc') },
+  { spread: .992, drop: .86, shade: new Color('#8a9bb0') },
+  { spread: .985, drop: 1.16, shade: new Color('#6b7f96') },
+  { spread: .972, drop: 1.46, shade: new Color('#7c8ea5') },
+  { spread: .952, drop: 1.78, shade: new Color('#57697f') },
+  { spread: .918, drop: 2.12, shade: new Color('#64768c') },
+  { spread: .872, drop: 2.5, shade: new Color('#465569') },
+  { spread: .776, drop: 2.88, shade: new Color('#3a4759') },
+  { spread: .62, drop: 3.26, shade: new Color('#2e3949') },
+];
+// Fairy-tale Forest: a grass lip over warm brown earth strata and dark roots at the base.
+const forestCliffs: readonly RockLayer[] = [
+  { spread: 1, drop: 0, shade: new Color('#6fae3f') },
+  { spread: 1.016, drop: .13, shade: new Color('#5a9634') },
+  { spread: 1.006, drop: .3, shade: new Color('#8a6a48') },
+  { spread: 1.008, drop: .55, shade: new Color('#a07c55') },
+  { spread: .992, drop: .84, shade: new Color('#7c5c40') },
+  { spread: .986, drop: 1.14, shade: new Color('#94714f') },
+  { spread: .972, drop: 1.44, shade: new Color('#6e5038') },
+  { spread: .954, drop: 1.76, shade: new Color('#836247') },
+  { spread: .92, drop: 2.1, shade: new Color('#5c4231') },
+  { spread: .874, drop: 2.48, shade: new Color('#4d382b') },
+  { spread: .78, drop: 2.86, shade: new Color('#3e2e25') },
+  { spread: .62, drop: 3.24, shade: new Color('#30241e') },
+];
+// Tết festival isle: an autumn-orange grass lip over warm grey-brown rock strata.
+const tetCliffs: readonly RockLayer[] = [
+  { spread: 1, drop: 0, shade: new Color('#c86630') },
+  { spread: 1.016, drop: .12, shade: new Color('#a84c28') },
+  { spread: 1.006, drop: .28, shade: new Color('#9a7a62') },
+  { spread: 1.01, drop: .52, shade: new Color('#ae8c70') },
+  { spread: .994, drop: .82, shade: new Color('#866954') },
+  { spread: .986, drop: 1.12, shade: new Color('#9c7d64') },
+  { spread: .972, drop: 1.44, shade: new Color('#755a48') },
+  { spread: .954, drop: 1.76, shade: new Color('#88705c') },
+  { spread: .92, drop: 2.1, shade: new Color('#5f4a3d') },
+  { spread: .874, drop: 2.48, shade: new Color('#4f3e34') },
+  { spread: .78, drop: 2.86, shade: new Color('#40322b') },
+  { spread: .62, drop: 3.24, shade: new Color('#332822') },
 ];
 const palettes: Record<IslandStyle, IslandPalette> = {
+  tet: { light: new Color('#c26a3a'), dark: new Color('#8f4128'), paleRock: new Color('#b08a6a'), pondBed: new Color('#5f7a62'), cliffs: tetCliffs, meadow: new Color('#d27c3e'), moss: new Color('#7a3020'), wall: new Color('#86644e') },
   canyon: { light: new Color('#e4b281'), dark: new Color('#ba7c56'), paleRock: new Color('#f1c39a'), pondBed: new Color('#955e46'), cliffs: canyonCliffs },
-  journey: { light: new Color('#8fbf5a'), dark: new Color('#4f8738'), paleRock: new Color('#c4b393'), pondBed: new Color('#7f8f5c'), cliffs: journeyCliffs, meadow: new Color('#c2c96f'), moss: new Color('#3f7434') },
-  ember: { light: new Color('#5f4948'), dark: new Color('#352e35'), paleRock: new Color('#594044'), pondBed: new Color('#712f1f'), cliffs: emberCliffs },
-  dragon: { light: new Color('#82a953'), dark: new Color('#558447'), paleRock: new Color('#a2ad91'), pondBed: new Color('#2b554d'), cliffs: dragonCliffs, meadow: new Color('#a2ad63'), moss: new Color('#3b704b') },
+  journey: { light: new Color('#8fbf5a'), dark: new Color('#4f8738'), paleRock: new Color('#c4b393'), pondBed: new Color('#7f8f5c'), cliffs: journeyCliffs, meadow: new Color('#c2c96f'), moss: new Color('#3f7434'), wall: new Color('#8a7a64') },
+  ember: { light: new Color('#625b5b'), dark: new Color('#383436'), paleRock: new Color('#5a5354'), pondBed: new Color('#5e2a1c'), cliffs: emberCliffs, meadow: new Color('#5a5352'), moss: new Color('#241f23'), wall: new Color('#2e2a2d') },
+  forest: { light: new Color('#86c24c'), dark: new Color('#5c9a3a'), paleRock: new Color('#a99b84'), pondBed: new Color('#5d8a72'), cliffs: forestCliffs, meadow: new Color('#b5d35c'), moss: new Color('#4b8a35') },
+  frost: { light: new Color('#f3f7fb'), dark: new Color('#cfdcea'), paleRock: new Color('#e4edf5'), pondBed: new Color('#4f86ad'), cliffs: frostCliffs, meadow: new Color('#ffffff'), moss: new Color('#bcd2e6') },
+  dragon: { light: new Color('#82a953'), dark: new Color('#558447'), paleRock: new Color('#a2ad91'), pondBed: new Color('#2b554d'), cliffs: dragonCliffs, meadow: new Color('#a2ad63'), moss: new Color('#3b704b'), wall: new Color('#86837a') },
 };
 
 function hash(seed: number) {
@@ -249,7 +298,7 @@ function islandCatchment(
   // With no interior gap the first shelf doubles as the source.
   if (!sourceSite) return;
   for (const { x, z, gap } of pockets) {
-    if (basins.length >= 7) break;
+    if (basins.length >= (style === 'frost' ? 2 : style === 'forest' ? 3 : 7)) break;
     const radius = Math.min(1.7, (gap - .45) * .79);
     if (Math.hypot(source.x - x, source.z - z) < source.radius + radius + .4
       || basins.some((pool) => Math.hypot(pool.x - x, pool.z - z) < pool.radius + radius + .62)) continue;
@@ -273,13 +322,15 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
   const cliffFalls = style !== 'journey';
   const radialLayers = canyon ? 65 : cliffFalls ? 52 : layers;
   const sectorCount = canyon ? sectors * 2 : sectors;
-  const elevation = canyon ? createCanyonElevation(board, spacing) : undefined;
+  // Cloud Canyon and the volcano both climb in stepped plateaus.
+  const terraced = canyon || volcanic || style === 'dragon' || style === 'journey' || style === 'tet';
+  const elevation = terraced ? createCanyonElevation(board, spacing) : undefined;
   const clearance = createBoardClearance(board, spacing);
   const plainHeight = (x: number, z: number) => {
     const away = smooth((clearance(x, z) - .45) / 1.21);
     const texture = .12 * Math.sin(x * .51 + z * .81) + .067 * Math.cos(z * 1.48 - x * 1.3);
     const shelves = canyon ? .08 * Math.sin(x * 1.37 + z * .76) + .054 * Math.cos(x * 1.17 - z * 1.35) : 0;
-    return (elevation?.ground(x, z) ?? lift(x, z)) - (canyon ? .30 : .14) + away * (texture + shelves - .15);
+    return (elevation?.ground(x, z) ?? lift(x, z)) - (terraced ? .30 : .14) + away * (texture + shelves - .15);
   };
   const rimPoint = (angle: number, radius: number): Plane => {
     const taper = 1 + .048 * Math.sin(angle * 3 - 1.3)
@@ -300,7 +351,7 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
     : cliffFalls ? [40, 51, 29, 43, 55, 33, 58, 24, 62, 20] : [40, 44, 36, 47, 52, 33, 55, 59, 27, 19, 8, 4, 1, 63, 23, 12];
   outer: for (const shelf of [.80, .86, .90]) for (const slot of outletSectors) {
     // Linh Son keeps a single cascade: the main river's outlet.
-    if (spillways.length === (canyon ? 2 : cliffFalls ? 3 : 1)) break outer;
+    if (spillways.length === (canyon || style === 'frost' ? 2 : cliffFalls ? 3 : 1)) break outer;
     const sector = canyon ? slot * 2 : slot;
     const angle = sector / sectorCount * full;
     const center = rimPoint(angle, shelf);
@@ -521,14 +572,25 @@ function surfaceGeometry({ surface, terraces, scourAt, palette }: CanyonLandscap
     }
     return base.lerp(pondBed, scourAt(x, z) * .63);
   };
+  // Steep plateau risers read as bare rock instead of grass.
+  const rockFace = (p: Point, q: Point, r: Point, colors: [Color, Color, Color], seed: number): [Color, Color, Color] => {
+    if (!palette.wall) return colors;
+    const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const steep = 1 - Math.abs(ny) / (Math.hypot(nx, ny, nz) || 1);
+    const amount = smooth((steep - .22) / .2);
+    if (amount <= 0) return colors;
+    const stone = palette.wall.clone().multiplyScalar(.8 + .35 * hash(seed * 7.1));
+    return colors.map((color) => color.clone().lerp(stone, amount)) as [Color, Color, Color];
+  };
   for (let row = 0; row < surface.length - 1; row++) {
     const a = surface[row], b = surface[row + 1];
     for (let i = 0; i < sectors; i++) {
       const j = (i + 1) % sectors;
       const seed = row * 77 + i * 13;
       const c0 = tint(a[i], seed), c1 = tint(b[j], seed + 1), c2 = tint(b[i], seed + 2);
-      triangle(data, a[i], b[j], b[i], c0, c1, c2);
-      if (row > 0) triangle(data, a[i], a[j], b[j], c0, tint(a[j], seed + 3), tint(b[j], seed + 4));
+      triangle(data, a[i], b[j], b[i], ...rockFace(a[i], b[j], b[i], [c0, c1, c2], seed));
+      if (row > 0) triangle(data, a[i], a[j], b[j], ...rockFace(a[i], a[j], b[j], [c0, tint(a[j], seed + 3), tint(b[j], seed + 4)], seed + 5));
     }
   }
   for (let row = 0; row < terraces.length - 1; row++) {
@@ -782,8 +844,8 @@ function waterfallMaterial(style: IslandStyle) {
         float riverA = fbm(rp);
         float streak = fbm(vec2(across * 7.0, s * 1.2 - t * 1.1));
         float a = mix(streak, riverA, lip);
-        vec3 deep = ${dragon ? 'vec3(0.035, 0.290, 0.370)' : canyon ? 'vec3(0.035, 0.260, 0.250)' : 'vec3(0.020, 0.200, 0.245)'};
-        vec3 shallow = ${dragon ? 'vec3(0.180, 0.650, 0.710)' : canyon ? 'vec3(0.110, 0.610, 0.520)' : 'vec3(0.060, 0.560, 0.540)'};
+        vec3 deep = ${style === 'forest' ? 'vec3(0.050, 0.330, 0.470)' : style === 'frost' ? 'vec3(0.090, 0.380, 0.560)' : dragon ? 'vec3(0.035, 0.290, 0.370)' : canyon ? 'vec3(0.035, 0.260, 0.250)' : 'vec3(0.020, 0.200, 0.245)'};
+        vec3 shallow = ${style === 'forest' ? 'vec3(0.300, 0.740, 0.860)' : style === 'frost' ? 'vec3(0.420, 0.820, 0.930)' : dragon ? 'vec3(0.180, 0.650, 0.710)' : canyon ? 'vec3(0.110, 0.610, 0.520)' : 'vec3(0.060, 0.560, 0.540)'};
         vec3 col = mix(deep, shallow, 0.15 + 0.7 * across * across) * (0.86 + 0.26 * a);
         // Keep the river's turquoise; only thin streaks of foam, no pale sheet.
         float white = smoothstep(0.3, 2.4, y) * smoothstep(0.55, 0.85, streak);
@@ -977,7 +1039,7 @@ export function CanyonIsland({ landscape, animate }: { landscape: CanyonLandscap
     for (const material of [curtain, current, pond]) material.uniforms.uFlowTime.value += step;
   });
   return <>
-    <mesh name={volcanic ? "ember-island" : dragon ? "dragon-island" : "canyon-island"} geometry={land} receiveShadow>
+    <mesh name={volcanic ? "ember-island" : dragon ? "dragon-island" : style === 'frost' ? "frost-island" : style === 'forest' ? "forest-island" : "canyon-island"} geometry={land} receiveShadow>
       <meshStandardMaterial key={style} vertexColors side={DoubleSide} roughness={.91}
         onBeforeCompile={style === 'canyon' ? shadeSandstone : undefined} />
     </mesh>

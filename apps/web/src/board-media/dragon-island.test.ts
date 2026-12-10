@@ -29,9 +29,11 @@ describe('dragon island', () => {
       expect(rimGap).toBeLessThan(.09);
       expect(spill.y[spill.rimIndex] - spill.y.at(-1)!).toBeGreaterThan(2.5);
     }
+    // The route climbs the stepped plateaus, always a little above the ground it crosses.
+    const track = landscape.trackHeight ?? lift;
     for (const node of board.nodes) {
       const x = node.x * spacing, z = node.y * spacing;
-      expect(landscape.surfaceHeight(x, z)).toBeLessThan(lift(x, z));
+      expect(landscape.surfaceHeight(x, z)).toBeLessThan(track(x, z));
     }
   });
 

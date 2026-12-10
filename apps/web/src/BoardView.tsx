@@ -19,9 +19,11 @@ import { createFrostWorld, FrostOutlands, type FrostWorld } from './board-media/
 import { createCanyonLandscape, type CanyonLandscape } from './board-media/CanyonIsland';
 import { CanyonScenery } from './board-media/CanyonScenery';
 import canyonSkyImage from './board-media/canyon-sky.webp';
-import { EmberScenery } from './board-media/EmberScenery';
+import { EmberScenery, EmberToriiGate } from './board-media/EmberScenery';
 import { DragonFinishGate } from './board-media/DragonFinishGate';
 import { DragonScenery } from './board-media/DragonScenery';
+import { FutureScenery } from './board-media/FutureScenery';
+import { TetScenery } from './board-media/TetScenery';
 import { journeySites } from './board-media/journey-sites';
 import { DioramaTerrain, FinishGate, dioramaSky, finishGateFoundation, terrainHeight } from './board-media/DioramaTerrain';
 import { DIORAMA_PAWN_BASE_YAW, DioramaPawn } from './board-media/DioramaPawn';
@@ -37,7 +39,10 @@ import { findNearestBoardItem, resolveInspectableBoardItems } from './board-medi
 import { TileItemTooltip } from './board-media/TileItemTooltip';
 import { TileImpact3D } from './board-media/TileImpact3D';
 import { JourneyScenery } from './board-media/JourneyScenery';
-import { WukongCloudFlyer } from './board-media/WukongCloudFlyer';
+import { FrostScenery } from './board-media/FrostScenery';
+import { ForestScenery } from './board-media/ForestScenery';
+import { FrostFinishGate } from './board-media/FrostLandmarks';
+import { JourneyPilgrims, findPilgrimSite } from './board-media/JourneyPilgrims';
 import { resolveEffectTileScenery } from './board-media/tile-scenery';
 import { signForNode, TileBadge, tileSigns } from './board-media/tile-signs';
 import { TileImpactLayer, type TileImpactAnchor } from './board-media/TileImpactLayer';
@@ -717,15 +722,21 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
   const finish = nodes.get(board.finishNodeId);
   const [goalX, goalZ] = finish ? point(finish) : [0, 0];
   const baseLift = useCallback((x: number, z: number) => terrainHeight(x, z, goalX, goalZ, themeId), [goalX, goalZ, themeId]);
-  const frostLayout = useMemo(() => isStandaloneFrost(board, themeId) ? createFrostLayout(board, spacing, baseLift) : undefined, [board, themeId, baseLift]);
+  // The standalone Frost Kingdom now uses the shared floating island; the old layout stays for other callers.
+  const frostIsland = isStandaloneFrost(board, themeId);
+  const frostLayout = useMemo(() => !frostIsland && isStandaloneFrost(board, themeId) ? createFrostLayout(board, spacing, baseLift) : undefined, [board, themeId, baseLift, frostIsland]);
   const frostWorld = useMemo(() => frostLayout && createFrostWorld(board, spacing, frostLayout), [board, frostLayout]);
-  const canyonLandscape = useMemo(() => themeId === 'canyon' || themeId === 'journey' || themeId === 'ember' || themeId === 'dragon'
-    ? createCanyonLandscape(board, spacing, baseLift, themeId) : undefined, [board, baseLift, themeId]);
+  // The standalone Fairy-tale Forest also uses the shared island; the adventure valley keeps its own terrain.
+  const forestIsland = themeId === 'forest' && board.nodes.length > 0 && board.nodes.every((node) => node.journeyMap === undefined);
+  const canyonLandscape = useMemo(() => themeId === 'canyon' || themeId === 'journey' || themeId === 'ember' || themeId === 'dragon' || themeId === 'tet' || frostIsland || forestIsland
+    ? createCanyonLandscape(board, spacing, baseLift, themeId === 'frost' ? 'frost' : themeId as 'canyon') : undefined, [board, baseLift, themeId, frostIsland, forestIsland]);
   const lift = canyonLandscape?.trackHeight ?? baseLift;
   const gateX = goalX + .36, gateZ = goalZ + .46;
   const gateY = lift(gateX, gateZ);
   const gateFoundation = useMemo(() => finishGateFoundation(gateX, gateY, gateZ, canyonLandscape),
     [gateX, gateY, gateZ, canyonLandscape]);
+  const pilgrimSite = useMemo(() => canyonLandscape && themeId === 'journey' ? findPilgrimSite(board, spacing, canyonLandscape) : undefined,
+    [board, spacing, canyonLandscape, themeId]);
   const floatingItems = useMemo(() => resolveFloatingTileItems(board, spacing, lift, collectedDice, journeyGateId, themeId),
     [board, lift, collectedDice, journeyGateId, themeId]);
   const floatingById = useMemo(() => new Map(floatingItems.map((item) => [item.id, item])), [floatingItems]);
@@ -741,7 +752,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
     [inspectableItems, inspectedId],
   );
   const startHouse = useMemo(() => {
-    if ((themeId === 'ember' || themeId === 'dragon') && canyonLandscape) {
+    if ((themeId === 'ember' || themeId === 'dragon' || themeId === 'forest') && canyonLandscape) {
       return resolveStartHousePlacement(board, spacing, canyonLandscape.surfaceHeight, canyonLandscape.isDry);
     }
     return themeId === 'forest' ? resolveStartHousePlacement(board, spacing, lift) : null;
@@ -752,7 +763,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
   const animateWaterfalls = animateAmbient && Boolean(canyonLandscape?.spillways.length || (themeId === 'ember' && canyonLandscape?.basins.length));
   const spinLobbyPawn = animateAmbient && lobbyScene && previewShot;
   const animateTiles = !lobbyScene && placements.some(({ kind }) => quality === 'high' || kind === 'TRAP');
-  const ambientFrames = animateAmbient && (themeId === 'forest' || themeId === 'canyon' || themeId === 'journey' || animateWaterfalls || spinLobbyPawn || animateTiles || floatingItems.length > 0);
+  const ambientFrames = animateAmbient && (themeId === 'forest' || themeId === 'canyon' || themeId === 'journey' || themeId === 'frost' || animateWaterfalls || spinLobbyPawn || animateTiles || floatingItems.length > 0);
   const followedPlayer = state.players.find(({ id }) => id === localPlayerId) ?? state.players.find(({ id }) => id === state.currentPlayerId);
   const followedNode = followedPlayer && nodes.get(followedPlayer.nodeId);
   const focus = previewShot === undefined && view === 'follow' ? followedNode : undefined;
@@ -1033,10 +1044,10 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
       <Canvas className={lobbyScene ? 'lobby-island-canvas' : undefined} data-float-paused={lobbyScene && paused || undefined}
         orthographic frameloop={paused ? 'never' : 'demand'} camera={{ near: 0.1, far: 100 }} shadows={shadows ? (richValley && quality === 'high' ? 'percentage' : true) : false} dpr={pveShowcase ? .9 : effectResolution[quality]} fallback={fallback}>
         {ambientFrames && <AmbientBoardFrames framesPerSecond={lobbyScene ? 12 : 20} />}
-        <BoardCamera board={board} journey={themeId === 'journey'} activeJourney={activeJourney} passage={passage} startHouse={startHouse} forestIsland={themeId === 'forest'} richValley={richValley} frostLayout={frostLayout} frostWorld={frostWorld} canyonLandscape={canyonLandscape} lift={lift} focus={focus} followId={followedPlayer?.id} tracked={followedPoint} zoom={zoom / 100} pan={offset} viewCamera={viewCamera} preview={preview} previewShot={previewShot} previewTarget={followedNode} playbackRate={playbackRate} entryOrbit={entryOrbit} />
+        <BoardCamera board={board} journey={themeId === 'journey'} activeJourney={activeJourney} passage={passage} startHouse={startHouse} forestIsland={themeId === 'forest' && !canyonLandscape} richValley={richValley} frostLayout={frostLayout} frostWorld={frostWorld} canyonLandscape={canyonLandscape} lift={lift} focus={focus} followId={followedPlayer?.id} tracked={followedPoint} zoom={zoom / 100} pan={offset} viewCamera={viewCamera} preview={preview} previewShot={previewShot} previewTarget={followedNode} playbackRate={playbackRate} entryOrbit={entryOrbit} />
         {richValley ? <ValleyLighting board={board} shadows={shadows} shadowSize={valleyShadowSize} shadowRadius={pveShowcase && quality === 'high' ? 1.1 : undefined}
           sun={valleySun} revision={snapshot.version} /> : <>
-          <ambientLight intensity={themeId === 'forest' ? 1.15 : themeId === 'ember' ? 1.37 : themeId === 'dragon' ? 1.3 : 1.65} color={theme.ambient} />
+          <ambientLight intensity={themeId === 'forest' ? 1.15 : themeId === 'ember' ? 1.6 : themeId === 'dragon' ? 1.3 : 1.65} color={theme.ambient} />
           <directionalLight key={shadowResolution} position={themeId === 'forest' ? [-5, 13, -4] : [-3, 12, -5]} intensity={themeId === 'forest' ? 3.05 : themeId === 'ember' || themeId === 'dragon' ? 2.05 : 2.6} color={theme.sun} castShadow={shadows}
             shadow-mapSize={[shadowResolution, shadowResolution]} shadow-normalBias={canyonLandscape ? .064 : 0}
             shadow-camera-left={-18} shadow-camera-right={18} shadow-camera-top={18} shadow-camera-bottom={-18} />
@@ -1044,22 +1055,28 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
         <DioramaTerrain board={board} spacing={spacing} themeId={themeId} activeEdges={routes} highlightRoutes={!pveShowcase} skin={appearance?.board} atmosphereVent={themeId === 'ember' ? undefined : atmosphereVent} passageId={journeyGateId} richValley={richValley} frostLayout={frostLayout} canyonLandscape={canyonLandscape} animateWaterfalls={animateWaterfalls} placements={scenery} />
         {frostWorld && <FrostOutlands world={frostWorld} animateYeti={animateAmbient} />}
         {canyonLandscape && themeId === 'canyon' && <CanyonScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} lift={lift} />}
-        {canyonLandscape && themeId === 'ember' && <EmberScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} cottage={startHouse} vent={atmosphereVent} />}
+        {canyonLandscape && themeId === 'ember' && <EmberScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} cottage={startHouse} vent={atmosphereVent} animate={animateAmbient} />}
         {canyonLandscape && themeId === 'dragon' && <DragonScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} cottage={startHouse} />}
+        {canyonLandscape && themeId === 'frost' && <FrostScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} animate={animateAmbient} />}
         {canyonLandscape && themeId === 'journey' && <JourneyScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} />}
-        {canyonLandscape && themeId === 'journey' && quality !== 'low' && <WukongCloudFlyer landscape={canyonLandscape} animate={animateAmbient} replay={scenicReplay} />}
+        {pilgrimSite && <JourneyPilgrims site={pilgrimSite} animate={animateAmbient} />}
+        {canyonLandscape && themeId === 'tet' && <TetScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} animate={animateAmbient} />}
+        {themeId === 'future' && !canyonLandscape && <FutureScenery board={board} spacing={spacing} lift={lift} animate={animateAmbient} />}
         {richValley && <ValleyHighScenery board={board} spacing={spacing} lift={lift} passageId={journeyGateId} />}
-        {themeId === 'forest' && <ForestLivingWorld board={board} spacing={spacing} lift={lift} quality={quality} paused={paused} reducedMotion={reducedMotion} passageId={journeyGateId} richValley={richValley} />}
-        {(themeId === 'forest' || canyonLandscape) && <TileBorders3D board={board} spacing={spacing} lift={lift} players={state.players} currentPlayerId={state.currentPlayerId} localPlayerId={localPlayerId} playerColors={colors} quality={quality} paused={paused || lobbyScene} reducedMotion={reducedMotion} passageId={journeyGateId} />}
+        {canyonLandscape && themeId === 'forest' && <ForestScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} cottage={startHouse} animate={animateAmbient} />}
+        {themeId === 'forest' && !canyonLandscape && <ForestLivingWorld board={board} spacing={spacing} lift={lift} quality={quality} paused={paused} reducedMotion={reducedMotion} passageId={journeyGateId} richValley={richValley} />}
+        {(themeId === 'forest' || themeId === 'future' || themeId === 'tet' || canyonLandscape) && <TileBorders3D board={board} spacing={spacing} lift={lift} players={state.players} currentPlayerId={state.currentPlayerId} localPlayerId={localPlayerId} playerColors={colors} quality={quality} paused={paused || lobbyScene} reducedMotion={reducedMotion} passageId={journeyGateId} />}
         <TileSigns3D board={board} spacing={spacing} lift={lift} selected={selected} collected={collectedDice} passageId={journeyGateId} placements={placements} floatingById={floatingById} />
         <TileScenery3D themeId={themeId} quality={quality} paused={paused || lobbyScene} reducedMotion={reducedMotion} placements={placements} />
         {floatingItems.length > 0 && <FloatingTileItems3D items={floatingItems} quality={quality} paused={paused} reducedMotion={reducedMotion} />}
         {!pveShowcase && <TileImpact3D effects={effects} themeId={journeyMap === 2 ? 'frost' : themeId} placements={scenery} quality={quality} paused={paused} reducedMotion={reducedMotion} />}
-        {startHouse && <StartHouseLandmark position={startHouse.position} yaw={startHouse.yaw} jadeRoof={themeId === 'dragon'} />}
+        {startHouse && <StartHouseLandmark position={startHouse.position} yaw={startHouse.yaw} jadeRoof={themeId === 'dragon'} stoneWalls={themeId === 'ember'} />}
         {passage && <JourneyPassageLandmark position={[passage.x, lift(passage.x, passage.z), passage.z]} angle={passage.angle} map={passage.map} highDetail={richValley} />}
         {finish && !(themeId === 'canyon' && canyonLandscape) && (themeId === 'journey'
           ? <group position={[goalX + .57, lift(goalX + .57, goalZ + .75), goalZ + .75]}><LinhSonGate /></group>
           : themeId === 'dragon' ? <group position={[gateX, gateY, gateZ]}><DragonFinishGate foundation={gateFoundation} /></group>
+          : (themeId === 'frost' || themeId === 'forest') && canyonLandscape ? <group position={[gateX, gateY, gateZ]}><FrostFinishGate foundation={gateFoundation} snowy={themeId === 'frost'} /></group>
+          : themeId === 'ember' && canyonLandscape ? <group position={[gateX, gateY, gateZ]}><EmberToriiGate foundation={gateFoundation} animate={animateAmbient} /></group>
           : <group position={[gateX, gateY, gateZ]}><FinishGate tint={themeId === 'ember' ? '#aa4b32' : appearance?.board?.primary ?? theme.earth} foundation={gateFoundation} /></group>)}
         {state.players.map((player, index) => <Pawn key={`${epoch}-${journeyMap ?? ''}-${player.id}`} player={player} nodes={nodes} visualEvents={events}
           refreshShadow={richValley && shadows ? refreshValleyShadow : undefined} idleSpin={spinLobbyPawn && player.id === followedPlayer?.id}

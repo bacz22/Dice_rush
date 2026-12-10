@@ -34,7 +34,7 @@ export function MapSkinPreview({ id, colors }: { id: string; colors: Palette }) 
     setCameraReset((previous) => previous + 1);
   }
   const [scenicReplay, setScenicReplay] = useState(0);
-  const hasScenicActor = theme === 'dragon' || theme === 'future' || theme === 'journey' || theme === 'tet';
+  const hasScenicActor = theme === 'future';
   return <div className="cosmetic-model-preview">
     <div className="cosmetic-map-stage" data-testid="map-skin-preview" data-skin-theme={theme}>
       <BoardSkinScene id={id} colors={colors} zoom={zoom} scenicReplay={scenicReplay} cameraReset={cameraReset} onZoom={(factor) => setZoom((value) => clampBoardZoom(value * factor))} />

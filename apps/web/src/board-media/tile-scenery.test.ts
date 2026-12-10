@@ -220,7 +220,7 @@ describe('tile scenery tokens and placement', () => {
     expect(borders.find((b) => b.id === 'n3')?.occupiedColor).toBe('#b4a0ee');
   });
 
-  const floatingItemThemes: ThemeId[] = ['forest', 'frost', 'canyon', 'journey', 'ember', 'dragon'];
+  const floatingItemThemes: ThemeId[] = ['forest', 'frost', 'canyon', 'journey', 'ember', 'dragon', 'future', 'tet'];
   it.each(floatingItemThemes)('places coins, gifts and uncollected dice above tiles on %s', (theme) => {
     const board: Board = {
       id: 'floating-items',
