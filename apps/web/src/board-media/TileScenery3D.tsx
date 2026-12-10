@@ -16,27 +16,20 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-import type { Board } from '@dice-rush/shared-types';
 import type { EffectQuality } from '../effect-settings/preferences';
 import type { ThemeId } from './style-catalog';
 import {
-  resolveEffectTileScenery,
   tileSceneryPalettes,
   trapSceneForTheme,
   type TileSceneryPlacement,
 } from './tile-scenery';
 
 type SceneryProps = {
-  board: Board;
-  spacing: number;
-  lift: (x: number, z: number) => number;
   themeId: ThemeId;
   quality: EffectQuality;
   paused: boolean;
   reducedMotion: boolean;
-  passageId?: string;
-  placements?: readonly TileSceneryPlacement[];
-  floatingOverTile?: boolean;
+  placements: readonly TileSceneryPlacement[];
 };
 
 function createSharedGeometries() {
@@ -196,13 +189,9 @@ function MysteryScene({ geos, mats, animated }: TileModelProps) {
 }
 
 export function TileScenery3D({
-  board, spacing, lift, themeId, quality, paused, reducedMotion, passageId, placements: suppliedPlacements, floatingOverTile = false,
+  themeId, quality, paused, reducedMotion, placements,
 }: SceneryProps) {
   const invalidate = useThree((state) => state.invalidate);
-  const placements = useMemo(
-    () => suppliedPlacements ?? resolveEffectTileScenery(board, spacing, lift, passageId),
-    [suppliedPlacements, board, spacing, lift, passageId],
-  );
   const needsFrost = themeId !== 'frost' && placements.some(({ journeyMap }) => journeyMap === 2);
   const geos = useMemo(createSharedGeometries, []);
   const theme = useMemo(() => createThemeMaterials(themeId), [themeId]);
@@ -254,18 +243,13 @@ export function TileScenery3D({
     }
   });
 
-  const visiblePlacements = useMemo(
-    () => (floatingOverTile ? placements.filter(({ kind }) => kind === 'TRAP' || kind === 'BOOST') : placements),
-    [floatingOverTile, placements],
-  );
-
-  if (!visiblePlacements.length) return null;
+  if (!placements.length) return null;
 
   return <group name="tile-scenery-3d" userData={{ theme: themeId }}>
-    {visiblePlacements.map(({ id, kind, position, yaw, scale, journeyMap }) => {
+    {placements.map(({ id, kind, position, yaw, scale, journeyMap }) => {
       const tileTheme = journeyMap === 2 ? 'frost' : themeId;
       const props = { geos, mats: journeyMap === 2 && frost ? frost : theme, animated: (group: Group | null) => register(id, group) };
-      return <group key={id} name={'tile-scenery-' + id} position={position} rotation={[0, yaw, 0]} scale={scale}>
+      return <group key={id} name={'tile-scenery-' + id} userData={{ kind }} position={position} rotation={[0, yaw, 0]} scale={scale}>
         {kind === 'TRAP' && <TrapScene {...props} theme={tileTheme} />}
         {kind === 'BOOST' && <BoostScene {...props} />}
         {kind === 'COIN' && <CoinScene {...props} />}

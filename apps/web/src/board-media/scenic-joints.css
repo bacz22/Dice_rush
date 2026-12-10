@@ -1,0 +1,70 @@
+.scenic-articulated { overflow:visible; }
+.scenic-joint {
+  transform-box:view-box;
+  transform-origin:var(--pivot);
+  animation-timing-function:cubic-bezier(.43,0,.24,1);
+  animation-iteration-count:infinite;
+}
+[data-articulated="lion"] .scenic-joint { animation-duration:var(--step-time,2.05s); }
+[data-joint="lionHead"] { animation-name:lion-bow; }
+[data-joint="lionTail"] { animation-name:lion-tail; }
+[data-joint="frontLionHip"] { animation-name:lion-stamp; }
+[data-joint="frontLionKnee"] { animation-name:lion-stamp-knee; }
+[data-joint="frontFarHip"] { animation-name:lion-paw; }
+[data-joint="frontFarKnee"] { animation-name:lion-paw-knee; }
+[data-joint="backLionHip"] { animation-name:lion-back; }
+[data-joint="backLionKnee"] { animation-name:lion-back-knee; }
+[data-joint="backFarHip"] { animation-name:lion-back-far; }
+[data-joint="backFarKnee"] { animation-name:lion-back-far-knee; }
+@keyframes lion-bow {
+  0%,100% { transform:rotate(0); }
+  20% { transform:rotate(-9deg); }
+  31%,39% { transform:rotate(17deg); }
+  58% { transform:rotate(-18deg); }
+  73% { transform:rotate(7deg); }
+}
+@keyframes lion-tail {
+  0%,100% { transform:rotate(0); }
+  29% { transform:rotate(19deg); }
+  62% { transform:rotate(-14deg); }
+}
+@keyframes lion-stamp {
+  0%,27%,71%,100% { transform:rotate(0); }
+  16% { transform:rotate(-35deg); animation-timing-function:ease-in; }
+  58% { transform:rotate(-47deg); animation-timing-function:ease-in; }
+}
+@keyframes lion-stamp-knee {
+  0%,27%,71%,100% { transform:rotate(0); }
+  16% { transform:rotate(43deg); }
+  58% { transform:rotate(49deg); }
+}
+@keyframes lion-paw {
+  0%,100% { transform:rotate(0); }
+  27% { transform:rotate(25deg); }
+  58% { transform:rotate(-38deg); animation-timing-function:ease-in; }
+  71% { transform:rotate(25deg); }
+}
+@keyframes lion-paw-knee {
+  0%,100% { transform:rotate(0); }
+  27%,71% { transform:rotate(-14deg); }
+  58% { transform:rotate(35deg); }
+}
+@keyframes lion-back {
+  0%,37%,86%,100% { transform:rotate(0); }
+  55% { transform:rotate(16deg); }
+  73% { transform:rotate(-28deg); }
+}
+@keyframes lion-back-knee {
+  0%,37%,86%,100% { transform:rotate(0); }
+  55% { transform:rotate(-23deg); }
+  73% { transform:rotate(43deg); }
+}
+@keyframes lion-back-far {
+  0%,29%,78%,100% { transform:rotate(0); }
+  62% { transform:rotate(-27deg); }
+}
+@keyframes lion-back-far-knee {
+  0%,29%,78%,100% { transform:rotate(0); }
+  62% { transform:rotate(39deg); }
+}
+@media (prefers-reduced-motion:reduce) { .scenic-joint { animation:none; } }

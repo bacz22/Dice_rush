@@ -65,6 +65,7 @@
 .shop-item-detail .pawn-preview { border-color:#445046; }
 .shop-item-detail .pawn-preview-stage { height:clamp(200px,24vw,284px); }
 .shop-item-detail .cosmetic-map-stage { height:clamp(235px,27vw,345px); }
+.shop-item-detail .cosmetic-map-stage[data-skin-theme="canyon"] { height:clamp(270px,31vw,398px); }
 .shop-screen > .notice,.shop-screen > .success-note { margin:0; }
 .shop-screen .success-note .shop-collection { margin-inline-start:4px; }
 .shop-loading { padding:15px; }
@@ -111,6 +112,7 @@
   .shop-screen { gap:12px; }
   .shop-heading,.shop-catalog,.shop-item-detail { padding:12px; }
   .shop-item-detail .cosmetic-map-stage { height:clamp(240px,54vw,340px); }
+  .shop-item-detail .cosmetic-map-stage[data-skin-theme="canyon"] { height:clamp(265px,63vw,380px); }
 }
 @media (max-width:440px) {
   .shop-heading { flex-wrap:wrap; align-items:start; gap:8px; }

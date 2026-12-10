@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CanvasTexture, Euler, InstancedMesh, Matrix4, OrthographicCamera, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import type { Board } from '@dice-rush/shared-types';
+import type { FloatingTileItem } from './floating-tile-items';
 import { signForNode, tileSigns, tileSignKinds, type TileSign } from './tile-signs';
 import { isEffectTileKind, TILE_SIGN_CORNER_OFFSET, type TileSceneryPlacement } from './tile-scenery';
 
@@ -85,28 +86,30 @@ function SignGroup({ kind, locations, billboard }: { kind: TileSign; locations: 
   </instancedMesh>;
 }
 
-export function TileSigns3D({ board, spacing, lift, selected, collected, passageId, placements, floatingOverTile = false }: {
+export function TileSigns3D({ board, spacing, lift, selected, collected, passageId, placements, floatingById }: {
   board: Board; spacing: number; lift: (x: number, z: number) => number; selected: Set<string>; collected?: ReadonlySet<string>; passageId?: string;
-  placements: readonly TileSceneryPlacement[]; floatingOverTile?: boolean;
+  placements: readonly TileSceneryPlacement[]; floatingById: ReadonlyMap<string, FloatingTileItem>;
 }) {
   const showEffectSigns = useThree(({ size }) => size.width <= 900 || size.height <= 470);
-  const scenicTiles = useMemo(() => new Set(placements.map(({ id }) => id)), [placements]);
+  const groundKindById = useMemo(() => new Map(placements.map(({ id, kind }) => [id, kind])), [placements]);
   const locations = useMemo(() => {
     const byKind = new Map<TileSign, Location[]>(tileSignKinds.map((kind) => [kind, []]));
     for (const node of board.nodes) {
       if (node.id === passageId) continue;
       const x = node.x * spacing, z = node.y * spacing;
       const kind = signForNode(board, node, collected);
-      if (kind === 'NORMAL' || (isEffectTileKind(kind) && !showEffectSigns && scenicTiles.has(node.id))) continue;
-      if (floatingOverTile && !showEffectSigns && kind === 'DICE_PICKUP') continue;
-      byKind.get(kind)!.push(signLocation(kind, x, z, lift));
-      if (kind === 'DICE_PICKUP' && isEffectTileKind(node.tile) && (showEffectSigns || !scenicTiles.has(node.id))) {
+      const groundKind = groundKindById.get(node.id);
+      const floatingKind = floatingById.get(node.id)?.kind;
+      if (kind !== 'NORMAL' && (showEffectSigns || (groundKind !== kind && floatingKind !== kind))) {
+        byKind.get(kind)!.push(signLocation(kind, x, z, lift));
+      }
+      if (kind === 'DICE_PICKUP' && isEffectTileKind(node.tile) && (showEffectSigns || groundKind !== node.tile)) {
         const signX = x + .28, signZ = z - .34;
         byKind.get(node.tile)!.push([signX, lift(signX, signZ) + .092, signZ]);
       }
     }
     return byKind;
-  }, [board, spacing, lift, collected, passageId, scenicTiles, showEffectSigns, floatingOverTile]);
+  }, [board, spacing, lift, collected, passageId, groundKindById, showEffectSigns, floatingById]);
   return <>
     {tileSignKinds.map((kind) => {
       const group = locations.get(kind)!;

@@ -24,6 +24,7 @@ export function resolveStartHousePlacement(
   board: Board,
   spacing: number,
   lift: (x: number, z: number) => number,
+  isDry?: (x: number, z: number) => boolean,
 ): StartHousePlacement | null {
   const nodes = new Map(board.nodes.map((node) => [node.id, node]));
   const start = nodes.get(board.startNodeId);
@@ -55,9 +56,7 @@ export function resolveStartHousePlacement(
   };
 
   let best: { px: number; pz: number; score: number } | null = null;
-  const distance = 1.02;
-
-  for (const offset of CANDIDATE_OFFSETS) {
+  for (const distance of isDry ? [1.02, 1.38] : [1.02]) for (const offset of CANDIDATE_OFFSETS) {
     const angle = baseAngle + offset;
     const px = sx + Math.sin(angle) * distance;
     const pz = sz + Math.cos(angle) * distance;
@@ -70,6 +69,8 @@ export function resolveStartHousePlacement(
 
     const minEdge = edgeClearance(px, pz);
     const clear = minOtherNode > 0.92 && minEdge > 0.68;
+    if (isDry && (!clear || [[0, 0], [-.43, 0], [.43, 0], [0, -.43], [0, .43]]
+      .some(([dx, dz]) => !isDry(px + dx, pz + dz)))) continue;
     const score = (clear ? 100 : 0) + Math.min(minOtherNode, 2) + Math.min(minEdge, 2) - Math.abs(offset - Math.PI) * 0.15;
 
     if (!best || score > best.score) {
@@ -85,7 +86,7 @@ export function resolveStartHousePlacement(
   };
 }
 
-export function StartHouseLandmark({ position, yaw }: StartHousePlacement) {
+export function StartHouseLandmark({ position, yaw, jadeRoof = false, stoneWalls = false }: StartHousePlacement & { jadeRoof?: boolean; stoneWalls?: boolean }) {
   return (
     <group name="start-house-landmark" position={position} rotation={[0, yaw, 0]}>
       {/* Stone foundation plinth sinking slightly into sloped grass */}
@@ -101,7 +102,7 @@ export function StartHouseLandmark({ position, yaw }: StartHousePlacement) {
       {/* Main cottage timber/plaster body */}
       <mesh position={[-0.08, 0.28, -0.03]} castShadow receiveShadow>
         <boxGeometry args={[0.56, 0.34, 0.50]} />
-        <meshStandardMaterial color="#efe0c2" roughness={0.85} />
+        <meshStandardMaterial color={stoneWalls ? '#8a8079' : '#efe0c2'} roughness={0.85} flatShading={stoneWalls} />
       </mesh>
       {/* Timber corner beams */}
       {[-0.34, 0.18].map((x) =>
@@ -116,25 +117,25 @@ export function StartHouseLandmark({ position, yaw }: StartHousePlacement) {
       {/* Pitched terracotta roof (two sloped slabs + ridge cap) */}
       <mesh position={[-0.20, 0.54, -0.03]} rotation={[0, 0, 0.62]} castShadow receiveShadow>
         <boxGeometry args={[0.39, 0.075, 0.60]} />
-        <meshStandardMaterial color="#cc693d" roughness={0.78} />
+        <meshStandardMaterial color={jadeRoof ? '#225e65' : stoneWalls ? '#b43a2a' : '#cc693d'} roughness={0.78} />
       </mesh>
       <mesh position={[0.04, 0.54, -0.03]} rotation={[0, 0, -0.62]} castShadow receiveShadow>
         <boxGeometry args={[0.39, 0.075, 0.60]} />
-        <meshStandardMaterial color="#de7a49" roughness={0.76} />
+        <meshStandardMaterial color={jadeRoof ? '#35817c' : stoneWalls ? '#c8462f' : '#de7a49'} roughness={0.76} />
       </mesh>
       <mesh position={[-0.08, 0.65, -0.03]} castShadow>
         <boxGeometry args={[0.09, 0.07, 0.61]} />
-        <meshStandardMaterial color="#8f4528" roughness={0.82} />
+        <meshStandardMaterial color={jadeRoof ? '#b38645' : '#8f4528'} roughness={0.82} />
       </mesh>
 
       {/* Side cozy annex shed */}
       <mesh position={[0.28, 0.22, -0.04]} castShadow receiveShadow>
         <boxGeometry args={[0.26, 0.23, 0.38]} />
-        <meshStandardMaterial color="#e5d0ab" roughness={0.86} />
+        <meshStandardMaterial color={stoneWalls ? '#7a716b' : '#e5d0ab'} roughness={0.86} />
       </mesh>
       <mesh position={[0.31, 0.37, -0.04]} rotation={[0, 0, -0.36]} castShadow receiveShadow>
         <boxGeometry args={[0.32, 0.06, 0.44]} />
-        <meshStandardMaterial color="#d87342" roughness={0.78} />
+        <meshStandardMaterial color={jadeRoof ? '#2b7074' : stoneWalls ? '#bf4130' : '#d87342'} roughness={0.78} />
       </mesh>
 
       {/* Stone chimney with tiny smoke puff */}

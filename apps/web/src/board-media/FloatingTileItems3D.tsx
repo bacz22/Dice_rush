@@ -14,70 +14,16 @@ import {
   SphereGeometry,
   TorusGeometry,
 } from 'three';
-import type { Board } from '@dice-rush/shared-types';
 import type { EffectQuality } from '../effect-settings/preferences';
-
-export type FloatingItemKind = 'COIN' | 'MYSTERY' | 'DICE_PICKUP';
-
-export type FloatingTileItem = {
-  id: string;
-  kind: FloatingItemKind;
-  position: [number, number, number];
-  groundY: number;
-  seed: number;
-};
+import type { FloatingTileItem } from './floating-tile-items';
+export { resolveFloatingTileItems } from './floating-tile-items';
 
 type FloatingProps = {
-  board: Board;
-  spacing: number;
-  lift: (x: number, z: number) => number;
-  collected?: ReadonlySet<string>;
+  items: readonly FloatingTileItem[];
   quality: EffectQuality;
   paused: boolean;
   reducedMotion: boolean;
-  passageId?: string;
 };
-
-const HOVER_HEIGHT = 0.56;
-
-export function resolveFloatingTileItems(
-  board: Board,
-  spacing: number,
-  lift: (x: number, z: number) => number,
-  collected?: ReadonlySet<string>,
-  passageId?: string,
-): FloatingTileItem[] {
-  const items: FloatingTileItem[] = [];
-
-  for (let index = 0; index < board.nodes.length; index++) {
-    const node = board.nodes[index];
-    if (node.id === board.startNodeId || node.id === board.finishNodeId || node.id === passageId) continue;
-
-    let kind: FloatingItemKind | null = null;
-    if (node.dicePickup && !collected?.has(node.id)) {
-      kind = 'DICE_PICKUP';
-    } else if (node.tile === 'COIN') {
-      kind = 'COIN';
-    } else if (node.tile === 'MYSTERY') {
-      kind = 'MYSTERY';
-    }
-    if (!kind) continue;
-
-    const wx = node.x * spacing;
-    const wz = node.y * spacing;
-    const groundY = lift(wx, wz);
-
-    items.push({
-      id: node.id,
-      kind,
-      position: [wx, groundY + HOVER_HEIGHT, wz],
-      groundY,
-      seed: index * 1.17,
-    });
-  }
-
-  return items;
-}
 
 function createRoundedBox(size: number, radius: number) {
   const half = size / 2 - radius;
@@ -226,20 +172,12 @@ function FloatingGiftBox({ geos, mats }: { geos: FloatingGeos; mats: FloatingMat
 }
 
 export function FloatingTileItems3D({
-  board,
-  spacing,
-  lift,
-  collected,
+  items,
   quality,
   paused,
   reducedMotion,
-  passageId,
 }: FloatingProps) {
   const invalidate = useThree((state) => state.invalidate);
-  const items = useMemo(
-    () => resolveFloatingTileItems(board, spacing, lift, collected, passageId),
-    [board, spacing, lift, collected, passageId],
-  );
 
   const geos = useMemo(createFloatingGeometries, []);
   const mats = useMemo(createFloatingMaterials, []);
@@ -297,7 +235,7 @@ export function FloatingTileItems3D({
               ? mats.diceShadow
               : mats.giftShadow;
         return (
-          <group key={item.id} name={`floating-item-${item.id}`}>
+          <group key={item.id} name={`floating-item-${item.id}`} userData={{ kind: item.kind }}>
             <mesh
               geometry={geos.shadowRing}
               material={shadowMat}

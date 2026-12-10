@@ -25,13 +25,13 @@ export const boardThemes = {
   ember: {
     name: 'Miệng Núi Lửa', mood: 'Đá đen và hồ dung nham',
     mist: '#663128', sky: '#211722', rim: '#a05038', earth: '#382a35', path: '#b67457',
-    ambient: '#f7d3c5', sun: '#ffb887', prop: '#553742', detail: '#ff864c',
+    ambient: '#e3d8ec', sun: '#ffe0be', prop: '#553742', detail: '#ff864c',
     tiles: { NORMAL: '#7b5b65', BOOST: '#43b1a6', TRAP: '#d66e58', COIN: '#f9ac53', MYSTERY: '#ad86cb' },
   },
   dragon: {
     name: 'Vương Quốc Rồng', mood: 'Rồng canh pháo đài đá, trên những mỏm ngọc bích và đồng cổ.',
     mist: '#a6b895', sky: '#1d3441', rim: '#4ca887', earth: '#484346', path: '#392b33',
-    ambient: '#fff0ca', sun: '#fff0ca', prop: '#d3a34f', detail: '#79eed7',
+    ambient: '#c7e1f2', sun: '#e8f1db', prop: '#d3a34f', detail: '#79eed7',
     tiles: { NORMAL: '#2f7568', BOOST: '#43b1a6', TRAP: '#d66e58', COIN: '#f9ac53', MYSTERY: '#ad86cb' },
   },
   future: {

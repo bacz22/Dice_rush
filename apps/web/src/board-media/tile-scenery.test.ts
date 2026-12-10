@@ -16,7 +16,7 @@ import {
 import { resolveStartHousePlacement } from './StartHouseLandmark';
 import { createBoardClearance, resolveForestLivingAssets } from './forest-world';
 import { resolveTileBorders } from './TileBorders3D';
-import { resolveFloatingTileItems } from './FloatingTileItems3D';
+import { resolveFloatingTileItems, resolveGroundTilePlacements } from './floating-tile-items';
 import { describeBoardItem, findNearestBoardItem, resolveInspectableBoardItems } from './tile-item-info';
 
 describe('tile scenery tokens and placement', () => {
@@ -220,20 +220,22 @@ describe('tile scenery tokens and placement', () => {
     expect(borders.find((b) => b.id === 'n3')?.occupiedColor).toBe('#b4a0ee');
   });
 
-  it('places floating 3D coins, gift boxes, and uncollected dice pickups centered above tiles', () => {
+  const floatingItemThemes: ThemeId[] = ['forest', 'frost', 'canyon', 'journey', 'ember', 'dragon', 'future', 'tet'];
+  it.each(floatingItemThemes)('places coins, gifts and uncollected dice above tiles on %s', (theme) => {
     const board: Board = {
       id: 'floating-items',
       version: 1,
       seed: 1,
       startNodeId: 'n0',
-      finishNodeId: 'n5',
+      finishNodeId: 'n6',
       nodes: [
         { id: 'n0', x: 0, y: 0, tile: 'COIN' },
         { id: 'n1', x: 1, y: 0, tile: 'COIN' },
         { id: 'n2', x: 2, y: 0, tile: 'MYSTERY' },
         { id: 'n3', x: 3, y: 0, tile: 'NORMAL', dicePickup: true },
         { id: 'n4', x: 4, y: 0, tile: 'TRAP' },
-        { id: 'n5', x: 5, y: 0, tile: 'NORMAL' },
+        { id: 'n5', x: 5, y: 0, tile: 'BOOST' },
+        { id: 'n6', x: 6, y: 0, tile: 'NORMAL' },
       ],
       edges: [
         { id: 'e0', from: 'n0', to: 'n1', priority: 0 },
@@ -241,10 +243,12 @@ describe('tile scenery tokens and placement', () => {
         { id: 'e2', from: 'n2', to: 'n3', priority: 0 },
         { id: 'e3', from: 'n3', to: 'n4', priority: 0 },
         { id: 'e4', from: 'n4', to: 'n5', priority: 0 },
+        { id: 'e5', from: 'n5', to: 'n6', priority: 0 },
       ],
     };
 
-    const uncollected = resolveFloatingTileItems(board, 1.38, () => 0.1);
+    const lift = () => 0.1;
+    const uncollected = resolveFloatingTileItems(board, 1.38, lift, undefined, undefined, theme);
     expect(uncollected.map(({ id, kind }) => [id, kind])).toEqual([
       ['n1', 'COIN'],
       ['n2', 'MYSTERY'],
@@ -253,8 +257,23 @@ describe('tile scenery tokens and placement', () => {
     expect(uncollected[0].position[0]).toBeCloseTo(1.38);
     expect(uncollected[0].position[1]).toBeGreaterThan(0.5);
 
-    const afterPickup = resolveFloatingTileItems(board, 1.38, () => 0.1, new Set(['n3']));
+    const afterPickup = resolveFloatingTileItems(board, 1.38, lift, new Set(['n3']), undefined, theme);
     expect(afterPickup.map(({ id }) => id)).toEqual(['n1', 'n2']);
+
+    const overlap = ['n2', 'n4', 'n5'];
+    const overlayBoard = { ...board, nodes: board.nodes.map((node) => overlap.includes(node.id) ? { ...node, dicePickup: true } : node) };
+    const placements = resolveEffectTileScenery(overlayBoard, 1.38, lift);
+    const before = resolveFloatingTileItems(overlayBoard, 1.38, lift, undefined, undefined, theme);
+    expect(before.filter(({ kind }) => kind === 'DICE_PICKUP').map(({ id }) => id)).toEqual(['n2', 'n3', 'n4', 'n5']);
+    const ground = resolveGroundTilePlacements(placements, new Map(before.map((item) => [item.id, item])));
+    expect(ground.map(({ id, kind }) => [id, kind])).toEqual([['n2', 'MYSTERY'], ['n4', 'TRAP'], ['n5', 'BOOST']]);
+
+    const collected = new Set(['n3', ...overlap]);
+    const after = resolveFloatingTileItems(overlayBoard, 1.38, lift, collected, undefined, theme);
+    expect(after.map(({ id, kind }) => [id, kind])).toEqual([['n1', 'COIN'], ['n2', 'MYSTERY']]);
+    const hover = resolveInspectableBoardItems(overlayBoard, 1.38, lift, theme, placements, collected);
+    expect(hover.map(({ id, kind }) => [id, kind])).toEqual([['n1', 'COIN'], ['n2', 'MYSTERY'], ['n4', 'TRAP'], ['n5', 'BOOST']]);
+    expect(hover[1]).toMatchObject({ point: after[1].position, theme });
   });
 
   it('resolves inspectable board items, hit-tests nearest projected item, and describes tile effects', () => {
