@@ -1,0 +1,14 @@
+@media (prefers-reduced-motion: no-preference) {
+  :is(.lobby-preview:is([data-stage='entry'], [data-stage='ready']), .pve-island) .lobby-island-canvas {
+    --lobby-island-rise: clamp(2.5px, .46vmin, 4px);
+    animation: lobby-island-float 7.4s ease-in-out infinite;
+  }
+  :is(.lobby-preview:is([data-stage='entry'], [data-stage='ready']), .pve-island) .lobby-island-canvas[data-float-paused] {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes lobby-island-float {
+  0%, 100% { transform: translate3d(0, calc(var(--lobby-island-rise) * -1), 0); }
+  50% { transform: translate3d(0, var(--lobby-island-rise), 0); }
+}

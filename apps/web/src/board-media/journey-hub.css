@@ -1,0 +1,165 @@
+.journey-roll-visuals {
+  position: absolute;
+  z-index: 7;
+  inset-inline-start: max(clamp(10px, 2.4vw, 36px), env(safe-area-inset-left));
+  top: 50%;
+  width: clamp(104px, 17vw, 186px);
+  height: clamp(152px, 35dvh, 225px);
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.journey-roll-visuals .dice-drop { --die-size: clamp(47px, 9dvh, 84px); }
+.journey-roll-visuals .dice-drop-glow {
+  background: radial-gradient(ellipse 45% 42% at 50% 48%, #6e542b61, transparent 100%);
+}
+.journey-roll-visuals .dice-drop-card {
+  min-width: min(100%, 104px);
+  padding-inline: 7px;
+  background: #291e15ed;
+}
+.journey-roll-visuals .dice-drop-card strong { font-size: clamp(20px, 3.2vw, 35px); }
+.journey-roll-visuals .dice-drop-kicker { letter-spacing: .04em; }
+
+.journey-branch-wheel { display: grid; justify-items: center; gap: 8px; width: 100%; }
+.journey-wheel-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(88%, clamp(88px, 24dvh, 157px));
+  aspect-ratio: 1;
+  border: 2px solid #f0c781;
+  border-radius: 50%;
+  padding: 6%;
+  background: repeating-linear-gradient(23deg, #774522, #774522 5px, #9b6032 8px, #8b512a 13px);
+  box-shadow: inset 0 1px 3px #ffdc999c, 0 3px 0 #58331c, 0 7px 21px #130c0ad6;
+}
+.journey-wheel-disk {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid #543318;
+  border-radius: 50%;
+  background:
+    repeating-linear-gradient(97deg, #3f281321 0 1px, transparent 1px 5px, #f9dbac2e 7px 8px, transparent 9px 14px),
+    radial-gradient(ellipse at center, transparent 49%, #6734194f 100%),
+    var(--wheel-fill);
+  box-shadow: inset 0 0 0 2px #ffdf9a65;
+  transform: rotate(var(--wheel-stop));
+}
+.journey-branch-wheel[data-phase='spin'] .journey-wheel-disk {
+  animation: journey-wheel-spin var(--wheel-duration) cubic-bezier(.12,.59,.2,1) both;
+}
+@keyframes journey-wheel-spin { from { transform: rotate(0deg); } to { transform: rotate(var(--wheel-stop)); } }
+
+.journey-wheel-number {
+  position: absolute;
+  color: #281d15;
+  font: 900 clamp(12px, 2.6dvh, 19px)/1 system-ui;
+  text-shadow: 0 1px #ffedb68c;
+}
+.journey-wheel-axle {
+  position: absolute;
+  width: 16%;
+  aspect-ratio: 1;
+  border: 1px solid #6b3c20;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #fff1b6, #cc8b45 53%, #824820);
+  box-shadow: 0 1px 3px #331f14ab;
+}
+.journey-wheel-pointer {
+  position: absolute;
+  top: -7%;
+  left: 50%;
+  width: 19%;
+  height: 25%;
+  transform: translateX(-50%);
+  clip-path: polygon(12% 0, 89% 0, 100% 16%, 50% 100%, 0 16%);
+  background: linear-gradient(100deg, #7d461e, #fff0ad 47%, #d69745 50%, #8f4e29);
+}
+.journey-wheel-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid #dcb7759c;
+  border-radius: 9px;
+  background: #282016f0;
+  color: #fff1cd;
+  font-size: clamp(11px, 1.3vw, 15px);
+  font-weight: 800;
+  text-align: center;
+}
+.journey-wheel-caption i { width: 9px; height: 9px; border-radius: 50%; background: var(--wheel-result); }
+
+.race-menu-wrap { display: contents; }
+.journey-console .race-hud-right > .effect-settings-trigger--hub { position: static; }
+.journey-tools-dock {
+  position: fixed;
+  z-index: 3;
+  right: max(var(--preview-edge), env(safe-area-inset-right));
+  bottom: var(--preview-bottom);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.journey-tools-dock :is(.journey-tool, .race-menu > summary) {
+  display: grid;
+  place-items: center;
+  height: 42px;
+  min-width: 42px;
+  padding: 0 9px;
+  border: 1px solid #d2ae6a;
+  border-radius: 12px;
+  background: var(--preview-button-fill, linear-gradient(155deg, #ffe5a7, #ffc36b));
+  box-shadow: var(--preview-button-shadow, 0 4px 12px #39251156);
+  color: var(--preview-button-ink, #2c2115);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.journey-tool { font: 800 12px/1 system-ui; white-space: nowrap; }
+.journey-tools-dock .race-menu > summary { width: 42px; }
+.journey-tools-dock :is(.journey-tool, .race-menu > summary):focus-visible { outline: 2px solid #fff1c8; outline-offset: 2px; }
+.journey-tools-dock .journey-tool[data-locked] {
+  border-color: #a4a495;
+  background: linear-gradient(155deg, #deded5, #adada3);
+  color: #363932;
+}
+.journey-tools-dock .journey-tool[aria-pressed='true'] { background: #d49344; border-color: #fff0b0; }
+.journey-tools-dock .journey-tool:disabled { opacity: .6; cursor: default; }
+.journey-tools-dock .race-menu-panel { top: auto; bottom: calc(100% + 8px); }
+
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  .lobby-preview[data-stage='race'] {
+    --preview-back-size: 36px;
+    --preview-back-expanded: 94px;
+    --preview-action-width: clamp(145px, 22.6vw, 156px);
+  }
+  .lobby-preview[data-stage='race'] .preview-back-label { font-size: .76rem; }
+  .lobby-preview[data-stage='race'] .preview-journey-region { font-size: clamp(13px, 2.15vw, 17px); }
+  .lobby-preview[data-stage='race'] .preview-roll { min-height: 42px; height: 42px; gap: 6px; font-size: .8rem; }
+  .lobby-preview[data-stage='race'] .preview-roll .die { width: 17px; padding: 3px; }
+
+  .journey-tools-dock { gap: 5px; }
+  .journey-tools-dock :is(.journey-tool, .race-menu > summary) {
+    height: 36px; min-width: 36px; padding-inline: 7px; border-radius: 9px;
+  }
+  .journey-tools-dock .race-menu > summary { width: 36px; }
+  .journey-tool { font-size: 11px; }
+  .journey-tools-dock .race-menu-panel { bottom: calc(100% + 6px); }
+
+  .journey-roll-visuals { width: clamp(82px, 14vw, 132px); height: clamp(124px, 34dvh, 170px); }
+  .journey-roll-visuals .dice-drop { --die-size: clamp(38px, 12dvh, 58px); }
+  .journey-roll-visuals .dice-drop-card { min-width: min(100%, 78px); padding: 5px; }
+  .journey-roll-visuals .dice-drop-card strong { font-size: clamp(17px, 3.1vw, 24px); }
+  .journey-roll-visuals .dice-drop-wait, .journey-roll-visuals .dice-drop-kicker { font-size: 10px; }
+  .journey-branch-wheel { gap: 5px; }
+  .journey-wheel-frame { width: min(88%, clamp(64px, 20dvh, 116px)); }
+  .journey-wheel-caption { padding: 4px 6px; font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journey-branch-wheel[data-phase='spin'] .journey-wheel-disk { animation: none; }
+}

@@ -1,0 +1,45 @@
+.journey-passage {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 25% 15%, #fcf4dc 0%, transparent 49%),
+    radial-gradient(ellipse at 80% 84%, #d4ebef 0%, transparent 54%),
+    linear-gradient(146deg, #b2c7bf, #e6e9d7 46%, #a5c6ce);
+}
+.journey-passage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 20% 68%, #fffdf5a8 0%, transparent 47%),
+    radial-gradient(ellipse at 76% 26%, #f1feffc7 0%, transparent 54%);
+}
+.journey-passage[data-phase='cover'] { animation: journey-fog-in var(--passage-cover) ease-in both; }
+.journey-passage[data-phase='reveal'] { animation: journey-fog-out var(--passage-reveal) ease-out both; }
+@keyframes journey-fog-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes journey-fog-out {
+  0%, 12% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.flat-journey-passage {
+  width: min(76%, 34px);
+  aspect-ratio: 1.2;
+  border-radius: 47% 47% 23% 23%;
+  background:
+    radial-gradient(ellipse at 50% 76%, #233a40 0 23%, transparent 25%),
+    linear-gradient(127deg, #b4c8b0, #517275 77%);
+}
+.flat-tile[data-passage-map='2'] .flat-journey-passage { background:
+  radial-gradient(ellipse at 50% 76%, #233a40 0 23%, transparent 25%),
+  linear-gradient(127deg, #e1f4fa, #638b9e 77%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journey-passage { display: none; }
+}

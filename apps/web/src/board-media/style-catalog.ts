@@ -11,10 +11,10 @@ export const boardThemes = {
     tiles: { NORMAL: '#b48a57', BOOST: '#47a69a', TRAP: '#b75348', COIN: '#ddad4d', MYSTERY: '#a88dc0' },
   },
   forest: {
-    name: 'Rừng Cổ Tích', mood: 'Rừng rêu, hồ xanh và đền cổ',
-    mist: '#274b3b', sky: '#111d1b', rim: '#4f8067', earth: '#233a31', path: '#749277',
-    ambient: '#e1f4d4', sun: '#fff2c4', prop: '#45916d', detail: '#82c79b',
-    tiles: { NORMAL: '#527b60', BOOST: '#35acaa', TRAP: '#c07869', COIN: '#daa74c', MYSTERY: '#9e86c7' },
+    name: 'Rừng Cổ Tích', mood: 'Đảo nổi xanh mát, nhà gỗ, dòng suối và hang đá',
+    mist: '#69a7aa', sky: '#396f77', rim: '#6ca643', earth: '#4b413d', path: '#b89766',
+    ambient: '#f1f9e6', sun: '#fff4d4', prop: '#4b8a42', detail: '#9fd865',
+    tiles: { NORMAL: '#74ab47', BOOST: '#35acaa', TRAP: '#d6533c', COIN: '#e5b148', MYSTERY: '#9e86c7' },
   },
   frost: {
     name: 'Vương Quốc Băng', mood: 'Sống núi băng và cầu qua vực',
@@ -82,6 +82,8 @@ const boardPalettes = {
 const dicePalettes = {
   'dice-classic': { primary: '#ffbf69', accent: '#332719' },
   'dice-midnight': { primary: '#4e3a80', accent: '#f3e9ff' },
+  'dice-emerald': { primary: '#28866c', accent: '#e7ffe4' },
+  'dice-royal': { primary: '#274a97', accent: '#ffe5a3' },
 } as const;
 const courseKey = 'dice-rush:course:v1';
 const has = (record: object, key: unknown): key is string => typeof key === 'string' && Object.prototype.hasOwnProperty.call(record, key);

@@ -27,6 +27,7 @@ export type Queue = { status: 'IDLE' | 'QUEUED' | 'MATCHED'; joinedAt: number | 
 export type RoomAck = { ok: true; room: Room; playerId?: string; snapshot?: GameSnapshot } | { ok: false; code?: string };
 
 const errors: Record<string, string> = {
+  INVALID_ROOM_CODE: 'Mã phòng không hợp lệ.',
   ROOM_NOT_FOUND: 'Không tìm thấy phòng có mã này.',
   ROOM_FULL: 'Phòng đã đủ người.',
   ROOM_CLOSED: 'Phòng đã đóng.',

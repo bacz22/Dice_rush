@@ -102,6 +102,10 @@ Tính lượt người chơi đã bắt đầu, gồm auto-roll và lượt về
 
 **Ca nghiệm thu** — 14 lượt và 2 `runCoins` cho 3 sao, 15 lượt và 2 coin cho 1 sao. Thắng 3 sao ở 14 lượt, thắng lại 2 sao ở 12 lượt thì best là 3 sao và 12 lượt. Retry hoàn tất trận giữ nguyên Gold/XP đã nhận.
 
+### Hành trình Adventure từ sảnh
+
+Thung lũng Xanh và Vương quốc Băng thuộc cùng một hành trình được lưu trên server. Giao diện chỉ dựng bàn của vùng hiện tại. Lối đèo ở cuối thung lũng che điểm chuyển cảnh, rồi mở ra đầu vùng băng. Lối đèo không thêm ô chơi hoặc tiêu thêm bước. Nếu còn bước trong lượt, quân cờ đi tiếp ngay ở vùng mới. Phần thưởng qua vùng do server ghi một lần và lưu cùng tiến trình. Tải lại giữ vùng và vị trí đã lưu. Chỉ đích cuối Vương quốc Băng mở kết quả hành trình.
+
 ## D08 · Energy
 
 GDD §7.2, §11.2, §12. **Giả thuyết playtest** — tài khoản mới có 10 Energy, tối đa 10, mỗi lần bắt đầu stage mất 1, hồi 1 mỗi 20 phút theo giờ server. Dưới cap, bảo toàn phần thời gian lẻ; khi chạm cap, bỏ thời gian dư. Tiêu từ trạng thái đầy bắt đầu chu kỳ hồi mới. Áp dụng hồi đã đến hạn trước khi kiểm tra đủ Energy. Multiplayer không tiêu Energy.
@@ -137,7 +141,7 @@ GDD §4.2–4.3, §15.1. Giữ Double ở D03, thêm **Shield Dice**. Trận MVP
 
 ## D12 · Tiêu chí closed beta
 
-GDD §8, §15.4, §16, §17.4. Ma trận mục tiêu gồm Chrome, Edge và Firefox trên Windows, Safari trên macOS, Chrome trên Android thật và Safari trên iPhone thật. Dùng bản stable tại ngày kiểm thử, ghi OS/trình duyệt/model; mobile chạy dọc và ngang. Mỗi nhóm chạy ít nhất một luồng Adventure hoàn chỉnh và một luồng Multiplayer có reconnect.
+GDD §8, §15.4, §16, §17.4. Ma trận mục tiêu gồm Chrome, Edge và Firefox trên Windows, Safari trên macOS, Chrome trên Android thật và Safari trên iPhone thật. Dùng bản stable tại ngày kiểm thử, ghi OS, trình duyệt và model. Thiết bị cảm ứng ở tư thế dọc có thể đăng nhập và sẽ thấy lời nhắc xoay ngang khi vào game. Khi xoay dọc giữa trận, game chặn thao tác và vòng đời trận vẫn theo giờ server. Xoay ngang để tiếp tục. Mỗi nhóm chạy ít nhất một luồng Adventure hoàn chỉnh và một luồng Multiplayer có reconnect.
 
 | Hạng mục | Ngưỡng nghiệm thu thử nghiệm |
 | --- | --- |

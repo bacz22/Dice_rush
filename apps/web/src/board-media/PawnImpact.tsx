@@ -10,16 +10,16 @@ export const pawnSignature = {
   comet: { name: 'Vệt Sao Chổi', color: '#ddd0ff', rim: '#ae81ff', symbol: 'm22 2 2.2 6.8L31 11l-6.8 2.2L22 20l-2.2-6.8L13 11l6.8-2.2ZM14 17 3 28m17-6-6 6M9 13l-6 6' },
 } satisfies Record<PawnShape, { name: string; color: string; rim: string; symbol: string }>;
 
-type Props = { shape: PawnShape; kind: ImpactKind; demo?: boolean };
+type Props = { shape: PawnShape; kind: ImpactKind; demo?: boolean; playbackRate?: number };
 const directions = [-158, -135, -112, -87, -62, -39, -15, 16, 42, 86, 139, 166];
 
-export function PawnImpact({ shape, kind, demo = false }: Props) {
+export function PawnImpact({ shape, kind, demo = false, playbackRate = 1 }: Props) {
   const signature = pawnSignature[shape];
   const size = kind === 'MYSTERY' || kind === 'SHIELD' ? 1.12 : 1;
   return <span className="pawn-impact" data-pawn-impact={shape} data-pawn-impact-kind={kind} data-pawn-impact-demo={demo}
     aria-hidden="true" style={{
       '--sig': signature.color, '--sig-rim': signature.rim, '--tile-tone': impactStyle[kind].color,
-      '--sig-time': `${impactStyle[kind].lifetime}ms`, '--sig-scale': size, '--sig-delay': demo ? '210ms' : '0ms',
+      '--sig-time': `${impactStyle[kind].lifetime / playbackRate}ms`, '--sig-scale': size, '--sig-delay': demo ? '210ms' : '0ms',
     } as CSSProperties}>
     <svg className="pawn-impact-seal" viewBox="0 0 120 84" focusable="false">
       <ellipse className="pawn-impact-outer" cx="60" cy="46" rx="55" ry="30" />
@@ -30,7 +30,7 @@ export function PawnImpact({ shape, kind, demo = false }: Props) {
     </svg>
     <svg className="pawn-impact-crest" viewBox="0 0 32 32" focusable="false"><path d={signature.symbol} /></svg>
     {directions.map((angle, i) => <span key={angle} className="pawn-impact-particle" style={{
-      '--sig-angle': `${angle}deg`, '--sig-lag': `${(i % 4) * 25}ms`,
+      '--sig-angle': `${angle}deg`, '--sig-lag': `${(i % 4) * 25 / playbackRate}ms`,
       '--sig-x': `${(i % 6 - 2.5) * 13}px`, '--sig-y': `${-(44 + (i * 19) % 64)}px`,
       '--sig-distance': `${47 + (i * 11) % 32}px`,
     } as CSSProperties}>

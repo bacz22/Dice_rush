@@ -3,6 +3,52 @@ import { signIn, signedRace } from './signed-race';
 import { impactStyle } from '../apps/web/src/board-media/tile-impacts';
 import type { GameEvent, GameSnapshot } from '../packages/shared-types/src/index';
 
+test('crossing a trap leaves it idle', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await signedRace(page, 'standard');
+  const board = page.locator('.board-render');
+  await expect(board.locator('canvas')).toBeVisible();
+  // A doubled four crosses s1 on the detour and ends at n7.
+  const observedTrap = await board.evaluateHandle((root) => {
+    const state = { seen: false };
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof HTMLElement && (node.dataset.tileImpact === 'TRAP' || node.querySelector('[data-tile-impact="TRAP"]'))) {
+          state.seen = true;
+        }
+      }
+    }).observe(root, { childList: true, subtree: true });
+    return state;
+  });
+  await page.getByTestId('roll-double').click();
+  await page.getByTestId('path-choice-n3-s0').click({ timeout: 8000 });
+  await expect(page.getByTestId('pawn-player')).toHaveAttribute('data-node-id', 'n7');
+  await expect(page.getByTestId('roll-normal')).toBeEnabled();
+  expect(await observedTrap.evaluate(({ seen }) => seen)).toBe(false);
+  await observedTrap.dispose();
+});
+
+test('a trap starts when the pawn lands on it', async ({ page }, info) => {
+  await page.setViewportSize({ width: 960, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signedRace(page, 'standard');
+  const roll = page.getByTestId('roll-normal');
+  const board = page.locator('.board-render');
+  const trap = board.locator('[data-tile-impact="TRAP"][data-impact-node="s1"]');
+  // Reach s0 before enabling the full landing animation for the next roll.
+  await roll.click();
+  await page.getByTestId('path-choice-n3-s0').click({ timeout: 8000 });
+  await expect(page.getByTestId('pawn-player')).toHaveAttribute('data-node-id', 's0');
+  await expect(roll).toBeEnabled();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await roll.click();
+  await expect(trap).toHaveCount(0);
+  await expect(trap).toBeAttached();
+  await expect(trap).toHaveText('Dính bẫy');
+  await board.screenshot({ path: info.outputPath('vortex-landing.jpg'), type: 'jpeg' });
+  await expect(trap).toHaveCount(0);
+});
+
 for (const flat of [false, true]) {
   test(`the ${flat ? '2D' : '3D'} board shows coin impact at the real landing tile`, async ({ page }, info) => {
     // Hold the on-screen coin for the screenshot without changing when it triggers.

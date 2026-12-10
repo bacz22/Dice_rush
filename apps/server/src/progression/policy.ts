@@ -5,11 +5,19 @@ export const quests = [
   { id: 'win-2', name: 'Thắng hai trận Adventure', description: 'Về đích ở hai trận riêng biệt trong Adventure.', target: 2, rewardGold: 50 },
 ] as const;
 
-export type QuestId = typeof quests[number]['id'];
+export const weeklyQuests = [
+  { id: 'weekly-roll-60', name: 'Tung xúc xắc 60 lần', description: 'Chủ động tung xúc xắc trong Adventure trong tuần này.', target: 60, rewardGold: 75 },
+] as const;
 
-export function questPeriod(now: Date) {
-  const periodId = now.toISOString().slice(0, 10);
-  const resetAt = new Date(Math.floor(now.getTime() / dayMs) * dayMs + dayMs).toISOString();
+export type QuestPeriod = 'daily' | 'weekly';
+export type QuestId = (typeof quests | typeof weeklyQuests)[number]['id'];
+
+export function questPeriod(now: Date, period: QuestPeriod = 'daily') {
+  const dayStart = Math.floor(now.getTime() / dayMs) * dayMs;
+  const daysSinceMonday = (now.getUTCDay() + 6) % 7;
+  const start = period === 'weekly' ? dayStart - daysSinceMonday * dayMs : dayStart;
+  const periodId = new Date(start).toISOString().slice(0, 10);
+  const resetAt = new Date(start + (period === 'weekly' ? 7 : 1) * dayMs).toISOString();
   return { periodId, resetAt };
 }
 

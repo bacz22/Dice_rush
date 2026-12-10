@@ -239,9 +239,10 @@ export class MultiplayerGateway implements OnModuleDestroy {
         return [this.trackDisconnect(socket, view, closingIds)];
       }));
       this.io = undefined;
-      io.disconnectSockets(true);
+      // close() ends local transports. A broadcast disconnect would also evict peers on other instances.
       await io.close();
     }
-    for (const client of this.redis) client.disconnect();
+    // The adapter queues unsubscribe commands when it closes. Let Redis acknowledge them before teardown.
+    await Promise.all(this.redis.splice(0).map((client) => client.quit().catch(() => client.disconnect())));
   }
 }

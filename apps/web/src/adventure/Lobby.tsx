@@ -1,33 +1,34 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
-import type { Inventory, Profile } from './types';
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { MapCover } from '../board-media/CosmeticPreview';
-import { boardThemes, equippedAppearance, pawnSkins, themeForBoard, type PawnSkinId } from '../board-media/style-catalog';
 import { PawnPortrait } from '../board-media/PawnPortrait';
+import { boardThemes, equippedAppearance, pawnSkins, themeForBoard, type PawnSkinId } from '../board-media/style-catalog';
+import { HubIcon } from './HubMenu';
+import type { Inventory } from './types';
 
 const BoardSkinScene = lazy(() => import('../board-media/MapSkinPreview').then(({ BoardSkinScene }) => ({ default: BoardSkinScene })));
 
-export function Lobby({ profile, inventory, adventure, collection, continues }: {
-  profile: Profile; inventory?: Inventory; adventure: () => void; collection: () => void; continues: boolean;
+export function Lobby({
+  choosingMode, inventory, activeStage, busy, hasQuestReward, accountControls, feedback,
+  chooseMode, closeMode, adventure, resume, collection, shop, quests, achievements,
+}: {
+  choosingMode: boolean; inventory?: Inventory; activeStage?: string; busy: boolean; hasQuestReward: boolean;
+  accountControls: ReactNode; feedback: ReactNode;
+  chooseMode: () => void; closeMode: () => void; adventure: () => void; resume: () => void;
+  collection: () => void; shop: () => void; quests: () => void; achievements: () => void;
 }) {
-  const [picking, setPicking] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const wasChoosingMode = useRef(choosingMode);
   const equipment = equippedAppearance(inventory?.equipped);
   const pawn = pawnSkins[equipment.pawn?.id as PawnSkinId] ?? pawnSkins['pawn-classic'];
   const board = equipment.board!;
   const theme = boardThemes[themeForBoard(board.id)];
 
   useLayoutEffect(() => {
-    const panel = dialog.current;
-    if (!picking || !panel) return;
-    panel.showModal();
-    return () => panel.close();
-  }, [picking]);
+    if (!choosingMode && wasChoosingMode.current) opener.current?.focus({ preventScroll: true });
+    wasChoosingMode.current = choosingMode;
+  }, [choosingMode]);
 
-  function closePicker() {
-    setPicking(false);
-    window.requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
-  }
+  if (choosingMode) return <ModeScreen back={closeMode} adventure={adventure} accountControls={accountControls} feedback={feedback} />;
 
   return <section className="game-lobby" data-testid="game-lobby" aria-labelledby="lobby-title">
     <div className="lobby-world" aria-hidden="true">
@@ -35,54 +36,89 @@ export function Lobby({ profile, inventory, adventure, collection, continues }: 
         <BoardSkinScene id={board.id} colors={board} decorative />
       </Suspense>
     </div>
-    <div className="lobby-world-caption"><i aria-hidden="true" />{theme.name}</div>
-    <div className="lobby-deck">
-      <div className="lobby-intro">
-        <p className="hub-kicker">Sảnh chính</p>
-        <h1 id="lobby-title">Chào, {profile.displayName}</h1>
-        <p>Sẵn sàng cho một đường đua mới?</p>
-        <button type="button" className="lobby-outfit" onClick={collection} data-testid="race-loadout" data-pawn={pawn.id} data-board={board.id} aria-label="Xem bộ trang bị">
-          <PawnPortrait {...pawn} />
-          <span><small>{inventory ? 'Đang trang bị' : 'Bộ khởi đầu'}</small><strong>{pawn.name}</strong></span>
-          <span className="lobby-outfit-arrow" aria-hidden="true">›</span>
+    {accountControls}
+    <div className="lobby-menu">
+      <h1 id="lobby-title">Dice <span>Rush</span></h1>
+      {feedback}
+      <nav className="lobby-actions-menu" aria-label="Menu chính">
+        <button type="button" ref={opener} className="lobby-play-cta" data-testid="lobby-mode-open" onClick={chooseMode}>
+          <span className="lobby-play-icon" aria-hidden="true">▶</span>
+          <strong>Chơi</strong>
+          <span className="lobby-arrow" aria-hidden="true">›</span>
         </button>
-      </div>
-      <button type="button" ref={opener} className="lobby-play-cta" data-testid="lobby-mode-open" aria-haspopup="dialog"
-        aria-expanded={picking} onClick={() => setPicking(true)}>
-        <span className="lobby-play-icon" aria-hidden="true">▶</span>
-        <span><strong>Chọn chế độ</strong><small>Bắt đầu chơi</small></span>
-        <span className="lobby-play-arrow" aria-hidden="true">›</span>
-      </button>
-    </div>
-    {picking && <dialog ref={dialog} className="lobby-picker" data-testid="lobby-mode-picker" aria-labelledby="lobby-picker-title"
-      onCancel={(event) => { event.preventDefault(); closePicker(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) closePicker(); }}>
-      <div className="lobby-picker-panel">
-        <header>
-          <div><p className="hub-kicker">Phòng chờ</p><h2 id="lobby-picker-title">Chọn chế độ</h2></div>
-          <button type="button" className="quiet lobby-picker-close" autoFocus onClick={closePicker} aria-label="Đóng chọn chế độ">×</button>
-        </header>
-        <div className="lobby-mode-grid">
-          <article className="lobby-mode lobby-mode-bot">
-            <div className="lobby-mode-icon" aria-hidden="true">⚄</div>
-            <div className="lobby-mode-content"><p className="hub-kicker">Không tốn năng lượng</p><h3>Đấu với bot</h3><p>Chơi một mình và chọn độ dài đường đua.</p>
-              <div className="lobby-mode-actions"><a href="/play?course=standard" className="primary" data-testid="lobby-play-short">Đua đường ngắn</a><a href="/play?course=expedition" className="secondary" data-testid="lobby-play-long">Đường dài</a></div>
+        {activeStage && <button type="button" className="lobby-resume" data-testid="lobby-resume" disabled={busy} onClick={resume}>
+          <HubIcon name="adventure" />
+          <span><strong>Tiếp tục hành trình</strong><small>{activeStage}</small></span>
+          <span className="lobby-arrow" aria-hidden="true">›</span>
+        </button>}
+        <div className="lobby-utilities">
+          <button type="button" data-testid="nav-collection" onClick={collection}><HubIcon name="collection" />Túi đồ</button>
+          <button type="button" data-testid="nav-shop" onClick={shop}><HubIcon name="shop" />Cửa hàng</button>
+          <details className="lobby-progress">
+            <summary data-testid="lobby-progress"><HubIcon name="quests" />Tiến độ
+              {hasQuestReward && <span className="lobby-reward-dot" role="img" aria-label="Có thưởng chờ nhận" />}
+            </summary>
+            <div className="lobby-progress-links">
+              <button type="button" data-testid="nav-quests" onClick={quests}><HubIcon name="quests" />Nhiệm vụ</button>
+              <button type="button" data-testid="nav-achievements" onClick={achievements}><HubIcon name="achievements" />Thành tựu</button>
             </div>
-          </article>
-          <article className="lobby-mode lobby-mode-adventure">
-            <div className="lobby-mode-icon" aria-hidden="true">✦</div>
-            <div className="lobby-mode-content"><p className="hub-kicker">Chiến dịch</p><h3>Adventure</h3><p>Thu thập sao, mở chặng và nhận thưởng.</p>
-              <div className="lobby-mode-actions"><button type="button" className="secondary" onClick={() => { setPicking(false); adventure(); }} data-testid="lobby-adventure">{continues ? 'Tiếp tục hành trình' : 'Khám phá các chặng'}</button></div>
-            </div>
-          </article>
-          <article className="lobby-mode lobby-mode-multiplayer">
-            <div className="lobby-mode-icon" aria-hidden="true">⚑</div>
-            <div className="lobby-mode-content"><p className="hub-kicker">2–4 tay đua</p><h3>Nhiều người</h3><p>Tạo phòng cùng bạn hoặc ghép trận nhanh.</p>
-              <div className="lobby-mode-actions"><a href="/multiplayer" className="secondary" data-testid="lobby-multiplayer">Vào phòng đua</a></div>
-            </div>
-          </article>
+          </details>
         </div>
+      </nav>
+    </div>
+    <button type="button" className="lobby-outfit" onClick={collection} data-testid="race-loadout" data-pawn={pawn.id} data-board={board.id}>
+      <PawnPortrait {...pawn} />
+      <span><small>{theme.name}</small><strong>{pawn.name}</strong></span>
+      <span className="lobby-outfit-edit">Đổi trang bị <span aria-hidden="true">›</span></span>
+    </button>
+  </section>;
+}
+
+function ModeScreen({ back, adventure, accountControls, feedback }: {
+  back: () => void; adventure: () => void; accountControls: ReactNode; feedback: ReactNode;
+}) {
+  const [botOpen, setBotOpen] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const coursesId = useId();
+
+  useLayoutEffect(() => title.current?.focus({ preventScroll: true }), []);
+
+  return <section className="lobby-mode-screen" data-testid="lobby-mode-screen" aria-labelledby="lobby-mode-title">
+    {accountControls}
+    <div className="lobby-mode-inner">
+      <button type="button" className="lobby-mode-back quiet" data-testid="lobby-mode-back" onClick={back}>
+        <span aria-hidden="true">←</span> Menu chính
+      </button>
+      <h1 id="lobby-mode-title" ref={title} tabIndex={-1}>Chọn chế độ</h1>
+      {feedback}
+      <div className="lobby-mode-grid">
+        <article className="lobby-mode lobby-mode-bot">
+          <button type="button" className="lobby-mode-choice" data-testid="lobby-bot" aria-expanded={botOpen} aria-controls={coursesId}
+            onClick={() => setBotOpen((open) => !open)}>
+            <span className="lobby-mode-art" aria-hidden="true"><MapCover id="board-ember" /><span>⚄</span></span>
+            <span className="lobby-mode-copy"><strong>Đấu với bot</strong><small>Một người chơi · Không tốn năng lượng</small></span>
+            <span className="lobby-mode-arrow" aria-hidden="true">{botOpen ? '−' : '+'}</span>
+          </button>
+          <div id={coursesId} className="lobby-mode-courses" hidden={!botOpen}>
+            <a href="/play?course=standard" className="primary" data-testid="lobby-play-short">Đường ngắn</a>
+            <a href="/play?course=expedition" className="secondary" data-testid="lobby-play-long">Đường dài</a>
+          </div>
+        </article>
+        <article className="lobby-mode lobby-mode-adventure">
+          <button type="button" className="lobby-mode-choice" data-testid="lobby-adventure" onClick={adventure}>
+            <span className="lobby-mode-art" aria-hidden="true"><MapCover id="board-classic" /><HubIcon name="adventure" /></span>
+            <span className="lobby-mode-copy"><strong>Adventure</strong><small>Vượt chặng và thu thập sao</small></span>
+            <span className="lobby-mode-arrow" aria-hidden="true">›</span>
+          </button>
+        </article>
+        <article className="lobby-mode lobby-mode-multiplayer">
+          <a href="/pvp" className="lobby-mode-choice" data-testid="lobby-multiplayer">
+            <span className="lobby-mode-art" aria-hidden="true"><MapCover id="board-frost" /><HubIcon name="multiplayer" /></span>
+            <span className="lobby-mode-copy"><strong>Nhiều người</strong><small>Ghép nhanh hoặc lập phòng với bạn</small></span>
+            <span className="lobby-mode-arrow" aria-hidden="true">›</span>
+          </a>
+        </article>
       </div>
-    </dialog>}
+    </div>
   </section>;
 }

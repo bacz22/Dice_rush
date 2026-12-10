@@ -14,7 +14,7 @@ for (const viewport of [{ width: 1898, height: 958 }, { width: 390, height: 844 
     expect((await roll.boundingBox())!.y).toBeGreaterThan(viewport.height - 160);
     const utility = page.locator('.race-utility');
     await expect(utility.getByRole('link', { name: /Sảnh/ })).toBeVisible();
-    await expect(utility.getByTestId('game-audio-toggle')).toBeVisible();
+    await expect(page.getByTestId('effect-settings-open')).toBeInViewport({ ratio: 1 });
     expect((await utility.boundingBox())!.x).toBeLessThan(30);
     expect((await utility.boundingBox())!.y).toBeLessThan(30);
     await expect(page.getByRole('button', { name: /Phóng to bản đồ|Thu nhỏ bản đồ/ })).toHaveCount(0);

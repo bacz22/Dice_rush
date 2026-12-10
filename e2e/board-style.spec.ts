@@ -9,10 +9,11 @@ test('a new account has the starter loadout and browser preferences cannot unloc
   await page.goto('/');
   await expect(page.getByTestId('race-loadout')).toHaveAttribute('data-board', 'board-classic');
   await expect(page.getByTestId('race-loadout')).toHaveAttribute('data-pawn', 'pawn-classic');
+  await page.getByTestId('lobby-mode-open').click();
   await expect(page.getByTestId('nav-shop')).toBeVisible();
   await expect(page.getByTestId(/^map-theme-|^pawn-style-/)).toHaveCount(0);
-  await page.getByTestId('lobby-mode-open').click();
-  await page.getByTestId('lobby-play-long').click();
+  await page.getByTestId('lobby-bot').click();
+  await page.getByTestId('pve-mode-chaos').click();
   const race = page.locator('[data-board-id]');
   await expect(race).toHaveAttribute('data-map-theme', 'forest');
   await expect(page.getByTestId('pawn-player')).toHaveAttribute('data-pawn-skin', 'pawn-classic');

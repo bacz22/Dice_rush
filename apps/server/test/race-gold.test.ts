@@ -62,7 +62,7 @@ describe.skipIf(!dbUrl)('server-owned race gold and cosmetics', () => {
     return { id: profile.id, bearer: `Bearer ${accessToken}`, auth };
   }
 
-  it('auto-credits a real solo finish once, then buys and equips locked cosmetics with the same wallet', async () => {
+  it('auto-credits a bot race finish once, then buys and equips locked cosmetics with the same wallet', async () => {
     const player = await account();
     const outsider = await account();
     const inventory = new InventoryService(db);

@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { openRaceMenu } from './race-menu';
 import { signIn } from './signed-race';
 
 test('skin samples show different animated effects, anchored to the volcano where applicable', async ({ page }, info) => {
   await signIn(page);
   await page.goto('/adventure?view=shop');
-  await page.getByTestId('shop-group-board').click();
   for (const [id, kind, animation, accent] of [
     ['board-sandstone', 'clouds', 'atmo-cloud', 'flock'],
     ['board-frost', 'snow', 'atmo-snow', 'aurora'],
@@ -46,23 +44,35 @@ test('skin samples show different animated effects, anchored to the volcano wher
   await expect(page.locator('[data-atmosphere]')).toBeHidden();
 });
 
-test('theme effects are cosmetic, do not block rolls, and may be switched off', async ({ page }) => {
+test('race effect quality controls decorative density without blocking rolls', async ({ page }) => {
   await signIn(page);
   await page.goto('/play?course=standard');
   const layer = page.locator('[data-atmosphere="fireflies"]');
   await expect(layer.locator('i').first()).toHaveCSS('animation-name', 'atmo-rise');
   await expect(layer.locator('[data-atmo-accent="sunbeams"] span').first()).toHaveCSS('animation-name', 'atmo-sunbeam');
-  await openRaceMenu(page);
-  const toggle = page.getByTestId('board-atmosphere-toggle');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await toggle.click();
+  const particles = layer.locator('.atmo-particle');
+  const highCount = await particles.count();
+  const settings = page.getByTestId('effect-settings-open');
+  const panel = page.getByRole('dialog', { name: 'Cài đặt hiệu ứng' });
+  const quality = panel.getByRole('slider', { name: 'Đồ họa', exact: true });
+  await settings.click();
+  await expect(quality).toHaveAttribute('aria-valuetext', 'Cao');
+  await quality.press('ArrowLeft');
+  await expect(quality).toHaveAttribute('aria-valuetext', 'Trung');
+  await expect.poll(() => particles.count()).toBeLessThan(highCount);
+  expect(await particles.count()).toBeGreaterThan(0);
+  await quality.press('Home');
   await expect(layer).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId('roll-normal')).toBeEnabled();
   await expect(layer).toHaveCount(0);
-  await openRaceMenu(page);
-  await toggle.click();
+  await settings.click();
+  await expect(quality).toHaveAttribute('aria-valuetext', 'Thấp');
+  await quality.press('End');
+  await panel.getByRole('button', { name: 'Đóng cài đặt' }).click();
   await expect(layer).toBeVisible();
+  const command = page.waitForResponse((response) => response.request().method() === 'POST' &&
+    /\/api\/demo\/matches\/[^/]+\/commands$/.test(new URL(response.url()).pathname));
   await page.getByTestId('roll-normal').click();
-  await expect(page.getByTestId('dice-drop-result')).toHaveText('4');
+  expect(await (await command).json()).toMatchObject({ ok: true });
 });

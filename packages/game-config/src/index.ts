@@ -1,6 +1,7 @@
 import { raceSketches, type RaceLength, type RacePoint, type RaceTheme, tileKinds, type Board, type BoardEdge, type BoardNode, type BoardTileConfig, type TileKind } from '@dice-rush/shared-types';
 
 export { createProceduralRaceBoard, proceduralRaceVersion, proceduralRaceTurnLimit } from './procedural-race';
+export { createJourneyBoard } from './journey';
 
 export const defaultTileConfig = {
   boostSteps: 2,
@@ -19,6 +20,7 @@ export function validateBoard(board: Board): void {
   if (board.nodes.some((node) => !node.id || !Number.isFinite(node.x) || !Number.isFinite(node.y) || !tileKinds.includes(node.tile))) {
     throw new Error('Invalid node coordinates, ID, or tile');
   }
+  if (board.nodes.some((node) => node.dicePickup && node.tile !== 'NORMAL')) throw new Error('Dice pickups require Normal tiles');
   if (nodes.get(board.startNodeId)?.tile !== 'NORMAL' || nodes.get(board.finishNodeId)?.tile !== 'NORMAL') {
     throw new Error('Start and finish must be Normal tiles');
   }

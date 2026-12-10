@@ -82,6 +82,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@dice-rush/game-config':
+        specifier: workspace:*
+        version: link:../../packages/game-config
       '@dice-rush/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types

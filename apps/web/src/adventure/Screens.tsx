@@ -1,9 +1,13 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Dice } from '../GameView';
 import { errorMessage, RequestError } from '../api';
 import { slots } from './flow';
 import { HubIcon, HubMenuTitle } from './HubMenu';
 import { CosmeticPreview, MapCover } from '../board-media/CosmeticPreview';
-import type { Achievement, Cosmetic, Inventory, Profile, QuestList, Stage, World } from './types';
+import { PawnPortrait } from '../board-media/PawnPortrait';
+import { pawnShape } from '../board-media/style-catalog';
+import type { Achievement, Cosmetic, Inventory, QuestCycle, QuestList, Stage, World } from './types';
+import './achievement-dialog.css';
 
 export function SectionTitle({ eyebrow, title, children }: { eyebrow?: string; title: string; children?: ReactNode }) {
   return <header className="hub-heading">
@@ -17,10 +21,25 @@ export function Stars({ count }: { count: number }) {
   return <span className="star-line" aria-label={`${count} trên 3 sao`}>{'★'.repeat(count)}<span>{'☆'.repeat(3 - count)}</span></span>;
 }
 
-export function AuthScreen({ login, register }: {
+type AuthPanelProps = {
   login: (values: { email: string; password: string }) => Promise<void>;
   register: (values: { email: string; password: string; displayName: string }) => Promise<unknown>;
-}) {
+};
+
+export function AuthScreen(props: AuthPanelProps) {
+  return <main id="hub-main" className="auth-layout">
+    <section className="auth-art auth-art-game">
+      <div className="route-decoration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
+      <SectionTitle eyebrow="Dice Rush · Đua cờ theo lượt" title="Mỗi ván, một đường đua.">
+        Tung xúc xắc, chọn lối rẽ và về đích để kiếm vàng. Tạo tài khoản để lưu tiến độ và bộ skin của bạn.
+      </SectionTitle>
+      <MapCover id="board-classic" />
+    </section>
+    <AuthPanel {...props} />
+  </main>;
+}
+
+export function AuthPanel({ login, register }: AuthPanelProps) {
   const [registering, setRegistering] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,15 +78,7 @@ export function AuthScreen({ login, register }: {
     }
   }
 
-  return <main id="hub-main" className="auth-layout">
-    <section className="auth-art auth-art-game">
-      <div className="route-decoration" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
-      <SectionTitle eyebrow="Dice Rush · Đua cờ theo lượt" title="Mỗi ván, một đường đua.">
-        Tung xúc xắc, chọn lối rẽ và về đích để kiếm vàng. Tạo tài khoản để lưu tiến độ và bộ skin của bạn.
-      </SectionTitle>
-      <MapCover id="board-classic" />
-    </section>
-    <section className="auth-panel" aria-label="Tài khoản Dice Rush">
+  return <section className="auth-panel" aria-label="Tài khoản Dice Rush">
       <div className="auth-tabs" aria-label="Hành động tài khoản">
         <button type="button" data-testid="auth-login-tab" aria-pressed={!registering} onClick={() => select(false)} disabled={busy}>Đăng nhập</button>
         <button type="button" data-testid="auth-register-tab" aria-pressed={registering} onClick={() => select(true)} disabled={busy}>Đăng ký</button>
@@ -81,77 +92,7 @@ export function AuthScreen({ login, register }: {
         {problem && <p className="notice" role="alert">{problem}</p>}
         <button className="primary" data-testid="auth-submit" disabled={busy}>{busy ? 'Đang xử lý…' : registering ? 'Tạo tài khoản' : 'Đăng nhập'}<span aria-hidden="true">↗</span></button>
       </form>
-    </section>
-  </main>;
-}
-
-export function ProfileDialog({ profile, save, logout, onClose }: {
-  profile: Profile; save: (name: string) => Promise<Profile>; logout: () => Promise<void>; onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const panel = dialog.current;
-    if (!panel) return;
-    panel.showModal();
-    return () => panel.close();
-  }, []);
-  const [name, setName] = useState(profile.displayName);
-  const [status, setStatus] = useState('');
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setStatus('');
-    try {
-      const saved = await save(name.trim());
-      setName(saved.displayName);
-      setFailed(false);
-      setStatus('Đã lưu tên hiển thị.');
-    } catch (error) {
-      setFailed(true);
-      setStatus(errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function signOut() {
-    setBusy(true);
-    setStatus('');
-    try {
-      await logout();
-    } catch (error) {
-      setFailed(true);
-      setStatus(errorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <dialog className="lobby-picker hub-profile-dialog" ref={dialog} aria-labelledby="profile-dialog-title"
-    onCancel={(event) => { event.preventDefault(); onClose(); }}
-    onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="lobby-picker-panel">
-      <header>
-        <div><p className="hub-kicker">Tài khoản</p><h2 id="profile-dialog-title">Hồ sơ</h2></div>
-        <button type="button" autoFocus className="quiet lobby-picker-close" aria-label="Đóng hồ sơ" onClick={onClose}>×</button>
-      </header>
-      <div className="profile-panel">
-      <div className="profile-summary"><div className="profile-mark">{profile.displayName.trim().charAt(0).toUpperCase()}</div><div><h2>{profile.displayName}</h2><p>{profile.email}</p></div></div>
-      <dl className="profile-stats"><div><dt>Cấp độ</dt><dd>{profile.level}</dd></div><div><dt>XP tích lũy</dt><dd>{profile.xp}</dd></div></dl>
-      <form className="hub-form" onSubmit={(event) => void submit(event)}>
-        <label>Tên hiển thị<input data-testid="profile-name" autoComplete="nickname" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={32} required /></label>
-        {status && <p className={failed ? 'notice' : 'success-note'} role={failed ? 'alert' : 'status'}>{status}</p>}
-        <div className="profile-dialog-actions">
-          <button type="button" className="quiet" data-testid="auth-logout" disabled={busy} onClick={() => void signOut()}>Đăng xuất</button>
-          <button className="primary" data-testid="profile-save" disabled={busy || name.trim() === profile.displayName}>Lưu thay đổi</button>
-        </div>
-      </form>
-      </div>
-    </div>
-  </dialog>;
+  </section>;
 }
 
 export function StageList({ worlds, world, selected, chooseWorld, chooseStage }: {
@@ -189,73 +130,108 @@ function Progress({ value, target, label }: { value: number; target: number; lab
   </div>;
 }
 
-export function QuestScreen({ data, busy, claim }: { data: QuestList; busy: boolean; claim: (id: string, periodId: string) => void }) {
+export function QuestScreen({ data, cycle, embedded, busy, claim }: {
+  data: QuestList; cycle: QuestCycle; embedded: boolean; busy: boolean; claim: (id: string, periodId: string) => void;
+}) {
+  const title = cycle === 'daily' ? 'Nhiệm vụ hằng ngày' : 'Nhiệm vụ hằng tuần';
   const reset = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(data.resetAt));
   const claimed = data.quests.filter((quest) => quest.claimedAt !== null).length;
-  return <section className="hub-menu-screen" data-menu-tone="quests">
-    <HubMenuTitle icon="quests" title="Nhiệm vụ hằng ngày" aside={<strong>{claimed}/{data.quests.length} đã nhận</strong>}>
+  return <section className="hub-menu-screen" data-menu-tone="quests" aria-label={title}>
+    {embedded ? <header className="quest-section-heading">
+      <div><h2>{title}</h2><p>Làm mới lúc {reset}</p></div>
+      <span>{claimed}/{data.quests.length} đã nhận</span>
+    </header> : <HubMenuTitle icon="quests" title={title} aside={<strong>{claimed}/{data.quests.length} đã nhận</strong>}>
       Làm mới lúc {reset} theo giờ thiết bị.
-    </HubMenuTitle>
+    </HubMenuTitle>}
     <div className="goal-grid">
       {data.quests.map((quest) => <article className="goal-card" key={quest.id} data-goal-status={quest.claimedAt ? 'done' : quest.canClaim ? 'ready' : 'pending'}>
         <div className="goal-top"><HubIcon name="quests" /><span>{quest.claimedAt ? 'Đã nhận' : quest.canClaim ? 'Có thể nhận' : 'Đang thực hiện'}</span></div>
-        <h2>{quest.name}</h2><p>{quest.description}</p>
+        <h3>{quest.name}</h3><p>{quest.description}</p>
         <Progress value={quest.progress} target={quest.target} label={quest.name} />
         <span className="reward-label">+{quest.rewardGold} vàng</span>
-        <button className="primary" data-testid={`quest-claim-${quest.id}`} onClick={() => claim(quest.id, data.periodId)} disabled={busy || !quest.canClaim}>{quest.claimedAt ? 'Đã nhận thưởng' : 'Nhận thưởng'}</button>
+        <div className="quest-card-actions">
+          <button type="button" className="primary" data-testid={`quest-claim-${quest.id}`} onClick={() => claim(quest.id, data.periodId)} disabled={busy || !quest.canClaim}>{quest.claimedAt ? 'Đã nhận thưởng' : 'Nhận thưởng'}</button>
+          {quest.id === 'win-2' && !quest.canClaim && !quest.claimedAt && <a className="quest-stage-link" href="/adventure?view=map">Chơi theo chặng</a>}
+        </div>
       </article>)}
     </div>
   </section>;
 }
 
-export function AchievementScreen({ data }: { data: Achievement[] }) {
-  const unlocked = data.filter((entry) => entry.unlockedAt).length;
+export function AchievementScreen({ data, embedded = false }: { data: Achievement[]; embedded?: boolean }) {
+  const unlocked = data.filter((entry) => entry.unlockedAt != null).length;
   return <section className="hub-menu-screen" data-menu-tone="achievements">
-    <HubMenuTitle icon="achievements" title="Thành tựu" aside={<strong>{unlocked}/{data.length} đã mở</strong>}>
+    {!embedded && <HubMenuTitle icon="achievements" title="Thành tựu" aside={<strong>{unlocked}/{data.length} đã mở</strong>}>
       Theo dõi những cột mốc đã đạt được trên đường đua.
-    </HubMenuTitle>
-    <div className="goal-grid">
-      {data.map((entry) => <article className="goal-card" key={entry.id} data-goal-status={entry.unlockedAt ? 'done' : 'pending'}>
-        <div className="goal-top"><HubIcon name="achievements" /><span>{entry.unlockedAt ? 'Đã mở' : 'Chưa mở'}</span></div>
-        <h2>{entry.name}</h2><p>{entry.description}</p>
-        <Progress value={entry.progress} target={entry.target} label={entry.name} />
-        <span className="reward-label">+{entry.rewardGold} vàng · {entry.rewardedAt ? 'Đã cộng vào ví' : entry.unlockedAt ? 'Đã mở' : 'Chưa mở'}</span>
-      </article>)}
+    </HubMenuTitle>}
+    <div className="goal-grid achievement-list">
+      {data.map((entry) => {
+        const earned = entry.unlockedAt != null;
+        const credited = entry.rewardedAt != null;
+        const status = earned ? 'Đã mở' : 'Chưa mở';
+        return <article className="goal-card achievement-card" key={entry.id} data-testid={`achievement-card-${entry.id}`} data-goal-status={earned ? 'done' : 'pending'}>
+          <div className="goal-top"><HubIcon name="achievements" /><span>{status}</span></div>
+          <div className="achievement-copy"><h2>{entry.name}</h2><p>{entry.description}</p></div>
+          <Progress value={entry.progress} target={entry.target} label={entry.name} />
+          <span className="reward-label">{embedded ? <>
+            <strong>+{entry.rewardGold} vàng</strong><small>{credited ? 'Đã cộng vào ví' : 'Chưa cộng vào ví'}</small>
+          </> : `+${entry.rewardGold} vàng · ${credited ? 'Đã cộng vào ví' : status}`}</span>
+        </article>;
+      })}
     </div>
   </section>;
 }
 
 const slotLabels = { pawn: 'Quân cờ', dice: 'Xúc xắc', board: 'Skin bản đồ' } as const;
 
-export function CollectionScreen({ inventory, equip, busy }: { inventory: Inventory; equip: (item: Cosmetic) => void; busy: boolean }) {
+export function CollectionScreen({ inventory, equip, busy, onOpenShop }: {
+  inventory: Inventory; equip: (item: Cosmetic) => void; busy: boolean; onOpenShop?: (itemId: string) => void;
+}) {
   const [slot, setSlot] = useState<keyof typeof slotLabels>('pawn');
   const [previewId, setPreviewId] = useState('');
+  const previewPanel = useRef<HTMLElement>(null);
   const visible = inventory.items.filter((item) => item.slot === slot);
   const preview = visible.find(({ id }) => id === previewId) ?? visible.find(({ id }) => id === inventory.equipped[slot]) ?? visible[0];
-  return <section className="hub-menu-screen hub-collection" data-menu-tone="collection">
-    <HubMenuTitle icon="collection" title="Bộ sưu tập" aside={<strong>{inventory.items.filter(({ owned }) => owned).length} đã sở hữu</strong>}>
-      Xem thử và trang bị skin. Thay đổi sẽ áp dụng từ ván tiếp theo.
-    </HubMenuTitle>
-    <div className="collection-tabs" aria-label="Loại vật phẩm">
-      {slots.map((entry) => <button key={entry} className="quiet" aria-pressed={entry === slot} onClick={() => { setSlot(entry); setPreviewId(''); }}>{slotLabels[entry]}</button>)}
+
+  function showPreview() {
+    previewPanel.current?.scrollIntoView({ block: 'start' });
+    previewPanel.current?.focus({ preventScroll: true });
+  }
+
+  return <section className="hub-menu-screen hub-collection">
+    <div className="collection-tabs" role="group" aria-label="Loại vật phẩm">
+      {slots.map((entry) => <button type="button" key={entry} className="quiet" aria-pressed={entry === slot} onClick={() => { setSlot(entry); setPreviewId(''); }}>{slotLabels[entry]}</button>)}
     </div>
-    <div className="collection-layout">
-      {preview && <aside className="cosmetic-preview">
-        <div className="collection-preview-heading"><p className="hub-kicker">Xem trước vật phẩm</p><h2>{preview.name}</h2></div>
+    {preview ? <div className="collection-layout">
+      <ul className="inventory-grid" aria-label={slotLabels[slot]}>
+        {visible.map((item) => {
+          const equipped = inventory.equipped[item.slot] === item.id;
+          const selected = preview.id === item.id;
+          return <li className="inventory-card" key={item.id} data-equipped={equipped}>
+            <button type="button" className="inventory-select" aria-pressed={selected} onClick={() => setPreviewId(item.id)}>
+              <span className="inventory-card-art" data-item-slot={item.slot}>
+                {item.slot === 'pawn' ? <PawnPortrait shape={pawnShape(item.id)} {...item.colors} />
+                  : item.slot === 'board' ? <MapCover id={item.id} /> : <Dice palette={{ id: item.id, ...item.colors }} />}
+                {!item.owned && <small className="inventory-locked">Chưa sở hữu</small>}
+              </span>
+              <strong>{item.name}</strong>
+            </button>
+            {selected && <button type="button" className="inventory-preview-jump" onClick={showPreview}>Xem mẫu 3D</button>}
+            <button type="button" className="quiet inventory-equip" data-testid={`cosmetic-equip-${item.id}`} disabled={busy || equipped || !item.owned} onClick={() => equip(item)}>{equipped ? 'Đã trang bị' : 'Trang bị'}</button>
+          </li>;
+        })}
+      </ul>
+      <aside className="cosmetic-preview" ref={previewPanel} tabIndex={-1} aria-label="Xem trước vật phẩm">
+        <div className="collection-preview-heading"><p className="hub-kicker">Xem trước</p><h2>{preview.name}</h2></div>
         <CosmeticPreview key={preview.id} item={preview} showIdentity={false} />
         <p className="collection-preview-description">{preview.description}</p>
         {!preview.owned && preview.price !== undefined && <a className="quiet cosmetic-shop-link"
-          href={`/adventure?view=shop&item=${encodeURIComponent(preview.id)}`}>Xem trong Cửa hàng · {preview.price} vàng ↗</a>}
-      </aside>}
-      <div className="cosmetic-list">
-        {visible.map((item) => {
-          const equipped = inventory.equipped[item.slot] === item.id;
-          return <article className="cosmetic-row" key={item.id}>
-            <button className="cosmetic-select" aria-pressed={preview?.id === item.id} onClick={() => setPreviewId(item.id)}><i style={{ background: item.colors.primary }} /><span><strong>{item.name}</strong><small>{equipped ? 'Đang trang bị' : item.owned ? 'Đã sở hữu' : 'Chưa sở hữu'}</small></span></button>
-            <button className="quiet" data-testid={`cosmetic-equip-${item.id}`} disabled={busy || equipped || !item.owned} onClick={() => equip(item)}>{equipped ? 'Đã trang bị' : 'Trang bị'}</button>
-          </article>;
-        })}
-      </div>
-    </div>
+          href={`/adventure?view=shop&item=${encodeURIComponent(preview.id)}`} onClick={(event) => {
+            if (!onOpenShop || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            onOpenShop(preview.id);
+          }}>Xem trong Cửa hàng · {preview.price} vàng ↗</a>}
+      </aside>
+    </div> : <p className="inventory-empty">Không có vật phẩm ở mục này.</p>}
   </section>;
 }

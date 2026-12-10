@@ -1,12 +1,12 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Headers, HttpCode, Inject, NotFoundException, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Header, Headers, HttpCode, Inject, NotFoundException, Post } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
 import { AuthService } from '../account/auth.service';
 import { DB, withPlayerLock } from '../database';
 import { shopCosmetics } from '../progression/inventory.service';
 import { changeGold } from '../wallet/wallet.service';
+import { applyShopAction, parseShopRequest, readShopHub, requestIdPattern } from './shop-hub';
 
 const shopReason = 'SHOP_PURCHASE:';
-const requestIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 @Controller('api/v1/shop')
 export class ShopController {
@@ -18,6 +18,22 @@ export class ShopController {
     const owned = await this.db.playerCosmetic.findMany({ where: { playerId }, select: { cosmeticId: true } });
     const ids = new Set(owned.map((row) => row.cosmeticId));
     return { currency: 'GOLD', items: shopCosmetics.map((item) => ({ ...item, owned: ids.has(item.id) })) };
+  }
+
+  @Get('hub')
+  @Header('Cache-Control', 'no-store')
+  async hub(@Headers('authorization') authorization?: string) {
+    const { id } = await this.auth.requirePlayer(authorization);
+    return withPlayerLock(this.db, id, (tx) => readShopHub(tx, id));
+  }
+
+  @Post('actions')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async actions(@Headers('authorization') authorization: string | undefined, @Body() body: unknown) {
+    const { id } = await this.auth.requirePlayer(authorization);
+    const request = parseShopRequest(body);
+    return withPlayerLock(this.db, id, (tx) => applyShopAction(tx, id, request));
   }
 
   @Post('purchase')

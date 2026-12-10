@@ -4,11 +4,10 @@ import type { PrismaClient } from '@prisma/client';
 import { defaultEquipment } from '../progression/inventory.service';
 import { DEMO_RACE_REWARD, raceGold, recentlyRolled } from '../progression/race-gold';
 import { changeGold } from '../wallet/wallet.service';
-import type { CosmeticLoadout } from '@dice-rush/shared-types';
 import { createProceduralRaceBoard, demoTurnLimit, proceduralRaceTurnLimit } from '@dice-rush/game-config';
 import { advanceMatch, createMatch, executeCommand, getSnapshot } from '@dice-rush/game-rules';
 import { parseGameCommand } from '@dice-rush/shared-types';
-import type { Board, CommandErrorCode, GameCommand, GameEventBatch, GameSnapshot, RaceLength, RaceTheme } from '@dice-rush/shared-types';
+import type { Board, CommandErrorCode, CosmeticLoadout, GameCommand, GameEventBatch, GameSnapshot, PveMode, RaceLength, RaceTheme } from '@dice-rush/shared-types';
 
 export interface DemoOptions {
   random?: (maxExclusive: number) => number;
@@ -54,6 +53,10 @@ interface DemoSession {
 }
 
 const HUMAN_ID = 'player';
+const demoBots = {
+  solo: [{ id: 'bot', name: 'Bot', isBot: true }],
+  chaos: [1, 2, 3].map((number) => ({ id: `bot-${number}`, name: `Bot ${number}`, isBot: true })),
+} satisfies Record<PveMode, { id: string; name: string; isBot: boolean }[]>;
 const SESSION_LIFETIME_MS = 60 * 60 * 1_000;
 const SESSION_LIMIT = 256;
 const BATCH_LIMIT = 64;
@@ -81,7 +84,7 @@ export class DemoMatches {
     this.botDelayMs = options.botDelayMs ?? 650;
   }
 
-  create(course: RaceLength = 'standard', theme: RaceTheme = 'canyon', account?: { id: string; cosmetics: CosmeticLoadout }): DemoCreated {
+  create(course: RaceLength = 'standard', theme: RaceTheme = 'canyon', account?: { id: string; cosmetics: CosmeticLoadout }, mode: PveMode = 'solo'): DemoCreated {
     const now = Date.now();
     for (const [id, session] of this.sessions) {
       if (now - session.lastAccess >= SESSION_LIFETIME_MS) this.delete(id, session);
@@ -89,15 +92,17 @@ export class DemoMatches {
     if (this.sessions.size >= SESSION_LIMIT) throw new ServiceUnavailableException('Demo capacity reached');
 
     const matchId = randomUUID();
-    const maxTurns = this.fixtureBoard ? demoTurnLimit(theme, course) : proceduralRaceTurnLimit(course);
+    const length = mode === 'chaos' ? 'expedition' : course;
+    const turnLimit = this.fixtureBoard ? demoTurnLimit(theme, length) : proceduralRaceTurnLimit(length);
+    const maxTurns = turnLimit === undefined || mode === 'solo' ? turnLimit : turnLimit * 2;
     const match = createMatch({
       matchId,
       roomId: randomUUID(),
-      board: (this.fixtureBoard ?? createProceduralRaceBoard)(theme, course, this.createSeed()),
+      board: (this.fixtureBoard ?? createProceduralRaceBoard)(theme, length, this.createSeed()),
       ...(maxTurns !== undefined ? { maxTurns } : {}),
       players: [
         { id: HUMAN_ID, name: 'Bạn', isBot: false },
-        { id: 'bot', name: 'Bot', isBot: true },
+        ...demoBots[mode],
       ],
       now,
     });
@@ -158,7 +163,9 @@ export class DemoMatches {
   }
 
   private present(session: DemoSession): GameSnapshot {
-    return { ...getSnapshot(session.match), cosmeticsByPlayer: { [HUMAN_ID]: session.cosmetics, bot: defaultEquipment } };
+    const snapshot = getSnapshot(session.match);
+    return { ...snapshot, cosmeticsByPlayer: Object.fromEntries(snapshot.state.players.map(({ id, isBot }) =>
+      [id, isBot ? defaultEquipment : session.cosmetics])) };
   }
 
   async reward(matchId: string, accountId: string): Promise<{ gold: number }> {
@@ -221,7 +228,7 @@ export class DemoMatches {
     const { state } = getSnapshot(session.match);
     if (state.deadlineAt === null) {
       if (state.phase === 'FINISHED' && session.accountId) {
-        void this.settle(session).catch(() => this.logger.warn('Solo race gold could not be settled; the result can be retried.'));
+        void this.settle(session).catch(() => this.logger.warn('Demo race gold could not be settled; the result can be retried.'));
       }
       return;
     }

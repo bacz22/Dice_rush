@@ -31,7 +31,11 @@ Adventure có năm stage ở Thung lũng Xanh và năm stage ở Vương quốc 
 
 - Vào `/multiplayer` sau khi đăng nhập. Trong **Phòng riêng**, người tạo chia sẻ mã cho người chơi khác. Khi tất cả đã sẵn sàng, chủ phòng bắt đầu trận. **Ghép trận nhanh** đưa người chơi đủ điều kiện thẳng vào trận. Multiplayer không trừ Energy.
 - Đăng nhập và hoàn thành ván có tham gia để nhận vàng; người thắng nhận nhiều hơn. Khách chơi thử, người bỏ trận hoặc để máy tự chơi không tích vàng. Phần thưởng được ghi một lần cho mỗi trận.
-- Vào **Cửa hàng** để xem mẫu và mua bằng vàng. Sau đó mở **Bộ sưu tập** và bấm **Trang bị**; bộ đang trang bị sẽ dùng ở ván kế tiếp. Skin bản đồ chỉ đổi cảnh trên máy người chơi, không thay tuyến đua chung hay luật chơi. Xem [cách tạo đường đua](docs/procedural-race.md).
+- Vào **Cửa hàng** để xem mẫu và mua bằng vàng. Mở bảng **Túi đồ** ngay trong sảnh hoặc Cửa hàng rồi bấm **Trang bị**. Bộ đang trang bị sẽ dùng ở ván kế tiếp. Skin bản đồ đổi cảnh trên máy người chơi và giữ nguyên luật đua chung. Xem [cách tạo đường đua](docs/procedural-race.md).
+- Cuộn bảng **Cửa hàng** để xem lần lượt Gacha, Tài nguyên, Pass và các skin mua trực tiếp. Liên kết từ Túi đồ mở phần skin và chọn sẵn vật phẩm.
+- Nút **Nhiệm vụ** ở sảnh hiển thị tiến trình hai nhiệm vụ ngày. Bảng nổi chứa cả nhiệm vụ ngày và tuần. Nhiệm vụ tuần thử nghiệm yêu cầu 60 lượt tung thủ công trong Adventure để nhận 75 vàng và làm mới vào thứ Hai lúc 00:00 UTC.
+- **Gacha** có banner Nhân vật và Xúc xắc, giá 150 vàng mỗi lượt hoặc 1.200 vàng cho 10 lượt. Mỗi vật phẩm trong banner có cơ hội bằng nhau. Vật phẩm trùng đổi thành 50 vàng.
+- Bản thử nghiệm cho xem quảng cáo mô phỏng để nhận tối đa 3 xúc xắc mỗi lượt trong giới hạn ví, 3 lượt mỗi ngày UTC. Gói vàng thử cộng 1.200 vàng một lần cho mỗi tài khoản. VIP và Adventure Pass ghi nhận quyền sở hữu mô phỏng. VIP thêm nút tự tung và tốc độ trình diễn ×2 trong Adventure. Pass hiện lưu quyền sở hữu.
 - Một server cục bộ có thể chạy Multiplayer với PostgreSQL dù Redis chưa chạy. Khi dùng nhiều server, bật `MULTIPLAYER_REQUIRE_REDIS=1` và trỏ mọi instance tới cùng Redis. Ca trình duyệt một instance không chứng minh kết quả nhiều instance.
 
 ## Kiểm tra

@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { randomInt, randomUUID } from 'node:crypto';
+import { PROFILE_NAME_CHANGE_COST, type Profile } from '@dice-rush/shared-types';
 import { Module, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
@@ -61,8 +62,8 @@ describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () 
     emails.push(email);
     const created = await request('/auth/register', 'POST', { email: email.toUpperCase(), password, displayName: 'Rail Racer' });
     expect(created.status).toBe(201);
-    const { profile } = await created.json() as { profile: { id: string; email: string } };
-    expect(profile.email).toBe(email);
+    const { profile } = await created.json() as { profile: Profile };
+    expect(profile).toMatchObject({ email, avatarId: 'initials', frameId: 'plain' });
     const login = await request('/auth/login', 'POST', { email, password });
     expect(login.status).toBe(200);
     const body = await login.json() as { accessToken: string };
@@ -80,8 +81,11 @@ describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () 
     expect(await duplicate.json()).toMatchObject({ code: 'EMAIL_TAKEN' });
     expect((await request('/auth/login', 'POST', { email, password: 'incorrect password' })).status).toBe(401);
     expect(await (await request('/auth/me', 'GET', undefined, auth)).json()).toMatchObject({ id: playerId, xp: 0, level: 1 });
+    await db.wallet.create({ data: { playerId, gold: PROFILE_NAME_CHANGE_COST } });
     const updated = await request('/players/me', 'PATCH', { displayName: '  Rail Two  ', xp: 500 }, auth);
+    expect(updated.status).toBe(200);
     expect(await updated.json()).toMatchObject({ id: playerId, displayName: 'Rail Two', xp: 0 });
+    expect(await db.wallet.findUnique({ where: { playerId } })).toMatchObject({ gold: 0 });
 
     const refresh = await request('/auth/refresh', 'POST', undefined, { Cookie: cookie });
     expect(refresh.status).toBe(200);
@@ -93,6 +97,102 @@ describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () 
     expect((await request('/auth/logout', 'POST', undefined, { Cookie: nextCookie, ...nextAuth })).status).toBe(204);
     expect((await request('/auth/me', 'GET', undefined, nextAuth)).status).toBe(401);
     expect((await request('/auth/refresh', 'POST', undefined, { Cookie: nextCookie })).status).toBe(401);
+  });
+
+  it('keeps a normalized name no-op free when retried after a later rename', async () => {
+    const { playerId, auth } = await account();
+    await db.playerProfile.update({ where: { playerId }, data: { displayName: 'Dũng' } });
+    const nameUnchanged = { displayName: ` ${'Dũng'.normalize('NFD')} `, requestId: randomUUID() };
+    const noOp = await request('/players/me', 'PATCH', nameUnchanged, auth);
+    expect(noOp.status).toBe(200);
+    expect(await noOp.json()).toMatchObject({ displayName: 'Dũng' });
+    expect(await db.wallet.findUnique({ where: { playerId } })).toBeNull();
+
+    await db.wallet.create({ data: { playerId, gold: PROFILE_NAME_CHANGE_COST } });
+    const changed = await request('/players/me', 'PATCH', { displayName: 'Rail Two', requestId: randomUUID() }, auth);
+    expect(changed.status).toBe(200);
+    const replay = await request('/players/me', 'PATCH', nameUnchanged, auth);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ displayName: 'Rail Two' });
+    expect(await db.walletTransaction.count({ where: { playerId, reason: 'PROFILE_NAME_CHANGE' } })).toBe(1);
+  });
+
+  it('leaves the name, balance and request ID unchanged after invalid or unaffordable updates', async () => {
+    const { playerId, auth } = await account();
+    const requestId = randomUUID();
+    await db.wallet.create({ data: { playerId, gold: PROFILE_NAME_CHANGE_COST - 1 } });
+    const invalidName = await request('/players/me', 'PATCH', { displayName: 'A', requestId }, auth);
+    expect(invalidName.status).toBe(400);
+    const invalidId = await request('/players/me', 'PATCH', { displayName: 'Rail Two', requestId: 'bad-id' }, auth);
+    expect(invalidId.status).toBe(400);
+    const rename = { displayName: 'Rail Two', requestId };
+    const unaffordable = await request('/players/me', 'PATCH', rename, auth);
+    expect(unaffordable.status).toBe(409);
+    expect(await unaffordable.json()).toMatchObject({ code: 'INSUFFICIENT_GOLD' });
+    expect(await db.playerProfile.findUnique({ where: { playerId } })).toMatchObject({ displayName: 'Rail Racer' });
+    expect(await db.wallet.findUnique({ where: { playerId } })).toMatchObject({ gold: PROFILE_NAME_CHANGE_COST - 1 });
+    expect(await db.walletTransaction.count({ where: { playerId } })).toBe(0);
+    expect(await db.playerProfileNameRequest.count({ where: { playerId } })).toBe(0);
+
+    await db.wallet.update({ where: { playerId }, data: { gold: PROFILE_NAME_CHANGE_COST } });
+    expect((await request('/players/me', 'PATCH', rename, auth)).status).toBe(200);
+  });
+
+  it('replays a paid rename by normalized name and UUID without reverting a newer name', async () => {
+    const { playerId, auth } = await account();
+    const requestId = randomUUID();
+    await db.wallet.create({ data: { playerId, gold: PROFILE_NAME_CHANGE_COST * 2 } });
+    const first = await request('/players/me', 'PATCH', { displayName: 'Dũng', requestId }, auth);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ displayName: 'Dũng' });
+    const second = await request('/players/me', 'PATCH', { displayName: 'Rail Two', requestId: randomUUID() }, auth);
+    expect(second.status).toBe(200);
+
+    const replay = await request('/players/me', 'PATCH', { displayName: ` ${'Dũng'.normalize('NFD')} `, requestId: requestId.toUpperCase() }, auth);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ displayName: 'Rail Two' });
+    const conflict = await request('/players/me', 'PATCH', { displayName: 'Rail Two', requestId }, auth);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: 'REQUEST_ID_CONFLICT' });
+    expect(await db.wallet.findUnique({ where: { playerId } })).toMatchObject({ gold: 0 });
+    const charges = await db.walletTransaction.findMany({ where: { playerId, reason: 'PROFILE_NAME_CHANGE' }, orderBy: { balance: 'desc' } });
+    expect(charges).toMatchObject([
+      { amount: -PROFILE_NAME_CHANGE_COST, balance: PROFILE_NAME_CHANGE_COST, referenceId: requestId },
+      { amount: -PROFILE_NAME_CHANGE_COST, balance: 0 },
+    ]);
+  });
+
+  it.each([true, false])('serializes two simultaneous renames (same request ID: %s)', async (retry) => {
+    const { playerId, auth } = await account();
+    const first = { displayName: 'Rail Two', requestId: randomUUID() };
+    const second = retry ? first : { displayName: 'Rail Three', requestId: randomUUID() };
+    await db.wallet.create({ data: { playerId, gold: PROFILE_NAME_CHANGE_COST } });
+    const results = await Promise.all([first, second].map((body) => request('/players/me', 'PATCH', body, auth)));
+    expect(results.map(({ status }) => status).sort()).toEqual([200, retry ? 200 : 409]);
+    const successful = await results.find((result) => result.ok)!.json() as Profile;
+    expect(await db.playerProfile.findUnique({ where: { playerId } })).toMatchObject({ displayName: successful.displayName });
+    expect(await db.wallet.findUnique({ where: { playerId } })).toMatchObject({ gold: 0 });
+    expect(await db.walletTransaction.count({ where: { playerId, reason: 'PROFILE_NAME_CHANGE' } })).toBe(1);
+  });
+
+  it('persists only supported avatar and frame presets for free without affecting equipment', async () => {
+    const { playerId, auth, cookie } = await account();
+    const equipment = await db.playerEquipment.findMany({ where: { playerId }, orderBy: { slot: 'asc' } });
+    for (const body of [{ avatarId: 'custom' }, { frameId: 'vip' }, { avatarId: 'mage', frameId: 'gold' }]) {
+      expect((await request('/players/me', 'PATCH', body, auth)).status).toBe(400);
+    }
+    const avatar = await request('/players/me', 'PATCH', { avatarId: 'knight' }, auth);
+    expect(avatar.status).toBe(200);
+    expect(await avatar.json()).toMatchObject({ avatarId: 'knight', frameId: 'plain', xp: 0 });
+    const frame = await request('/players/me', 'PATCH', { frameId: 'jade' }, auth);
+    expect(frame.status).toBe(200);
+    expect(await frame.json()).toMatchObject({ avatarId: 'knight', frameId: 'jade', xp: 0 });
+    expect(await (await request('/players/me', 'GET', undefined, auth)).json()).toMatchObject({ avatarId: 'knight', frameId: 'jade' });
+    const refresh = await request('/auth/refresh', 'POST', undefined, { Cookie: cookie });
+    expect(refresh.status).toBe(200);
+    expect(await refresh.json()).toMatchObject({ profile: { avatarId: 'knight', frameId: 'jade' } });
+    expect(await db.wallet.findUnique({ where: { playerId } })).toBeNull();
+    expect(await db.playerEquipment.findMany({ where: { playerId }, orderBy: { slot: 'asc' } })).toEqual(equipment);
   });
 
   it('rejects refresh credentials once the stored expiry has passed', async () => {
@@ -166,6 +266,40 @@ describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () 
     await expect(service.claim(playerId, 'win-2', '2026-12-04', after)).rejects.toMatchObject({ status: 409 });
     expect(await db.wallet.findUnique({ where: { playerId } })).toMatchObject({ gold: 25 });
     expect(await db.walletTransaction.count({ where: { playerId, reason: 'DAILY_QUEST' } })).toBe(1);
+  });
+
+  it('lists weekly Adventure quests and pays one weekly claim across the Monday UTC reset', async () => {
+    const { playerId, auth } = await account();
+    const service = app.get(ProgressionService);
+    const daily = await request('/quests', 'GET', undefined, auth);
+    const weekly = await request('/quests?period=weekly', 'GET', undefined, auth);
+    expect(daily.status).toBe(200);
+    expect(weekly.status).toBe(200);
+    expect(await daily.json()).toMatchObject({ quests: [{ id: 'roll-20' }, { id: 'win-2' }] });
+    expect(await weekly.json()).toMatchObject({ quests: [{ id: 'weekly-roll-60', target: 60, rewardGold: 75, progress: 0 }] });
+    expect((await request('/quests?period=weekly', 'GET')).status).toBe(401);
+    expect((await request('/quests?period=monthly', 'GET', undefined, auth)).status).toBe(400);
+
+    const sunday = new Date('2026-12-06T23:59:59.999Z');
+    const monday = new Date('2026-12-07T00:00:00.000Z');
+    await withPlayerLock(db, playerId, async (tx) => {
+      for (let index = 0; index < 59; index++) await service.recordRoll(tx, { playerId, eventKey: `weekly-${index}`, at: sunday });
+      await service.recordRoll(tx, { playerId, eventKey: 'automatic', at: sunday, automatic: true });
+    });
+    expect((await service.listQuests(playerId, sunday, 'weekly')).quests[0]).toMatchObject({ progress: 59, canClaim: false });
+    await withPlayerLock(db, playerId, async (tx) => {
+      await service.recordRoll(tx, { playerId, eventKey: 'weekly-59', at: sunday });
+      await service.recordRoll(tx, { playerId, eventKey: 'weekly-59', at: monday });
+      await service.recordRoll(tx, { playerId, eventKey: 'monday', at: monday });
+    });
+    expect((await service.listQuests(playerId, sunday, 'weekly')).quests[0]).toMatchObject({ progress: 60, canClaim: true });
+    expect((await service.listQuests(playerId, monday, 'weekly')).quests[0]).toMatchObject({ progress: 1, canClaim: false });
+
+    const claim = (at: Date) => service.claim(playerId, 'weekly-roll-60', '2026-11-30', at);
+    const [first, replay] = await Promise.all([claim(sunday), claim(sunday)]);
+    expect(replay).toEqual(first);
+    expect(await claim(monday)).toEqual(first);
+    expect(await db.walletTransaction.findMany({ where: { playerId, reason: 'WEEKLY_QUEST' } })).toMatchObject([{ amount: 75, balance: 75 }]);
   });
 
   it('pays an achievement once without granting a Shop skin', async () => {

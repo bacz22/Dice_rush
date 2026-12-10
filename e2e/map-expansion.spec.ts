@@ -128,7 +128,8 @@ test('all four expansion skins equip without changing the race graph', async ({ 
     await page.getByTestId('shop-confirm').click();
     await expect(page.getByTestId('shop-result')).toHaveAttribute('data-item', 'board-future');
     await page.getByTestId('nav-collection').click();
-    await page.getByRole('button', { name: 'Skin bản đồ', exact: true }).click();
+    const inventory = page.getByRole('dialog', { name: 'Túi đồ' });
+    await inventory.getByRole('button', { name: 'Skin bản đồ', exact: true }).click();
     await page.getByTestId('cosmetic-equip-board-future').click();
     await expect(page.getByTestId('cosmetic-equip-board-future')).toHaveText('Đã trang bị');
     const match = page.waitForResponse((res) => res.url().endsWith('/api/demo/matches') && res.request().method() === 'POST');

@@ -5,7 +5,7 @@ import { pawnShape, type PawnShape } from './style-catalog';
 import { PawnImpact } from './PawnImpact';
 import './tile-impacts.css';
 
-export type TileImpactAnchor = TileImpact & { point: readonly [number, number, number] };
+export type TileImpactAnchor = TileImpact & { point: readonly [number, number, number]; playbackRate: number };
 type Project = (impact: TileImpactAnchor) => readonly [number, number] | undefined;
 
 const icon = {
@@ -50,15 +50,15 @@ function ImpactMark({ impact, project, coinValue, shape }: { impact: TileImpactA
   const style = impactStyle[impact.kind];
   const title = impact.kind === 'COIN' ? `+${coinValue} xu` : style.title;
   return <div ref={marker} className="tile-impact" data-tile-impact={impact.kind} data-impact-node={impact.nodeId}
-    style={{ '--fx': style.color, '--shade': style.shade, '--duration': `${style.lifetime}ms`, visibility: 'hidden' } as CSSProperties}>
+    style={{ '--fx': style.color, '--shade': style.shade, '--duration': `${style.lifetime / impact.playbackRate}ms`, visibility: 'hidden' } as CSSProperties}>
     <div className="tile-impact-bloom" />
     <div className="tile-impact-wave" /><div className="tile-impact-wave tile-impact-echo" />
     <div className="tile-impact-motes">
       {Array.from({ length: 12 }, (_, index) => <i key={index} style={{
-        '--a': `${index * 30 + 15}deg`, '--delay': `${(index % 4) * 29}ms`, '--splay': `${(index - 5.5) * 7}px`,
+        '--a': `${index * 30 + 15}deg`, '--delay': `${(index % 4) * 29 / impact.playbackRate}ms`, '--splay': `${(index - 5.5) * 7}px`,
       } as CSSProperties} />)}
     </div>
-    <PawnImpact shape={shape} kind={impact.kind} />
+    <PawnImpact shape={shape} kind={impact.kind} playbackRate={impact.playbackRate} />
     <div className="tile-impact-emblem"><ImpactIcon kind={impact.kind} /></div>
     <div className="tile-impact-title">{impact.outcome ? <>
       <span className="tile-impact-question">{title}</span>

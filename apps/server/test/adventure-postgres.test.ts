@@ -14,6 +14,7 @@ describe.skipIf(!dbUrl)('Adventure PostgreSQL transactions', () => {
   let db: PrismaClient;
   const players: string[] = [];
   const epoch = new Date('2030-01-02T12:00:00Z');
+  const campaignWorldIds = adventureWorlds.map(({ id }) => id);
 
   beforeAll(async () => {
     db = new PrismaClient({ datasourceUrl: dbUrl });
@@ -46,6 +47,7 @@ describe.skipIf(!dbUrl)('Adventure PostgreSQL transactions', () => {
 
   it('uses the same stage and map versions as the checked content on a migrated DB', async () => {
     const stored = await db.adventureWorld.findMany({
+      where: { id: { in: campaignWorldIds } },
       orderBy: { sortOrder: 'asc' }, include: { stages: { orderBy: { sortOrder: 'asc' } } },
     });
     expect(stored).toEqual(adventureWorlds);
@@ -74,10 +76,11 @@ describe.skipIf(!dbUrl)('Adventure PostgreSQL transactions', () => {
   it('locks competing starts, isolates an account, and preserves a debit and pending branch after reload', async () => {
     const [actor, outsider] = await Promise.all([profile(), profile()]);
     const initial = service(() => 3);
-    const unlocked = await initial.worlds(actor);
-    expect(unlocked).toHaveLength(2);
-    expect(unlocked.flatMap(({ stages }) => stages)).toHaveLength(10);
-    expect(unlocked[0].stages.map(({ unlocked }) => unlocked)).toEqual([true, false, false, false, false]);
+    const campaign = (await initial.worlds(actor)).filter(({ id }) => campaignWorldIds.includes(id));
+    expect(campaign.map(({ id, stages }) => [id, stages.map((stage) => stage.id)]))
+      .toEqual(adventureWorlds.map(({ id, stages }) => [id, stages.map((stage) => stage.id)]));
+    expect(campaign.flatMap(({ stages }) => stages.map(({ unlocked }) => unlocked)))
+      .toEqual(adventureWorlds.flatMap(({ stages }) => stages.map(({ id }) => id === 'green-1')));
     await expect(initial.start(actor, 'green-2', { requestId: randomUUID() })).rejects.toMatchObject({ status: 403 });
 
     const requestId = randomUUID();

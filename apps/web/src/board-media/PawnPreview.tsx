@@ -92,7 +92,7 @@ export function PawnPreview({ name, detail, paint, showIdentity }: { name: strin
           </button>
         ))}
       </div>
-      <p><strong style={{ color: signature.color }}>{signature.name}.</strong> Bấm một ô để xem hoặc phát lại. Hiệu ứng không đổi luật chơi.</p>
+      <p><strong style={{ color: `var(--pawn-signature-ink, ${signature.color})` }}>{signature.name}.</strong> Bấm một ô để xem hoặc phát lại. Hiệu ứng không đổi luật chơi.</p>
     </fieldset>
   </section>;
 }

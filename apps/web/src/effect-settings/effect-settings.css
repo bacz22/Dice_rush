@@ -1,0 +1,197 @@
+.effect-settings-trigger,
+.effect-settings-close,
+.effect-sound-preview {
+  font: inherit;
+  cursor: pointer;
+}
+
+.effect-settings-trigger {
+  display: grid;
+  box-sizing: border-box;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  padding: 0;
+  color: #ffe0a2;
+  background: linear-gradient(155deg, #3b5447, #182b23 74%);
+  border: 1px solid #d4ad698c;
+  border-radius: 17px;
+  box-shadow: inset 0 1px #ffebba32, 0 5px 14px #0c181a63;
+  pointer-events: auto;
+  transition: color 160ms, background-color 160ms, border-color 160ms, transform 160ms;
+}
+
+.effect-settings-trigger:hover,
+.effect-settings-trigger[aria-expanded='true'] {
+  color: #fff4d8;
+  background: #3b5344;
+  border-color: #f9d28a;
+  transform: translateY(-1px);
+}
+
+.effect-settings-trigger svg { width: 23px; height: 23px; }
+
+.effect-settings-trigger--hub {
+  position: absolute;
+  z-index: 3;
+  top: var(--preview-settings-top);
+  right: max(var(--preview-edge), env(safe-area-inset-right));
+}
+
+.effect-settings-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(456px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #ba9a62;
+  border-radius: 22px;
+  color: #fff4db;
+  background: #172922;
+  box-shadow: 0 20px 72px #050e0bdd;
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.effect-settings-dialog::backdrop { background: #091610b5; backdrop-filter: blur(3px); }
+
+.effect-settings-content {
+  display: grid;
+  gap: 19px;
+  padding: 20px;
+  background: radial-gradient(ellipse at 15% 0, #455a447d, transparent 66%), linear-gradient(150deg, #223b31, #162820 73%);
+}
+
+.effect-settings-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e5ca8c36;
+}
+
+.effect-settings-heading h2 { margin: 0; font-size: clamp(1.19rem, 5vw, 1.53rem); line-height: 1.1; letter-spacing: -.035em; }
+
+.effect-settings-emblem {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border: 1px solid #dfb86a66;
+  border-radius: 11px;
+  background: #fbd99113;
+  color: #ffe0a2;
+}
+
+.effect-settings-emblem svg { width: 21px; height: 21px; }
+.effect-settings-close {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid #ddf5dc29;
+  border-radius: 10px;
+  background: #dceada0c;
+  color: #fff2d4;
+}
+.effect-settings-close:hover { background: #dceada22; }
+.effect-settings-close svg { width: 21px; height: 21px; }
+
+.effect-quality { display: grid; min-width: 0; gap: 2px; }
+.effect-quality label, .effect-volume label { color: #f4e8cd; font-size: .88rem; font-weight: 760; }
+.effect-settings-content input[type='range'] {
+  width: 100%;
+  min-height: 28px;
+  margin: 0;
+  accent-color: #edc57e;
+  cursor: pointer;
+}
+.effect-quality-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); color: #ccdaca; font-size: .76rem; }
+.effect-quality-levels > :nth-child(2) { justify-self: center; }
+.effect-quality-levels > :last-child { justify-self: end; }
+.effect-quality-levels > [data-selected='true'] { color: #ffe2a6; font-weight: 800; }
+
+.effect-sound {
+  display: grid;
+  gap: 7px;
+  padding: 11px;
+  border: 1px solid #c6dcc438;
+  border-radius: 13px;
+  background: #0f211bb0;
+}
+.effect-volume { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 8px; }
+.effect-volume input { grid-column: 1 / -1; }
+.effect-volume > span { color: #ffe2a6; font-size: .82rem; font-variant-numeric: tabular-nums; font-weight: 750; }
+.effect-sound-preview-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; }
+.effect-sound-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 3px 9px;
+  border: 1px solid #e9c37b70;
+  border-radius: 8px;
+  background: #ecc67515;
+  color: #ffe1a6;
+  font-size: .78rem;
+  font-weight: 740;
+}
+.effect-sound-preview svg { width: 15px; height: 15px; }
+.effect-sound-preview:hover:not(:disabled) { background: #ecc6752e; }
+.effect-sound :disabled { opacity: .55; cursor: default; }
+.effect-sound-status { color: #d2e2ce; font-size: .75rem; }
+.effect-sound-status:empty { display: none; }
+
+.effect-settings-trigger:focus-visible,
+.effect-settings-content button:focus-visible,
+.effect-settings-content input:focus-visible {
+  outline: 2px solid #ffe19a;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .effect-settings-dialog[open] { animation: effect-settings-in 180ms ease-out both; }
+  @keyframes effect-settings-in { from { opacity: 0; transform: translateY(7px) scale(.99); } to { opacity: 1; transform: none; } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .effect-settings-trigger { transition: none; }
+}
+
+@media (max-height: 430px), (max-width: 440px) {
+  .effect-settings-content { padding: 14px; gap: 14px; }
+  .effect-settings-heading { padding-bottom: 9px; }
+}
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .effect-settings-dialog {
+    width: min(484px, 90vw, calc(100% - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))));
+    max-height: min(88dvh, calc(100dvh - 2 * max(env(safe-area-inset-top), env(safe-area-inset-bottom))));
+    border-radius: 14px;
+  }
+  .effect-settings-content { padding: 9px; gap: 8px; align-items: start; }
+  .effect-settings-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    grid-column: 1 / -1;
+    padding-bottom: 6px;
+    gap: 7px;
+    background: #223b31;
+  }
+  .effect-settings-heading h2 { font-size: 1.05rem; }
+  .effect-settings-emblem, .effect-settings-close { width: 33px; height: 33px; }
+  .effect-settings-emblem svg, .effect-settings-close svg { width: 17px; height: 17px; }
+  .effect-quality label, .effect-volume label { font-size: .78rem; }
+  .effect-sound { padding: 6px; gap: 4px; }
+}
+
+@media (orientation: landscape) and (min-width: 520px) and (max-width: 1000px) and (max-height: 500px) {
+  .effect-settings-content { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); }
+}

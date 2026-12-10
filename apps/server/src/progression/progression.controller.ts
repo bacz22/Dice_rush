@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Patch, Post, Query } from '@nestjs/common';
 import { AuthService } from '../account/auth.service';
 import { InventoryService } from './inventory.service';
 import { ProgressionService } from './progression.service';
@@ -13,9 +13,10 @@ export class ProgressionController {
 
   @Get('quests')
   @Header('Cache-Control', 'no-store')
-  async quests(@Headers('authorization') authorization: string | undefined) {
+  async quests(@Headers('authorization') authorization: string | undefined, @Query('period') period?: unknown) {
     const player = await this.auth.requirePlayer(authorization);
-    return this.progression.listQuests(player.id);
+    if (period !== undefined && period !== 'daily' && period !== 'weekly') throw new BadRequestException('Kỳ nhiệm vụ không hợp lệ.');
+    return this.progression.listQuests(player.id, new Date(), period);
   }
 
   @Post('quests/:id/claim')

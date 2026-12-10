@@ -7,8 +7,8 @@ const endAngles = [[0, 0], [0, 0], [-90, 0], [0, -90], [0, 90], [90, 0], [0, 180
 
 const throwType = { NORMAL: 'Xúc xắc', DOUBLE: 'Xúc xắc kép', SHIELD: 'Xúc xắc khiên' } satisfies Record<DiceType, string>;
 
-export function DiceDrop({ scene, pending, name, palette }: {
-  scene: RollScene | null; pending: DiceType | null; name: string; palette?: Appearance['dice'];
+export function DiceDrop({ scene, pending, name, palette, playbackRate = 1 }: {
+  scene: RollScene | null; pending: DiceType | null; name: string; palette?: Appearance['dice']; playbackRate?: number;
 }) {
   if (!scene && !pending) return null;
   const type = scene?.roll.diceType ?? pending!;
@@ -25,7 +25,7 @@ export function DiceDrop({ scene, pending, name, palette }: {
     data-roll-player={scene?.roll.playerId}
     role="status"
     aria-live="polite"
-    style={{ '--drop-ms': `${DICE_DROP_MS}ms`, '--stop-x': `${x}deg`, '--stop-y': `${y}deg`,
+    style={{ '--drop-ms': `${DICE_DROP_MS / playbackRate}ms`, '--stop-x': `${x}deg`, '--stop-y': `${y}deg`,
       '--dice-skin': palette?.primary ?? (type === 'SHIELD' ? '#b9dcff' : type === 'DOUBLE' ? '#dcc4ff' : '#ffe6ae'),
       '--dice-mark': palette?.accent ?? '#30243b',
     } as CSSProperties}

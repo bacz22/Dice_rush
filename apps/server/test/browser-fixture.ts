@@ -25,7 +25,7 @@ void startServer({
       return draw;
     };
   },
-}, { random: () => 0, createBoard: (authored) => authored, rollWindowMs: 60_000, sweepIntervalMs: 0 }, {
+}, { random: () => 0, journeyRandom: (max) => max === 6 ? 2 : 0, createBoard: (authored) => authored, rollWindowMs: 60_000, sweepIntervalMs: 0 }, {
   lobby: { sweepIntervalMs: 250 },
   match: { createSeed: () => 42, createBoard: createDemoBoard, random: (max) => max === 6 ? 2 : 0, rollWindowMs: 9000, botDelayMs: 15 },
 }).catch((error: unknown) => {

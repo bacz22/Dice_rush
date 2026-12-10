@@ -38,13 +38,13 @@
 }
 .race-utility .quiet:hover, .race-menu-actions .quiet:hover { background: #d9fff133; }
 .race-utility a { display: inline-grid; place-items: center; }
-.race-utility .audio-toggle { display: grid; width: 42px; padding: 0; place-items: center; }
-.race-utility .audio-toggle[aria-pressed=true] { color: #a8ffe0; background: #82e5c224; }
-.race-utility .audio-toggle svg { width: 20px; height: 20px; }
 .race-hud-right { position: relative; min-width: 0; }
 .race-map-label { padding: 7px 13px 9px; border-radius: 15px; min-width: 0; text-align: right; }
 .race-map-label h1 { margin: 0; font-size: clamp(15px, 1.65vw, 25px); line-height: 1.05; letter-spacing: -.03em; }
 .race-map-label .course-kicker { margin-bottom: 4px; font-size: 9px; letter-spacing: .08em; color: #bddecf; }
+.journey-wallet { padding: 4px; border-radius: 13px; pointer-events: auto; }
+.journey-wallet .wallet-strip { order: 0; width: auto; gap: 4px; flex-wrap: nowrap; }
+.journey-wallet .wallet-token { white-space: nowrap; min-height: 36px; }
 .race-menu > summary { display: grid; place-items: center; width: 48px; height: 48px; cursor: pointer; list-style: none; pointer-events: auto; font: 800 26px/1 system-ui; }
 .race-menu > summary::-webkit-details-marker { display: none; }
 .race-menu-panel {
@@ -77,6 +77,7 @@
 .race-hud .timer { padding: 3px 6px; }
 .race-hud .roll-controls, .race-hud .path-controls { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
 .race-hud.multiplayer-console .roll-controls { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.race-hud.journey-console .roll-controls { grid-template-columns: minmax(0,1fr); }
 .race-hud .roll-controls h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .race-hud .roll-controls button, .race-hud .path-controls button { min-height: 44px; border-radius: 12px; }
 .race-hud .roll-controls .secondary, .race-hud .path-button { background: #bdeddb25; border-color: #e5fff053; }
@@ -89,6 +90,49 @@
 .race-hud .activity:has(.tile-feedback:empty):not(:has(.last-roll)) { display: none; }
 .race-hud .activity .tile-feedback:empty { display: none; }
 .race-dock > .notice { margin: 0; }
+
+.journey-console { --journey-command-width: min(370px, 52vw); }
+.journey-console .race-hud-top {
+  top: var(--preview-settings-top);
+  right: max(var(--preview-edge), env(safe-area-inset-right));
+  justify-content: flex-end;
+}
+.journey-race-dock {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--preview-roll-bottom) + 55px); width: var(--journey-command-width); display: grid; gap: 5px;
+}
+.journey-race-dock:has(.result-card) { bottom: var(--preview-roll-bottom); }
+.journey-race-dock .race-command-row { display: block; }
+.journey-race-dock .current-turn {
+  position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0;
+  overflow: hidden; white-space: nowrap; clip-path: inset(50%);
+}
+.journey-race-dock :is(.result-card, .notice) {
+  padding: 8px; border: 1px solid #d6fff050; border-radius: 11px; background: #142922f0; color: #fff3dc;
+}
+.journey-race-dock :is(.result-card, button) { pointer-events: auto; }
+.journey-race-dock > .quiet { justify-self: center; }
+.journey-field-guide {
+  position: absolute; display: grid; align-items: start; gap: 6px;
+  left: max(var(--preview-edge), env(safe-area-inset-left)); bottom: var(--preview-bottom);
+  width: min(205px, calc((100% - var(--journey-command-width)) / 2 - max(var(--preview-edge), env(safe-area-inset-left)) - 9px));
+}
+.journey-field-guide .activity {
+  padding: 6px 8px; border: 1px solid #d6fff050; border-radius: 10px;
+  background: #142922ed; color: #fff3dc; font-size: .75rem; overflow-wrap: anywhere;
+}
+.journey-legend { position: relative; pointer-events: auto; }
+.journey-legend summary {
+  width: fit-content; max-width: 100%; min-height: 35px; padding: 7px 9px;
+  color: #fff3dc; border-radius: 10px; font-size: .75rem; font-weight: 700; cursor: pointer;
+}
+.journey-legend-panel {
+  position: absolute; z-index: 1; bottom: calc(100% + 6px); left: 0;
+  width: 100%; max-height: min(305px, 60dvh); overflow: auto; overscroll-behavior: contain;
+  padding: 9px; border-radius: 11px;
+}
+.journey-legend-panel .course-legend { justify-content: start; gap: 6px 9px; font-size: .73rem; }
+.journey-legend-panel .tile-badge { width: 17px; height: 17px; }
 
 .race-goals {
   position: absolute; top: calc(var(--hud-top) + 62px); left: max(var(--hud-edge), env(safe-area-inset-left, 0px));
@@ -131,8 +175,91 @@
   .race-menu > summary { width: 45px; height: 45px; }
   .race-map-label { padding-inline: 7px; }
 }
+@media(max-width: 500px) {
+  .journey-wallet { position: absolute; top: calc(100% + 6px); right: 0; }
+}
 @media(max-height: 465px) and (min-width: 580px) {
   .race-dock .race-command-row { grid-template-columns: minmax(125px,.85fr) minmax(0,3fr); }
   .race-hud.multiplayer-console .roll-controls { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .race-hud.multiplayer-console .roll-controls .primary { grid-column: auto; }
+}
+
+.preview-console .race-command-row:has(.roll-controls) {
+  grid-template-columns: minmax(0,1fr) clamp(150px, 35vw, 256px) minmax(0,1fr);
+}
+.race-hud.preview-console .roll-controls { grid-column: 2/-1; grid-template-columns: subgrid; column-gap: inherit; }
+@media(max-width: 500px) {
+  .preview-console .race-command-row:has(.roll-controls) { grid-template-columns: minmax(0,1fr); }
+  .race-hud.preview-console .roll-controls { grid-column: 1; grid-template-columns: minmax(0,1fr); justify-items: center; }
+  .preview-console .roll-controls button { width: min(220px, 100%); }
+}
+
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  .race-hud-top, .race-hud-right { gap: 5px; }
+  .race-utility { padding: 3px; border-radius: 11px; }
+  .race-utility .quiet, .race-menu-actions .quiet {
+    min-height: 36px; padding: 4px 8px; border-radius: 9px; font-size: .78rem;
+  }
+  .race-map-label { padding: 5px 8px 6px; border-radius: 10px; }
+  .race-map-label h1 { font-size: clamp(13px, 2.15vw, 16px); }
+  .race-map-label .course-kicker { margin-bottom: 2px; }
+  .race-hud-right > .effect-settings-trigger, .race-menu > summary { width: 38px; height: 38px; border-radius: 10px; }
+  .race-hud-right > .effect-settings-trigger svg { width: 18px; height: 18px; }
+  .race-menu > summary { font-size: 22px; }
+  .race-menu-panel {
+    width: min(305px, calc(100dvw - max(var(--hud-edge), env(safe-area-inset-left, 0px)) - max(var(--hud-edge), env(safe-area-inset-right, 0px))));
+    gap: 7px; padding: 10px; border-radius: 12px;
+  }
+  .race-menu .board-view-tools button { min-height: 36px; }
+  .race-gesture-help { font-size: .7rem; }
+
+  .race-dock {
+    width: min(576px, calc(100% - max(var(--hud-edge), env(safe-area-inset-left, 0px)) - max(var(--hud-edge), env(safe-area-inset-right, 0px))));
+    gap: 4px; padding: 5px; border-radius: 13px;
+  }
+  .race-dock .race-command-row:has(.roll-controls, .path-controls) {
+    grid-template-columns: minmax(108px, .8fr) minmax(0, 3fr); gap: 4px;
+  }
+  .preview-console .race-dock .race-command-row:has(.roll-controls) {
+    grid-template-columns: minmax(0, 1fr) clamp(134px, 22.6vw, 156px) minmax(0, 1fr);
+  }
+  .race-hud.preview-console .roll-controls { grid-column: 2/-1; grid-template-columns: subgrid; justify-items: start; }
+  .preview-console .roll-controls .primary { width: 100%; }
+  .preview-console .roll-controls .secondary { width: min(100%, 156px); }
+  .race-dock .current-turn { min-height: 34px; gap: 4px; padding: 3px 5px; border-radius: 9px; }
+  .race-dock .turn-label { min-width: 0; gap: 4px; }
+  .race-dock .turn-label i { width: 7px; height: 7px; flex: none; }
+  .race-dock .current-turn h2 { font-size: .75rem; }
+  .race-dock .timer { font-size: .7rem; padding: 2px 4px; }
+  .race-hud .roll-controls, .race-hud .path-controls { gap: 4px; }
+  .race-hud.multiplayer-console .roll-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .race-hud.multiplayer-console .roll-controls .primary { grid-column: auto; }
+  .race-hud :is(.roll-controls, .path-controls) button {
+    min-height: 40px; gap: 4px; padding: 4px 6px; border-radius: 9px; font-size: .75rem; line-height: 1.12;
+  }
+  .race-hud .roll-controls .die, .race-hud .activity .die { width: 17px; padding: 3px; }
+  .race-hud .roll-controls small, .race-hud .path-button span { font-size: .66rem; line-height: 1.12; }
+  .race-hud .roll-controls small { text-align: end; }
+  .race-hud .path-controls:has(> .path-button:nth-of-type(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .race-hud .path-controls h2 { font-size: .78rem; }
+  .race-hud .path-controls p { grid-column: 2/-1; font-size: .7rem; }
+  .race-hud .path-number { flex-basis: 19px; height: 19px; }
+  .race-hud .activity { gap: 2px 7px; }
+  .race-hud .activity :is(.tile-feedback, .last-roll) { gap: 4px; font-size: .7rem; }
+  .race-hud .activity .tile-badge { width: 16px; height: 16px; }
+  .race-dock > .notice { font-size: .72rem; line-height: 1.25; }
+
+  .race-goals { top: calc(var(--hud-top) + 47px); width: min(210px, 38vw); border-radius: 10px; }
+  .race-goals-toggle { min-height: 36px; padding: 5px 8px; font-size: .76rem; }
+  .race-goals-body { max-height: max(80px, calc(100dvh - 200px)); }
+
+  .journey-console { --journey-command-width: min(285px, 45vw); }
+  .journey-race-dock { bottom: calc(var(--preview-roll-bottom) + 48px); }
+  .journey-field-guide {
+    width: min(165px, calc((100% - var(--journey-command-width)) / 2 - max(var(--preview-edge), env(safe-area-inset-left)) - 8px));
+    gap: 4px;
+  }
+  .journey-field-guide .activity { padding: 4px 6px; }
+  .journey-legend summary { min-height: 34px; padding: 5px 7px; font-size: .7rem; }
+  .journey-legend-panel { padding: 7px; }
 }

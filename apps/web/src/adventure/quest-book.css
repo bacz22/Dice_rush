@@ -1,0 +1,57 @@
+.quest-book { display:grid; gap:20px; min-width:0; }
+.quest-book-period { display:grid; gap:8px; min-width:0; }
+.quest-book-feedback, .quest-book-loading {
+  border:1px solid var(--hub-line, #657964);
+  border-radius:10px;
+  padding:10px 12px;
+  margin:0;
+}
+.quest-book-feedback { background:var(--hub-paper, #253b2c); color:var(--hub-ink, #e9f3e5); }
+.quest-book-feedback[data-failed=true] { border-color:#bc8667; }
+.quest-book-refresh { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.quest-book-loading h2 { font-size:1.1rem; margin:0; }
+.quest-book-loading p { margin:8px 0; }
+.quest-card-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.quest-stage-link { color:var(--hub-accent, #f6cc85); font-size:.78rem; font-weight:700; text-underline-offset:3px; }
+
+.quests-dialog { --hub-dialog-width:860px; --hub-dialog-height:700px; }
+.quest-book-embedded .quest-book-period + .quest-book-period { border-top:1px solid var(--hub-line); padding-top:15px; }
+.quest-book-embedded .hub-menu-screen { gap:12px; }
+.quest-section-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 10px; }
+.quest-section-heading h2 { margin:0; font-size:clamp(1.08rem, 2.4vw, 1.35rem); }
+.quest-section-heading p { margin:4px 0 0; color:var(--hub-accent); font-size:.77rem; }
+.quest-section-heading > span { color:var(--hub-accent); font-size:.76rem; font-weight:700; }
+.quest-book-embedded .goal-grid { grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; }
+.quest-book-embedded .goal-card {
+  padding:14px 16px;
+  gap:8px;
+  border-color:var(--hub-line);
+  background:linear-gradient(140deg,#fffbf0,#f5e7c8);
+}
+.quest-book-embedded .goal-card h3 { color:var(--hub-ink); }
+.quest-book-embedded .goal-card :is(p,small), .quest-book-embedded .goal-top span { color:#654b32; }
+.quest-book-embedded .goal-top .hub-icon { width:26px; height:26px; padding:4px; color:var(--hub-accent); background:#fff3d6; border-color:var(--hub-line); }
+.quest-book-embedded .goal-card .reward-label { color:#745020; }
+.quest-book-embedded .goal-progress progress {
+  appearance:none; border:0; border-radius:999px; overflow:hidden; height:8px;
+  background:#e8d4ac; accent-color:#ad7838;
+}
+.quest-book-embedded .goal-progress progress::-webkit-progress-bar { background:#e8d4ac; }
+.quest-book-embedded .goal-progress progress::-webkit-progress-value { background:#ad7838; }
+.quest-book-embedded .goal-progress progress::-moz-progress-bar { background:#ad7838; }
+
+@media(max-width:520px) {
+  .quest-book-embedded .goal-grid { grid-template-columns:minmax(0,1fr); }
+}
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .quests-dialog .quest-book-embedded { gap: 10px; }
+  .quest-book-embedded .quest-book-period + .quest-book-period { padding-top: 9px; }
+  .quest-book-embedded :is(.hub-menu-screen, .goal-grid) { gap: 6px; }
+  .quest-book-embedded .quest-section-heading h2 { font-size: .98rem; }
+  .quest-book-embedded .goal-card { padding: 7px 9px; gap: 5px; }
+  .quest-book-embedded .goal-card h3 { font-size: .88rem; }
+  .quest-book-embedded .goal-card p { font-size: .76rem; line-height: 1.35; }
+  .quest-book-embedded .quest-card-actions { gap: 4px 7px; }
+  .quest-book-embedded .quest-card-actions button { min-height: var(--hub-dialog-control); padding: 4px 7px; font-size: .75rem; }
+}
