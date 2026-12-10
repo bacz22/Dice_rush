@@ -22,7 +22,7 @@ export function resolveFloatingTileItems(
   passageId?: string,
   themeId: ThemeId = 'forest',
 ): FloatingTileItem[] {
-  if (themeId !== 'forest' && themeId !== 'frost') return [];
+  if (themeId !== 'forest' && themeId !== 'frost' && themeId !== 'canyon') return [];
   const items: FloatingTileItem[] = [];
   for (const [index, node] of board.nodes.entries()) {
     if (node.id === passageId) continue;
