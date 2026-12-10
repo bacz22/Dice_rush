@@ -1,8 +1,8 @@
 import type { Board, BoardTileConfig } from '@dice-rush/shared-types';
-import { resolveFloatingTileItems } from './FloatingTileItems3D';
+import { resolveFloatingTileItems, type FloatingTileItem } from './floating-tile-items';
 import type { ThemeId } from './style-catalog';
 import { isEffectTileKind, trapSceneForTheme, type TileSceneryPlacement } from './tile-scenery';
-import type { TileSign } from './tile-signs';
+import { signForNode, type TileSign } from './tile-signs';
 
 export type InspectableKind = 'COIN' | 'MYSTERY' | 'DICE_PICKUP' | 'TRAP' | 'BOOST';
 
@@ -31,61 +31,52 @@ export function resolveInspectableBoardItems(
   placements: readonly TileSceneryPlacement[],
   collected?: ReadonlySet<string>,
   passageId?: string,
+  floatingById: ReadonlyMap<string, FloatingTileItem> = new Map(
+    resolveFloatingTileItems(board, spacing, lift, collected, passageId, themeId).map((item) => [item.id, item]),
+  ),
 ): InspectableBoardItem[] {
-  const items: InspectableBoardItem[] = [];
-  const byId = new Map<string, InspectableBoardItem>();
+  const winterNodes = new Set(board.nodes.filter(({ journeyMap }) => journeyMap === 2).map(({ id }) => id));
+  const items: InspectableBoardItem[] = Array.from(floatingById.values(), (floating) => ({
+    id: floating.id,
+    kind: floating.kind,
+    sign: floating.kind,
+    point: floating.position,
+    theme: winterNodes.has(floating.id) ? 'frost' : themeId,
+  }));
   const placementById = new Map(placements.map((p) => [p.id, p]));
 
-  if (themeId === 'forest') {
-    for (const floating of resolveFloatingTileItems(board, spacing, lift, collected, passageId)) {
-      const item: InspectableBoardItem = {
-        id: floating.id,
-        kind: floating.kind,
-        sign: floating.kind,
-        point: floating.position,
-        theme: themeId,
-      };
-      byId.set(floating.id, item);
-      items.push(item);
-    }
-  }
-
   for (const node of board.nodes) {
-    if (node.id === board.startNodeId || node.id === board.finishNodeId || node.id === passageId) continue;
-    if (byId.has(node.id)) continue;
+    if (node.id === passageId || floatingById.has(node.id)) continue;
 
     const wx = node.x * spacing;
     const wz = node.y * spacing;
     const nodeTheme: ThemeId = node.journeyMap === 2 ? 'frost' : themeId;
+    const kind = signForNode(board, node, collected);
 
-    if (node.dicePickup && !collected?.has(node.id)) {
-      const item: InspectableBoardItem = {
+    if (kind === 'DICE_PICKUP') {
+      items.push({
         id: node.id,
-        kind: 'DICE_PICKUP',
-        sign: 'DICE_PICKUP',
+        kind,
+        sign: kind,
         point: [wx, lift(wx, wz) + 0.16, wz],
         theme: nodeTheme,
-      };
-      byId.set(node.id, item);
-      items.push(item);
+      });
       continue;
     }
 
-    if (!isEffectTileKind(node.tile)) continue;
+    if (!isEffectTileKind(kind)) continue;
     const placed = placementById.get(node.id);
     const point: readonly [number, number, number] = placed
       ? [placed.position[0], placed.position[1] + 0.14, placed.position[2]]
       : [wx, lift(wx, wz) + 0.16, wz];
 
-    const item: InspectableBoardItem = {
+    items.push({
       id: node.id,
-      kind: node.tile,
-      sign: node.tile,
+      kind,
+      sign: kind,
       point,
       theme: nodeTheme,
-    };
-    byId.set(node.id, item);
-    items.push(item);
+    });
   }
 
   return items;

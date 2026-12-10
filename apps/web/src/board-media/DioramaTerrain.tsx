@@ -18,6 +18,8 @@ import { richValleyMeadowHeight, shadeValleyWater } from './valley-high-water';
 import { buildValleyCliff } from './valley-high-rock';
 import { DragonLandmark } from './DragonLandmark';
 import { FutureLandmark } from './FutureLandmark';
+import { FrostCitadel } from './FrostCitadel';
+import { buildFrozenLake, buildFrostNode, buildFrostSpan, type FrostLayout } from './frost-terrain';
 import { JourneyTrials } from './JourneyTrials';
 import dragonSky from './dragon-sky.svg';
 import futureSky from './future-sky.svg';
@@ -53,6 +55,9 @@ export const dioramaSky = (theme: ThemeId) => {
   const p = landscapes[theme];
   if (theme === 'forest') {
     return `radial-gradient(ellipse at 22% 14%, rgba(255, 246, 209, 0.45) 0%, transparent 38%), radial-gradient(ellipse at 76% 12%, ${p.cloud}a8 0%, transparent 26%), radial-gradient(ellipse at 12% 72%, ${p.cloud}99 0%, transparent 28%), linear-gradient(155deg, #87bfc0 0%, ${p.bg} 55%, ${boardThemes.forest.sky} 128%)`;
+  }
+  if (theme === 'frost') {
+    return 'radial-gradient(ellipse at 77% -4%, #6ba5ba66 0%, transparent 48%), radial-gradient(ellipse at 20% 88%, #427d9666, transparent 51%), linear-gradient(172deg, #141d39 2%, #233f60 59%, #376278 100%)';
   }
   return `radial-gradient(ellipse at 76% 6%, ${p.cloud}b3 0%, transparent 28%), radial-gradient(ellipse at 9% 51%, ${p.cloud}c9 0%, transparent 27%), radial-gradient(ellipse at 97% 76%, ${p.cloud}e0 0%, transparent 27%), radial-gradient(ellipse at 4% 100%, ${p.cloud} 0%, transparent 26%), linear-gradient(155deg, ${p.bg}, ${boardThemes[theme].sky} 132%)`;
 };
@@ -217,11 +222,12 @@ function sceneryBrush(builder: Builder) {
   return { stamp, stampSmooth, dispose: () => Object.values(shapes).forEach((shape) => shape.dispose()) };
 }
 
-export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, themeId, activeEdges, highlightRoutes = true, skin, atmosphereVent, passageId, richValley = false, placements }: {
+export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, themeId, activeEdges, highlightRoutes = true, skin, atmosphereVent, passageId, richValley = false, placements, frostLayout }: {
   board: Board; spacing: number; themeId: ThemeId; activeEdges: readonly { id: string; color: string }[]; highlightRoutes?: boolean; skin?: { primary: string; accent: string }; atmosphereVent?: MutableRefObject<readonly [number, number, number] | null>;
   passageId?: string;
   richValley?: boolean;
   placements: readonly TileSceneryPlacement[];
+  frostLayout?: FrostLayout;
 }) {
   const palette = landscapes[themeId];
   const skinPrimary = skin?.primary;
@@ -243,7 +249,9 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
     const nodes = new Map(board.nodes.map((n, i) => [n.id, { ...n, index: i, wx: n.x * spacing, wz: n.y * spacing }]));
     const goal = nodes.get(board.finishNodeId);
     const y = (x: number, z: number) => terrainHeight(x, z, goal?.wx ?? 0, goal?.wz ?? 0, themeId);
-    const top = new Color(palette.top), rock = new Color(palette.rock), road = new Color(palette.road), shoulder = new Color(palette.shoulder);
+    const top = new Color(palette.top), rock = new Color(frostLayout ? '#234461' : palette.rock);
+    const road = new Color(frostLayout ? '#243750' : palette.road);
+    const shoulder = new Color(frostLayout ? '#87c2d9' : palette.shoulder);
     if (skinPrimary !== undefined && skinAccent !== undefined) {
       const tint = new Color(skinPrimary);
       top.lerp(tint, .12);
@@ -302,7 +310,9 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
       const groundTop = iced ? frostTop : top;
       const groundRock = iced ? frostRock : rock;
       const h = y(x, z);
-      if (chibiForest && !iced) {
+      if (frostLayout) {
+        buildFrostNode(ground, x, z, i, Math.min(.98, spacing * (.67 + .06 * hash(i + 8))), frostLayout.lakeY, y);
+      } else if (chibiForest && !iced) {
         const sides = 16;
         const grass = groundTop.clone().lerp(foliage, .13);
         const forestLayers = [
@@ -375,7 +385,8 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
       const next = connections.at(-1);
       if (next && (n.tile === 'NORMAL' || hash(i + 20) > .28)) {
         const yaw = Math.atan2(next.x - n.x, next.y - n.y) + (hash(i + 33) - .5) * .38;
-        const stone = (iced || themeId === 'frost' ? icePaving : paving).clone().multiplyScalar(.81 + .25 * hash(i + 80));
+        const stone = (frostLayout ? road.clone().lerp(shoulder, .24) : iced || themeId === 'frost' ? icePaving : paving)
+          .clone().multiplyScalar(.81 + .25 * hash(i + 80));
         trailSlab(paths, [x, .067, z], .21 + hash(i + 41) * .09, .135 + hash(i + 92) * .10, yaw, stone, i, y);
       }
       for (let j = 0; j < 12; j++) {
@@ -405,6 +416,14 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
       const yaw = Math.atan2(dx, dz);
       const outer = x + dx * .19, far = z + dz * .19;
       const groundY = y(outer, far);
+      if (frostLayout) {
+        if (seed % 3 === 0) {
+          stamp('stone', outer, groundY + .013, far, .14, .075, .095, yaw, top.clone().lerp(shoulder, .21));
+          if (seed % 9 === 0) stamp('gem', outer - dz * .105, groundY + .074, far + dx * .105,
+            .065, .17, .072, yaw + .8, shoulder, .32);
+        }
+        continue;
+      }
       const landmark = themeId === 'canyon' && positions.every((p) => Math.hypot(outer - p.wx, far - p.wz) > .66)
         && placed.every((p) => Math.hypot(outer - p.x, far - p.z) > spacing * 2.4)
         && seed % 6 < 3;
@@ -517,11 +536,12 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
       if (!distance) continue;
       const sideX = -dz / distance, sideZ = dx / distance;
       const iced = a.journeyMap === 2 && b.journeyMap === 2;
-      const edgeRoad = iced ? frostRoad : road;
-      const edgeShoulder = iced ? frostShoulder : shoulder;
-      const paveColor = iced || themeId === 'frost' ? icePaving : paving;
+      const edgeRoad = !frostLayout && iced ? frostRoad : road;
+      const edgeShoulder = !frostLayout && iced ? frostShoulder : shoulder;
+      const paveColor = frostLayout ? edgeRoad.clone().lerp(edgeShoulder, .25) : iced || themeId === 'frost' ? icePaving : paving;
       const edgeSeed = a.index * 73 + b.index * 107;
       const highlight: Builder | undefined = highlightRoutes ? { xyz: [], rgb: [] } : undefined;
+      if (frostLayout) buildFrostSpan(ground, [a.wx, a.wz], [b.wx, b.wz], edgeSeed, frostLayout.lakeY, y);
       if (chibiForest && !iced) {
         const steps = 14;
         const vForest = (step: number, width: number, offset: number): V => {
@@ -556,8 +576,22 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
         };
         for (let step = 0; step < 9; step++) {
           const w1 = .31 + .038 * Math.sin(step * 2.4 + a.index), w2 = .31 + .038 * Math.sin((step + 1) * 2.4 + a.index);
-          quad(paths, v(step, -w1, .025), v(step + 1, -w2, .025), v(step + 1, w2, .025), v(step, w1, .025), edgeShoulder);
+          if (frostLayout) {
+            const ice = edgeShoulder.clone().multiplyScalar(.80 + .16 * hash(edgeSeed + step * 37));
+            const seam = ice.clone().lerp(edgeRoad, .57);
+            const snowLip = ice.clone().lerp(top, .51);
+            quadGrad(paths, v(step, -w1, .025), v(step + 1, -w2, .025), v(step + 1, -.195, .025), v(step, -.195, .025), snowLip, snowLip, seam, ice);
+            quadGrad(paths, v(step, -.195, .025), v(step + 1, -.195, .025), v(step + 1, .195, .025), v(step, .195, .025), seam, seam, seam, seam);
+            quadGrad(paths, v(step, .195, .025), v(step + 1, .195, .025), v(step + 1, w2, .025), v(step, w1, .025), seam, ice, snowLip, snowLip);
+          } else quad(paths, v(step, -w1, .025), v(step + 1, -w2, .025), v(step + 1, w2, .025), v(step, w1, .025), edgeShoulder);
           quad(paths, v(step, -.165, .034), v(step + 1, -.165, .034), v(step + 1, .165, .034), v(step, .165, .034), edgeRoad.clone().multiplyScalar(.84 + .15 * hash(step + a.index)));
+          if (frostLayout && step === 3) {
+            const chisel = edgeRoad.clone().lerp(edgeShoulder, .47);
+            for (const side of [-1, 1]) {
+              quad(paths, v(3.14, side * .17, .044), v(3.84, side * .17, .044),
+                v(3.84, side * .21, .044), v(3.14, side * .21, .044), chisel);
+            }
+          }
           quad(paths, v(step, w1, -.38), v(step, w1, .018), v(step + 1, w2, .018), v(step + 1, w2, -.38), rock);
           quad(paths, v(step + 1, -w2, -.38), v(step + 1, -w2, .018), v(step, -w1, .018), v(step, -w1, -.38), rock);
           if (highlight) quad(highlight, v(step, -.14, .086), v(step + 1, -.14, .086), v(step + 1, .14, .086), v(step, .14, .086), new Color('#ffda78'));
@@ -978,6 +1012,8 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
           stampSmooth('dome', x, sy + .72, z, .56, .34, .46, .32, new Color('#cc693d'));
           stampSmooth('puff', x, sy + 1.08, z, .085, .085, .085, .32, jewel);
         }
+      } else if (frostLayout) {
+        buildFrozenLake(water, ground, frostLayout, createBoardClearance(board, spacing));
       } else if (themeId === 'frost') {
         for (let i = 0; i < 8; i++) {
           const a = i * 2.399963, x = mx + Math.cos(a) * wide * .73, z = mz + Math.sin(a) * tall * .7;
@@ -1059,7 +1095,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
       scenery: meshData(decoration, chibiForest),
       roadById: new Map([...byId].map(([id, b]) => [id, meshData(b, chibiForest)])),
     };
-  }, [board, spacing, palette, skinPrimary, skinAccent, themeId, trialSites, passageId, richValley, placements, highlightRoutes]);
+  }, [board, spacing, palette, skinPrimary, skinAccent, themeId, trialSites, passageId, richValley, placements, highlightRoutes, frostLayout]);
   useLayoutEffect(() => {
     if (!atmosphereVent) return;
     atmosphereVent.current = eruptionVent;
@@ -1068,9 +1104,10 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
   useEffect(() => () => { land.dispose(); cliffs?.dispose(); roads.dispose(); streams.dispose(); scenery.dispose(); roadById.forEach((g) => g.dispose()); }, [land, cliffs, roads, streams, scenery, roadById]);
   return <>
     {Landmark && landmark && <Landmark position={landmark.point} scale={landmark.size} />}
+    {frostLayout && <FrostCitadel position={frostLayout.citadel.position} scale={frostLayout.citadel.scale} yaw={frostLayout.citadel.yaw} />}
     {trialSites.length > 0 && <JourneyTrials sites={trialSites} />}
-    <mesh geometry={streams} name={richValley && themeId === 'forest' ? 'valley-high-water' : undefined}><meshBasicMaterial vertexColors side={DoubleSide} /></mesh>
-    <mesh geometry={land} castShadow receiveShadow><meshStandardMaterial vertexColors side={DoubleSide} roughness={.96} /></mesh>
+    <mesh geometry={streams} name={frostLayout ? 'frost-lake' : richValley && themeId === 'forest' ? 'valley-high-water' : undefined}><meshBasicMaterial vertexColors side={DoubleSide} /></mesh>
+    <mesh geometry={land} name={frostLayout ? 'frost-cliffs' : undefined} castShadow receiveShadow><meshStandardMaterial vertexColors side={DoubleSide} roughness={.96} /></mesh>
     {cliffs && <mesh name="valley-high-cliffs" geometry={cliffs} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={.98} /></mesh>}
     <mesh name="board-trail" geometry={roads} castShadow receiveShadow><meshStandardMaterial vertexColors side={DoubleSide} roughness={.91} /></mesh>
     <mesh geometry={scenery} castShadow receiveShadow><meshStandardMaterial vertexColors side={DoubleSide} roughness={.86} /></mesh>

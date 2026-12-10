@@ -55,7 +55,7 @@
 }
 @keyframes atmo-wing { 0%,100% { transform:scaleY(1); } 50% { transform:scaleY(-.65); } }
 
-.atmo-aurora { position:absolute; inset:0 0 65%; overflow:hidden;
+.atmo-aurora { position:absolute; inset:0 0 69%; overflow:hidden; opacity:.65;
   mask-image:linear-gradient(to bottom,#000 7%,#000 43%,transparent 100%); }
 .atmo-aurora span { position:absolute; left:-14%; top:-13%; width:78%; height:105%; border-radius:45%;
   background:radial-gradient(ellipse at 56% 24%,#7dfcdb9e,transparent 61%),

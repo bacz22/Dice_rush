@@ -15,6 +15,8 @@ import { resolveStartHousePlacement, StartHouseLandmark, type StartHousePlacemen
 import { ForestLivingWorld } from './board-media/ForestLivingWorld';
 import { ValleyHighScenery } from './board-media/ValleyHighScenery';
 import { computeForestIslandBounds, computeForestWaterfalls, forestIslandOrganic } from './board-media/forest-world';
+import { createFrostLayout, isStandaloneFrost, type FrostLayout } from './board-media/frost-terrain';
+import { createFrostWorld, FrostOutlands, type FrostWorld } from './board-media/FrostOutlands';
 import { journeySites } from './board-media/journey-sites';
 import { DioramaTerrain, FinishGate, dioramaSky, terrainHeight } from './board-media/DioramaTerrain';
 import { DIORAMA_PAWN_BASE_YAW, DioramaPawn } from './board-media/DioramaPawn';
@@ -25,6 +27,7 @@ import { TileSigns3D } from './board-media/TileSigns3D';
 import { TileBorders3D } from './board-media/TileBorders3D';
 import { TileScenery3D } from './board-media/TileScenery3D';
 import { FloatingTileItems3D } from './board-media/FloatingTileItems3D';
+import { resolveFloatingTileItems, resolveGroundTilePlacements } from './board-media/floating-tile-items';
 import { findNearestBoardItem, resolveInspectableBoardItems } from './board-media/tile-item-info';
 import { TileItemTooltip } from './board-media/TileItemTooltip';
 import { TileImpact3D } from './board-media/TileImpact3D';
@@ -83,7 +86,7 @@ function passageAt(board: Board, gateId?: string): Passage | undefined {
 type FrameGeometry = { center: Point; perimeter: Vector3[]; finish?: Vector3 };
 type FrameBounds = { minX: number; maxX: number; minY: number; maxY: number };
 
-function frameGeometry(board: Board, lift: (x: number, z: number) => number, sites: ReturnType<typeof journeySites>, journey: boolean, passage?: Passage, startHouse?: StartHousePlacement | null, forestIsland = false, richValley = false): FrameGeometry {
+function frameGeometry(board: Board, lift: (x: number, z: number) => number, sites: ReturnType<typeof journeySites>, journey: boolean, passage?: Passage, startHouse?: StartHousePlacement | null, forestIsland = false, richValley = false, frostLayout?: FrostLayout, frostWorld?: FrostWorld): FrameGeometry {
   const xs = board.nodes.map(({ x }) => x), ys = board.nodes.map(({ y }) => y);
   const center: Point = [(Math.min(...xs) + Math.max(...xs)) * spacing / 2, (Math.min(...ys) + Math.max(...ys)) * spacing / 2];
   const perimeter: Vector3[] = [];
@@ -95,6 +98,32 @@ function frameGeometry(board: Board, lift: (x: number, z: number) => number, sit
   for (const node of board.nodes) {
     const [x, z] = point(node);
     addBounds(x, z, 1.04, startHouse ? -2.25 : -1.77, lift(x, z) + .91);
+  }
+  if (frostLayout) {
+    const { outline, lakeY, citadel } = frostLayout;
+    for (const [x, z] of outline) {
+      perimeter.push(new Vector3(x, lakeY - .56, z), new Vector3(x, lakeY + .66, z));
+    }
+    const [x, y, z] = citadel.position;
+    addBounds(x, z, 1.18 * citadel.scale, y, y + 2.58 * citadel.scale);
+  }
+  if (frostWorld) {
+    const { center: [cx, cz], lakeY, rim, ridges, icefall, yeti, patrol } = frostWorld;
+    for (const [x, y, z] of rim) {
+      perimeter.push(new Vector3(x, y, z), new Vector3(cx + (x - cx) * .84, lakeY - 1.60, cz + (z - cz) * .84));
+    }
+    for (const { x, y, z, radius, height } of ridges) {
+      perimeter.push(new Vector3(x + radius * .25, y + height, z + .15));
+    }
+    for (const [x, y, z] of icefall) perimeter.push(new Vector3(x, y, z));
+    if (patrol.length) {
+      for (let i = 0; i < patrol.length; i += 6) {
+        const [x, y, z] = patrol[i];
+        addBounds(x, z, .80, y, y + 1.69);
+      }
+    } else if (yeti) {
+      addBounds(yeti[0], yeti[2], .80, yeti[1], yeti[1] + 1.65);
+    }
   }
   if (forestIsland && board.nodes.length) {
     const bounds = computeForestIslandBounds(board, spacing);
@@ -152,7 +181,7 @@ function projectFrame(geometry: FrameGeometry, camera: OrthographicCamera, scrat
   return { minX, maxX, minY, maxY };
 }
 
-function BoardCamera({ board, lift, focus, followId, tracked, zoom, pan, viewCamera, journey, activeJourney, passage, startHouse, forestIsland = false, richValley = false, preview = false, previewShot, previewTarget, playbackRate, entryOrbit }: { journey: boolean; activeJourney: boolean; passage?: Passage; startHouse?: StartHousePlacement | null; forestIsland?: boolean; richValley?: boolean; preview?: boolean; board: Board; lift: (x: number, z: number) => number; focus?: Position; followId?: string; tracked: TrackedPawn; zoom: number; pan: Point; viewCamera: MutableRefObject<OrthographicCamera | null>; previewShot?: boolean; previewTarget?: Position; playbackRate: number; entryOrbit?: boolean }) {
+function BoardCamera({ board, lift, focus, followId, tracked, zoom, pan, viewCamera, journey, activeJourney, passage, startHouse, forestIsland = false, richValley = false, frostLayout, frostWorld, preview = false, previewShot, previewTarget, playbackRate, entryOrbit }: { journey: boolean; activeJourney: boolean; passage?: Passage; startHouse?: StartHousePlacement | null; forestIsland?: boolean; richValley?: boolean; frostLayout?: FrostLayout; frostWorld?: FrostWorld; preview?: boolean; board: Board; lift: (x: number, z: number) => number; focus?: Position; followId?: string; tracked: TrackedPawn; zoom: number; pan: Point; viewCamera: MutableRefObject<OrthographicCamera | null>; previewShot?: boolean; previewTarget?: Position; playbackRate: number; entryOrbit?: boolean }) {
   const { camera, size, invalidate } = useThree();
   const lastFocus = useRef<Point>();
   const previewOverview = useRef<{ target: Vector3; zoom: number }>();
@@ -174,7 +203,8 @@ function BoardCamera({ board, lift, focus, followId, tracked, zoom, pan, viewCam
   const overviewHeight = richValley ? 14.6 : overviewOffset[1];
   const reducedMotion = useMemo(() => cinematic ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined, [cinematic]);
   const extraSites = useMemo(() => journey ? journeySites(board, spacing) : [], [board, journey]);
-  const geometry = useMemo(() => frameGeometry(board, lift, extraSites, journey, passage, startHouse, forestIsland, richValley), [board, lift, extraSites, journey, passage, startHouse, forestIsland, richValley]);
+  const geometry = useMemo(() => frameGeometry(board, lift, extraSites, journey, passage, startHouse, forestIsland, richValley, frostLayout, frostWorld),
+    [board, lift, extraSites, journey, passage, startHouse, forestIsland, richValley, frostLayout, frostWorld]);
   const { top, bottom } = boardCameraInsets(size.width, size.height, preview);
   const usableHeight = Math.max(1, size.height - top - bottom);
   useLayoutEffect(() => {
@@ -666,10 +696,16 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
   const finish = nodes.get(board.finishNodeId);
   const [goalX, goalZ] = finish ? point(finish) : [0, 0];
   const lift = useCallback((x: number, z: number) => terrainHeight(x, z, goalX, goalZ, themeId), [goalX, goalZ, themeId]);
-  const placements = useMemo(() => resolveEffectTileScenery(board, spacing, lift, journeyGateId), [board, lift, journeyGateId]);
+  const frostLayout = useMemo(() => isStandaloneFrost(board, themeId) ? createFrostLayout(board, spacing, lift) : undefined, [board, themeId, lift]);
+  const frostWorld = useMemo(() => frostLayout && createFrostWorld(board, spacing, frostLayout), [board, frostLayout]);
+  const floatingItems = useMemo(() => resolveFloatingTileItems(board, spacing, lift, collectedDice, journeyGateId, themeId),
+    [board, lift, collectedDice, journeyGateId, themeId]);
+  const floatingById = useMemo(() => new Map(floatingItems.map((item) => [item.id, item])), [floatingItems]);
+  const scenery = useMemo(() => resolveEffectTileScenery(board, spacing, lift, journeyGateId), [board, lift, journeyGateId]);
+  const placements = useMemo(() => resolveGroundTilePlacements(scenery, floatingById), [scenery, floatingById]);
   const inspectableItems = useMemo(
-    () => (preview ? [] : resolveInspectableBoardItems(board, spacing, lift, themeId, placements, collectedDice, journeyGateId)),
-    [preview, board, lift, themeId, placements, collectedDice, journeyGateId],
+    () => (preview ? [] : resolveInspectableBoardItems(board, spacing, lift, themeId, placements, collectedDice, journeyGateId, floatingById)),
+    [preview, board, lift, themeId, placements, collectedDice, journeyGateId, floatingById],
   );
   const [inspectedId, setInspectedId] = useState<string | null>(null);
   const inspectedItem = useMemo(
@@ -682,7 +718,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
   const animateAmbient = !paused && !reducedMotion && quality !== 'low';
   const spinLobbyPawn = animateAmbient && lobbyScene && previewShot;
   const animateTiles = !lobbyScene && placements.some(({ kind }) => quality === 'high' || kind === 'TRAP');
-  const ambientFrames = animateAmbient && (themeId === 'forest' || spinLobbyPawn || animateTiles);
+  const ambientFrames = animateAmbient && (themeId === 'forest' || spinLobbyPawn || animateTiles || floatingItems.length > 0);
   const followedPlayer = state.players.find(({ id }) => id === localPlayerId) ?? state.players.find(({ id }) => id === state.currentPlayerId);
   const followedNode = followedPlayer && nodes.get(followedPlayer.nodeId);
   const focus = previewShot === undefined && view === 'follow' ? followedNode : undefined;
@@ -960,21 +996,22 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
       <Canvas className={lobbyScene ? 'lobby-island-canvas' : undefined} data-float-paused={lobbyScene && paused || undefined}
         orthographic frameloop={paused ? 'never' : 'demand'} camera={{ near: 0.1, far: 100 }} shadows={shadows ? (richValley && quality === 'high' ? 'percentage' : true) : false} dpr={pveShowcase ? .9 : effectResolution[quality]} fallback={fallback}>
         {ambientFrames && <AmbientBoardFrames framesPerSecond={lobbyScene ? 12 : 20} />}
-        <BoardCamera board={board} journey={themeId === 'journey'} activeJourney={activeJourney} passage={passage} startHouse={startHouse} forestIsland={themeId === 'forest'} richValley={richValley} lift={lift} focus={focus} followId={followedPlayer?.id} tracked={followedPoint} zoom={zoom / 100} pan={offset} viewCamera={viewCamera} preview={preview} previewShot={previewShot} previewTarget={followedNode} playbackRate={playbackRate} entryOrbit={entryOrbit} />
+        <BoardCamera board={board} journey={themeId === 'journey'} activeJourney={activeJourney} passage={passage} startHouse={startHouse} forestIsland={themeId === 'forest'} richValley={richValley} frostLayout={frostLayout} frostWorld={frostWorld} lift={lift} focus={focus} followId={followedPlayer?.id} tracked={followedPoint} zoom={zoom / 100} pan={offset} viewCamera={viewCamera} preview={preview} previewShot={previewShot} previewTarget={followedNode} playbackRate={playbackRate} entryOrbit={entryOrbit} />
         {richValley ? <ValleyLighting board={board} shadows={shadows} shadowSize={valleyShadowSize} shadowRadius={pveShowcase && quality === 'high' ? 1.1 : undefined}
           sun={valleySun} revision={snapshot.version} /> : <>
           <ambientLight intensity={themeId === 'forest' ? 1.15 : 1.65} color={theme.ambient} />
           <directionalLight key={shadowResolution} position={themeId === 'forest' ? [-5, 13, -4] : [-3, 12, -5]} intensity={themeId === 'forest' ? 3.05 : 2.6} color={theme.sun} castShadow={shadows}
             shadow-mapSize={[shadowResolution, shadowResolution]} shadow-camera-left={-18} shadow-camera-right={18} shadow-camera-top={18} shadow-camera-bottom={-18} />
         </>}
-        <DioramaTerrain board={board} spacing={spacing} themeId={themeId} activeEdges={routes} highlightRoutes={!pveShowcase} skin={appearance?.board} atmosphereVent={atmosphereVent} passageId={journeyGateId} richValley={richValley} placements={placements} />
+        <DioramaTerrain board={board} spacing={spacing} themeId={themeId} activeEdges={routes} highlightRoutes={!pveShowcase} skin={appearance?.board} atmosphereVent={atmosphereVent} passageId={journeyGateId} richValley={richValley} frostLayout={frostLayout} placements={scenery} />
+        {frostWorld && <FrostOutlands world={frostWorld} animateYeti={animateAmbient} />}
         {richValley && <ValleyHighScenery board={board} spacing={spacing} lift={lift} passageId={journeyGateId} />}
         {themeId === 'forest' && <ForestLivingWorld board={board} spacing={spacing} lift={lift} quality={quality} paused={paused} reducedMotion={reducedMotion} passageId={journeyGateId} richValley={richValley} />}
         {themeId === 'forest' && <TileBorders3D board={board} spacing={spacing} lift={lift} players={state.players} currentPlayerId={state.currentPlayerId} localPlayerId={localPlayerId} playerColors={colors} quality={quality} paused={paused || lobbyScene} reducedMotion={reducedMotion} passageId={journeyGateId} />}
-        <TileSigns3D board={board} spacing={spacing} lift={lift} selected={selected} collected={collectedDice} passageId={journeyGateId} placements={placements} floatingOverTile={themeId === 'forest'} />
-        <TileScenery3D board={board} spacing={spacing} lift={lift} themeId={themeId} quality={quality} paused={paused || lobbyScene} reducedMotion={reducedMotion} passageId={journeyGateId} placements={placements} floatingOverTile={themeId === 'forest'} />
-        {themeId === 'forest' && <FloatingTileItems3D board={board} spacing={spacing} lift={lift} collected={collectedDice} quality={quality} paused={paused} reducedMotion={reducedMotion} passageId={journeyGateId} />}
-        {!pveShowcase && <TileImpact3D effects={effects} themeId={journeyMap === 2 ? 'frost' : themeId} placements={placements} quality={quality} paused={paused} reducedMotion={reducedMotion} />}
+        <TileSigns3D board={board} spacing={spacing} lift={lift} selected={selected} collected={collectedDice} passageId={journeyGateId} placements={placements} floatingById={floatingById} />
+        <TileScenery3D themeId={themeId} quality={quality} paused={paused || lobbyScene} reducedMotion={reducedMotion} placements={placements} />
+        {floatingItems.length > 0 && <FloatingTileItems3D items={floatingItems} quality={quality} paused={paused} reducedMotion={reducedMotion} />}
+        {!pveShowcase && <TileImpact3D effects={effects} themeId={journeyMap === 2 ? 'frost' : themeId} placements={scenery} quality={quality} paused={paused} reducedMotion={reducedMotion} />}
         {startHouse && <StartHouseLandmark position={startHouse.position} yaw={startHouse.yaw} />}
         {passage && <JourneyPassageLandmark position={[passage.x, lift(passage.x, passage.z), passage.z]} angle={passage.angle} map={passage.map} highDetail={richValley} />}
         {finish && (themeId === 'journey'

@@ -16,7 +16,7 @@ import {
 import { resolveStartHousePlacement } from './StartHouseLandmark';
 import { createBoardClearance, resolveForestLivingAssets } from './forest-world';
 import { resolveTileBorders } from './TileBorders3D';
-import { resolveFloatingTileItems } from './FloatingTileItems3D';
+import { resolveFloatingTileItems, resolveGroundTilePlacements } from './floating-tile-items';
 import { describeBoardItem, findNearestBoardItem, resolveInspectableBoardItems } from './tile-item-info';
 
 describe('tile scenery tokens and placement', () => {
@@ -255,6 +255,25 @@ describe('tile scenery tokens and placement', () => {
 
     const afterPickup = resolveFloatingTileItems(board, 1.38, () => 0.1, new Set(['n3']));
     expect(afterPickup.map(({ id }) => id)).toEqual(['n1', 'n2']);
+
+    const lift = () => 0.1;
+    const frostItems = resolveFloatingTileItems(board, 1.38, lift, undefined, undefined, 'frost');
+    expect(frostItems).toEqual(uncollected);
+    expect(resolveFloatingTileItems(board, 1.38, lift, undefined, undefined, 'ember')).toEqual([]);
+
+    const overlayBoard = { ...board, nodes: board.nodes.map((node) => node.id === 'n2' ? { ...node, dicePickup: true } : node) };
+    const placements = resolveEffectTileScenery(overlayBoard, 1.38, lift);
+    const before = resolveFloatingTileItems(overlayBoard, 1.38, lift, undefined, undefined, 'frost');
+    expect(before).toContainEqual(expect.objectContaining({ id: 'n2', kind: 'DICE_PICKUP' }));
+    const ground = resolveGroundTilePlacements(placements, new Map(before.map((item) => [item.id, item])));
+    expect(ground).toContainEqual(expect.objectContaining({ id: 'n2', kind: 'MYSTERY' }));
+    expect(ground).not.toContainEqual(expect.objectContaining({ id: 'n1', kind: 'COIN' }));
+
+    const collected = new Set(['n2', 'n3']);
+    const after = resolveFloatingTileItems(overlayBoard, 1.38, lift, collected, undefined, 'frost');
+    expect(after.map(({ id, kind }) => [id, kind])).toEqual([['n1', 'COIN'], ['n2', 'MYSTERY']]);
+    const hover = resolveInspectableBoardItems(overlayBoard, 1.38, lift, 'frost', placements, collected);
+    expect(hover).toContainEqual(expect.objectContaining({ id: 'n2', kind: 'MYSTERY', point: after[1].position, theme: 'frost' }));
   });
 
   it('resolves inspectable board items, hit-tests nearest projected item, and describes tile effects', () => {

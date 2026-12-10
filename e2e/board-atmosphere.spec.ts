@@ -23,6 +23,90 @@ test('skin samples show different animated effects, anchored to the volcano wher
       await close.click();
       await expect(close).toHaveAttribute('aria-pressed', 'true');
     }
+    if (kind === 'snow') {
+      const frostScene = () => sample.locator('canvas').evaluate(async (element) => {
+        const fiberUrl = performance.getEntriesByType('resource').map(({ name }) => name)
+          .find((name) => name.includes('/@react-three_fiber.js'));
+        if (!fiberUrl) return null;
+        const { _roots } = await import(fiberUrl);
+        const renderer = _roots.get(element)?.store.getState();
+        const scene = renderer?.scene;
+        const lake = scene?.getObjectByName('frost-lake');
+        const citadel = scene?.getObjectByName('frost-citadel');
+        const landscape = scene?.getObjectByName('frost-snowfield');
+        const veins = scene?.getObjectByName('frost-glacial-veins');
+        const masonry = citadel?.getObjectByName('frost-ruin-masonry');
+        const crystals = citadel?.getObjectByName('frost-ruin-crystals');
+        const yeti = scene?.getObjectByName('frost-yeti');
+        const leftLeg = yeti?.getObjectByName('frost-yeti-left-leg');
+        const rightLeg = yeti?.getObjectByName('frost-yeti-right-leg');
+        const trail = scene?.getObjectByName('board-trail');
+        const rewards = scene?.getObjectByName('floating-tile-items-3d');
+        const coin = rewards?.getObjectByName('floating-item-n9');
+        const gift = rewards?.getObjectByName('floating-item-n3');
+        const duplicateReward = Boolean(scene?.getObjectByName('tile-scenery-n9') || scene?.getObjectByName('tile-scenery-n3'));
+        if (!lake?.geometry?.attributes.position.count || !citadel?.children.length || !landscape?.geometry
+          || !yeti?.children.length || !leftLeg || !rightLeg || !trail?.geometry) return null;
+        landscape.geometry.computeBoundingBox();
+        trail.geometry.computeBoundingBox();
+        const snow = landscape.geometry.boundingBox;
+        const path = trail.geometry.boundingBox;
+        const surroundsTrack = snow.min.x < path.min.x && snow.max.x > path.max.x
+          && snow.min.z < path.min.z && snow.max.z > path.max.z;
+        const ray = new renderer.raycaster.constructor();
+        const direction = renderer.camera.position.clone().set(0, -1, 0);
+        const origin = renderer.camera.position.clone();
+        const surfaceAt = (mesh: typeof lake, x: number, z: number) => {
+          ray.set(origin.set(x * 1.38, 10, z * 1.38), direction);
+          return ray.intersectObject(mesh, false)[0]?.point.y as number | undefined;
+        };
+        const pockets = [[1.5, 1.5], [4.1, 1.7], [5.25, 4.1], [2.5, 5.5]];
+        const coveredPockets = pockets.map(([x, z]) => surfaceAt(lake, x, z)).filter((height) => height !== undefined && height > -.5).length;
+        const clearLanes = [[3.5, 0], [3.5, 3], [4.5, 5], [7, 2.5]].every(([x, z]) => {
+          const roadY = surfaceAt(trail, x, z);
+          const fillY = surfaceAt(lake, x, z);
+          return roadY !== undefined && (fillY === undefined || roadY > fillY);
+        });
+        return {
+          models: { lake: lake.geometry.uuid, citadel: citadel.uuid, snowfield: landscape.geometry.uuid, yeti: yeti.uuid, trail: trail.geometry.uuid },
+          surroundsTrack,
+          coveredPockets,
+          clearLanes,
+          ruins: Boolean(masonry?.geometry?.attributes.position.count && crystals?.geometry?.attributes.position.count
+            && veins?.geometry?.attributes.position.count),
+          position: [yeti.position.x, yeti.position.z],
+          stride: leftLeg.rotation.x - rightLeg.rotation.x,
+          rewards: { coin: coin?.userData.kind, gift: gift?.userData.kind, duplicateReward },
+          coinSpin: coin?.children[1]?.children[0]?.rotation.y as number | undefined,
+        };
+      });
+      await expect.poll(frostScene).toMatchObject({ surroundsTrack: true, coveredPockets: 4, clearLanes: true, ruins: true,
+        rewards: { coin: 'COIN', gift: 'MYSTERY', duplicateReward: false } });
+      const overview = await frostScene();
+      if (!overview || overview.coinSpin === undefined) throw new Error('Frost overview has not rendered the floating coin');
+      const coinSpin = overview.coinSpin;
+      await expect.poll(async () => Math.abs(((await frostScene())?.coinSpin ?? coinSpin) - coinSpin)).toBeGreaterThan(.02);
+      await expect.poll(async () => {
+        const current = await frostScene();
+        if (!current) return 0;
+        return Math.hypot(current.position[0] - overview.position[0], current.position[1] - overview.position[1]);
+      }).toBeGreaterThan(.04);
+      await expect.poll(async () => Math.abs((await frostScene())?.stride ?? 0)).toBeGreaterThan(.10);
+      await page.getByRole('button', { name: 'Xem gần' }).click();
+      await expect(sample.locator('.board-render')).toHaveAttribute('data-camera-zoom', '145');
+      expect((await frostScene())?.models).toEqual(overview.models);
+      await sample.screenshot({ path: info.outputPath('frost-close.png') });
+      await page.getByRole('button', { name: 'Toàn cảnh' }).click();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(layer).toBeHidden();
+      // Allow the media-query change and its final demand-rendered frame to settle.
+      await page.waitForTimeout(200);
+      const resting = await frostScene();
+      expect(resting?.coinSpin).toBeDefined();
+      await page.waitForTimeout(350);
+      expect(await frostScene()).toMatchObject({ position: resting?.position, coinSpin: resting?.coinSpin });
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
     if (kind === 'embers') {
       const plume = page.getByTestId('volcano-plume');
       await expect(plume).toHaveCSS('visibility', 'visible');
