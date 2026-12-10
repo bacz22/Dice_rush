@@ -13,6 +13,7 @@ export type FloatingTileItem = {
 };
 
 const hoverHeight = .56;
+const floatingItemThemes = new Set<ThemeId>(['forest', 'frost', 'canyon', 'journey', 'ember', 'dragon']);
 
 export function resolveFloatingTileItems(
   board: Board,
@@ -22,7 +23,7 @@ export function resolveFloatingTileItems(
   passageId?: string,
   themeId: ThemeId = 'forest',
 ): FloatingTileItem[] {
-  if (themeId !== 'forest' && themeId !== 'frost' && themeId !== 'canyon' && themeId !== 'journey') return [];
+  if (!floatingItemThemes.has(themeId)) return [];
   const items: FloatingTileItem[] = [];
   for (const [index, node] of board.nodes.entries()) {
     if (node.id === passageId) continue;
