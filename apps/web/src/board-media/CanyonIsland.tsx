@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, ShaderMaterial } from 'three';
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, ShaderMaterial, type MeshStandardMaterial } from 'three';
 import type { Board } from '@dice-rush/shared-types';
 import { createBoardClearance } from './forest-world';
 import { journeySites } from './journey-sites';
+import { createCanyonElevation } from './canyon-elevation';
 
 type Point = readonly [number, number, number];
 type Plane = readonly [number, number];
@@ -26,6 +27,7 @@ export type CanyonLandscape = {
   palette: IslandPalette;
   outline: LayoutLayer;
   cameraBounds: LayoutLayer;
+  trackHeight?: Height;
   surfaceHeight: Height;
   isDry: (x: number, z: number) => boolean;
   surface: readonly LayoutLayer[];
@@ -39,18 +41,18 @@ const full = Math.PI * 2;
 const sectors = 64;
 const layers = 32;
 const canyonCliffs: readonly RockLayer[] = [
-  { spread: 1, drop: 0, shade: new Color('#bd7952') },
-  { spread: 1.017, drop: .27, shade: new Color('#b77350') },
-  { spread: .997, drop: .49, shade: new Color('#804439') },
-  { spread: 1.001, drop: .64, shade: new Color('#e2a074') },
-  { spread: .986, drop: .86, shade: new Color('#96513a') },
-  { spread: .982, drop: 1.25, shade: new Color('#ac6044') },
-  { spread: .965, drop: 1.35, shade: new Color('#783b38') },
-  { spread: .964, drop: 1.57, shade: new Color('#bc7450') },
-  { spread: .933, drop: 1.88, shade: new Color('#834339') },
-  { spread: .891, drop: 2.25, shade: new Color('#653137') },
-  { spread: .799, drop: 2.57, shade: new Color('#4c3037') },
-  { spread: .602, drop: 2.85, shade: new Color('#352938') },
+  { spread: 1, drop: 0, shade: new Color('#dca276') },
+  { spread: 1.014, drop: .24, shade: new Color('#bd7758') },
+  { spread: 1.003, drop: .55, shade: new Color('#aa6045') },
+  { spread: 1.016, drop: .72, shade: new Color('#edb88f') },
+  { spread: 1.013, drop: .89, shade: new Color('#d1906a') },
+  { spread: .993, drop: 1.18, shade: new Color('#a96550') },
+  { spread: .986, drop: 1.54, shade: new Color('#95503d') },
+  { spread: .992, drop: 1.70, shade: new Color('#c4876c') },
+  { spread: .970, drop: 2.07, shade: new Color('#ad684d') },
+  { spread: .929, drop: 2.53, shade: new Color('#77473f') },
+  { spread: .830, drop: 3.01, shade: new Color('#713f39') },
+  { spread: .668, drop: 3.55, shade: new Color('#523542') },
 ];
 
 // Linh Son: lush grass top, a mossy lip, then weathered grey-brown karst cliffs.
@@ -95,7 +97,7 @@ const dragonCliffs: readonly RockLayer[] = [
   { spread: .629, drop: 3.36, shade: new Color('#203541') },
 ];
 const palettes: Record<IslandStyle, IslandPalette> = {
-  canyon: { light: new Color('#d4a074'), dark: new Color('#a7613e'), paleRock: new Color('#dfae78'), pondBed: new Color('#957456'), cliffs: canyonCliffs },
+  canyon: { light: new Color('#e4b281'), dark: new Color('#ba7c56'), paleRock: new Color('#f1c39a'), pondBed: new Color('#955e46'), cliffs: canyonCliffs },
   journey: { light: new Color('#8fbf5a'), dark: new Color('#4f8738'), paleRock: new Color('#c4b393'), pondBed: new Color('#7f8f5c'), cliffs: journeyCliffs, meadow: new Color('#c2c96f'), moss: new Color('#3f7434') },
   ember: { light: new Color('#5f4948'), dark: new Color('#352e35'), paleRock: new Color('#594044'), pondBed: new Color('#712f1f'), cliffs: emberCliffs },
   dragon: { light: new Color('#82a953'), dark: new Color('#558447'), paleRock: new Color('#a2ad91'), pondBed: new Color('#2b554d'), cliffs: dragonCliffs, meadow: new Color('#a2ad63'), moss: new Color('#3b704b') },
@@ -198,14 +200,16 @@ function faceHeight(x: number, z: number, a: Point, b: Point, c: Point) {
 }
 
 function islandCatchment(
-  basins: Basin[], outlets: Spillway[], pockets: readonly { x: number; z: number; gap: number }[], lift: Height, dragon: boolean,
+  basins: Basin[], outlets: Spillway[], pockets: readonly { x: number; z: number; gap: number }[], lift: Height, style: IslandStyle,
 ) {
-  const sourceSite = pockets.find(({ x, z, gap }) => gap > (dragon ? 1.35 : 1.47)
+  const canyon = style === 'canyon', dragon = style === 'dragon';
+  const inlandSites = canyon ? [...pockets].sort((a, b) => lift(b.x, b.z) - lift(a.x, a.z)) : pockets;
+  const sourceSite = inlandSites.find(({ x, z, gap }) => gap > (canyon ? 1.27 : dragon ? 1.35 : 1.47)
     && basins.every((pool) => Math.hypot(pool.x - x, pool.z - z) > pool.radius + 1.4));
   if (!outlets.length) return;
   const source: Basin = sourceSite
-    ? { x: sourceSite.x, z: sourceSite.z, radius: Math.min(dragon ? 2.42 : 2.18, (sourceSite.gap - .39) * (dragon ? .92 : .84)),
-      yaw: sourceSite.x * .27, waterY: lift(sourceSite.x, sourceSite.z) - (dragon ? .85 : .66) }
+    ? { x: sourceSite.x, z: sourceSite.z, radius: Math.min(canyon ? 2.5 : dragon ? 2.42 : 2.18, (sourceSite.gap - .39) * (dragon || canyon ? .92 : .84)),
+      yaw: sourceSite.x * .27, waterY: lift(sourceSite.x, sourceSite.z) - (canyon ? .60 : dragon ? .85 : .66) }
     : basins[0];
   const inlets = outlets.map((outlet, index) => {
     const [endX, endZ] = outlet.points[0];
@@ -215,19 +219,29 @@ function islandCatchment(
     const steps = Math.max(8, Math.ceil(span / .40));
     return Array.from({ length: steps }, (_, i): Plane => {
       const t = i / steps;
-      const bend = Math.sin(t * Math.PI) * (index % 2 ? -.65 : .6) + Math.sin(t * full) * .38;
+      const bend = Math.sin(t * Math.PI) * (index % 2 ? -.65 : .6) + Math.sin(t * full) * (canyon ? .61 : .38);
       return [blend(source.x, endX, t) - dz / span * bend, blend(source.z, endZ, t) + dx / span * bend];
     });
   });
-  source.waterY = Math.min(source.waterY, ...inlets.flatMap((points) => points.map(([x, z]) => lift(x, z) - (dragon ? .65 : .53))));
+  if (!canyon) source.waterY = Math.min(source.waterY, ...inlets.flatMap((points) => points.map(([x, z]) => lift(x, z) - (dragon ? .65 : .53))));
   basins.forEach((basin, index) => {
-    if (basin !== source) basin.waterY = Math.min(basin.waterY, source.waterY - .056);
+    if (basin !== source) basin.waterY = Math.min(basin.waterY, source.waterY - (canyon ? .86 : .056));
     const outlet = outlets[index], upstream = inlets[index];
+    let previousLevel = source.waterY;
+    const upstreamLevels = upstream.map(([x, z], i) => {
+      const t = i / upstream.length;
+      const grade = canyon ? .22 * t + .78 * smooth((t - .48) / .28) : t;
+      const height = blend(source.waterY, basin.waterY, grade);
+      if (!canyon || i === 0) return height;
+      previousLevel = Math.min(previousLevel, height, lift(x, z) - .34);
+      return previousLevel;
+    });
+    if (canyon && basin !== source) basin.waterY = Math.min(basin.waterY, previousLevel - .04);
     // Grade to the pool at the rim and preserve the existing length of the curtain.
     const heightDifference = basin.waterY - outlet.y[0];
     outlets[index] = { ...outlet,
       points: [...upstream, ...outlet.points],
-      y: [...upstream.map((_, i) => blend(source.waterY, basin.waterY, i / upstream.length)),
+      y: [...upstreamLevels,
         ...outlet.y.map((height) => height + heightDifference)],
       rimIndex: outlet.rimIndex + upstream.length,
     };
@@ -255,18 +269,23 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
   const seed = board.seed ?? 0;
   const volcanic = style === 'ember';
   const dragon = style === 'dragon';
-  const cliffFalls = volcanic || dragon;
-  const radialLayers = cliffFalls ? 52 : layers;
+  const canyon = style === 'canyon';
+  const cliffFalls = style !== 'journey';
+  const radialLayers = canyon ? 65 : cliffFalls ? 52 : layers;
+  const sectorCount = canyon ? sectors * 2 : sectors;
+  const elevation = canyon ? createCanyonElevation(board, spacing) : undefined;
   const clearance = createBoardClearance(board, spacing);
   const plainHeight = (x: number, z: number) => {
     const away = smooth((clearance(x, z) - .45) / 1.21);
     const texture = .12 * Math.sin(x * .51 + z * .81) + .067 * Math.cos(z * 1.48 - x * 1.3);
-    return lift(x, z) - .14 + away * (texture - .15);
+    const shelves = canyon ? .08 * Math.sin(x * 1.37 + z * .76) + .054 * Math.cos(x * 1.17 - z * 1.35) : 0;
+    return (elevation?.ground(x, z) ?? lift(x, z)) - (canyon ? .30 : .14) + away * (texture + shelves - .15);
   };
   const rimPoint = (angle: number, radius: number): Plane => {
     const taper = 1 + .048 * Math.sin(angle * 3 - 1.3)
       + .025 * Math.cos(angle * 5 + .1) + .018 * Math.sin(angle * 12 + .9)
-      + (volcanic ? .024 * Math.sin(angle * 24) + .019 * Math.cos(angle * 19) : 0);
+      + (volcanic ? .024 * Math.sin(angle * 24) + .019 * Math.cos(angle * 19) : 0)
+      + (canyon ? .014 * Math.sin(angle * 23 - .6) + .013 * Math.cos(angle * 31) : 0);
     const dim = (n: number) => Math.sign(n) * Math.abs(n) ** .73;
     const dx = rx * dim(Math.cos(angle)), dz = rz * dim(Math.sin(angle));
     const cover = Math.min(((maxX - minX) * .5 + 1.05) / Math.abs(dx), ((maxZ - minZ) * .5 + 1.05) / Math.abs(dz));
@@ -277,17 +296,19 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
   const basins: Basin[] = [], spillways: Spillway[] = [];
   // Start on the camera-facing shelves. A graded outlet carries the lagoon
   // over the cliff, while sampled clearance keeps both water and lips off lanes.
-  const outletSectors = cliffFalls ? [40, 51, 29, 43, 55, 33, 58, 24, 62, 20] : [40, 44, 36, 47, 52, 33, 55, 59, 27, 19, 8, 4, 1, 63, 23, 12];
-  outer: for (const shelf of [.80, .86, .90]) for (const sector of outletSectors) {
+  const outletSectors = canyon ? [38, 52, 33, 57, 44, 29, 62, 24, 18, 12, 7, 1]
+    : cliffFalls ? [40, 51, 29, 43, 55, 33, 58, 24, 62, 20] : [40, 44, 36, 47, 52, 33, 55, 59, 27, 19, 8, 4, 1, 63, 23, 12];
+  outer: for (const shelf of [.80, .86, .90]) for (const slot of outletSectors) {
     // Linh Son keeps a single cascade: the main river's outlet.
-    if (spillways.length === (cliffFalls ? 3 : style === 'journey' ? 1 : 2)) break outer;
-    const angle = sector / sectors * full;
+    if (spillways.length === (canyon ? 2 : cliffFalls ? 3 : 1)) break outer;
+    const sector = canyon ? slot * 2 : slot;
+    const angle = sector / sectorCount * full;
     const center = rimPoint(angle, shelf);
     const radius = (spillways.length ? .96 : 1.28) - (shelf - .80) * 3.1;
     if (clearance(...center) < radius * 1.18 + .61
       || basins.some((b) => Math.hypot(b.x - center[0], b.z - center[1]) < radius + b.radius + 1.6)) continue;
     const waterY = plainHeight(...center) - .22;
-    const width = cliffFalls ? (spillways.length ? .33 : .57) : spillways.length ? .30 : .61;
+    const width = canyon ? (spillways.length ? .44 : .58) : cliffFalls ? (spillways.length ? .33 : .57) : .61;
     const direction: Plane = [Math.cos(angle + Math.PI / 2), Math.sin(angle + Math.PI / 2)];
     const points = Array.from({ length: 10 }, (_, i): Plane => {
       const t = i / 9;
@@ -297,7 +318,7 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
     });
     if (points.some((p) => clearance(...p) < width + .60)) continue;
     const y = points.map((_, i) => waterY - .16 * (i / 9) ** 1.45);
-    // Dragon and Ember waterfalls follow the rendered cliff below the outlet.
+    // Linh Son's cascade extends beyond the rim; the others follow the rock surface.
     for (let k = 1; !cliffFalls && k <= 10; k++) {
       const u = k / 10;
       points.push(rimPoint(angle, 1.025 + .062 * (1 - (1 - u) ** 2.2)));
@@ -313,13 +334,13 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
     const gap = clearance(x, z);
     if (gap > (cliffFalls ? 1.21 : 1.48)) {
       const towardCamera = dragon ? -.04 * ((x - cx) / rx + (z - cz) / rz) : 0;
-      pockets.push({ x, z, gap, score: Math.min(dragon ? 3.35 : 2.68, gap) + .15 * hash(x * 9 + z * 13 + seed) + towardCamera });
+      pockets.push({ x, z, gap, score: Math.min(dragon || canyon ? 3.35 : 2.68, gap) + .15 * hash(x * 9 + z * 13 + seed) + towardCamera });
     }
   }
   pockets.sort((a, b) => b.score - a.score);
-  if (cliffFalls) islandCatchment(basins, spillways, pockets, lift, dragon);
+  if (cliffFalls) islandCatchment(basins, spillways, pockets, elevation?.ground ?? lift, style);
   for (const { x, z, gap } of cliffFalls ? [] : pockets) {
-    if (basins.length >= (style === 'journey' ? 1 : 4)) break;
+    if (basins.length >= 1) break;
     const radius = Math.min(1.19, (gap - .69) / 1.19);
     if (basins.some((b) => Math.hypot(b.x - x, b.z - z) < radius + b.radius + .64)) continue;
     basins.push({ x, z, radius, yaw: hash(x * 9 + z * 13 + seed) * full, waterY: plainHeight(x, z) - .22 });
@@ -372,7 +393,7 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
     for (const spill of spillways) {
       const { distance, level, breadth } = spillwaySite(x, z, spill);
       // The water needs a little room between terrain vertices, especially on wide boards.
-      const d = distance / (breadth + (dragon ? .28 : 0));
+      const d = distance / (breadth + (canyon ? .34 : dragon ? .28 : 0));
       if (d > 1.88) continue;
       y = Math.min(y, blend(level - .22, y, cliffFalls ? smooth((d - .95) / .49) : smooth((d - .91) / .97)));
       wet = Math.max(wet, 1 - smooth((distance / breadth - .79) / 1.09));
@@ -382,8 +403,8 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
 
   const radial = Array.from({ length: radialLayers + 1 }, (_, row) => {
     const radius = row / radialLayers;
-    return Array.from({ length: sectors }, (_, i): Point => {
-      const angle = i / sectors * full;
+    return Array.from({ length: sectorCount }, (_, i): Point => {
+      const angle = i / sectorCount * full;
       const wobble = row && row < radialLayers ? (hash(row * 191 + i * 19 + seed) - .5) * .013 : 0;
       const [x, z] = rimPoint(angle + wobble, radius + Math.sin(row * 3.89 + i * 1.89) * wobble * .53);
       return [x, surface(x, z).y, z];
@@ -394,27 +415,29 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
     return Math.max(0, ...spillways.map((spill) => {
       const i = spill.rimSector;
       const [mouthX, , mouthZ] = outline[i];
-      const [prevX, , prevZ] = outline[(i + sectors - 1) % sectors];
-      const [nextX, , nextZ] = outline[(i + 1) % sectors];
+      const [prevX, , prevZ] = outline[(i + sectorCount - 1) % sectorCount];
+      const [nextX, , nextZ] = outline[(i + 1) % sectorCount];
       const padding = Math.max(Math.hypot(mouthX - prevX, mouthZ - prevZ), Math.hypot(mouthX - nextX, mouthZ - nextZ));
       const fromMouth = Math.hypot(x - mouthX, z - mouthZ);
       return 1 - smooth((fromMouth - spill.width - padding) / .86);
     }));
   }) : undefined;
   const terraces = cliffLayers.map(({ spread, drop }, layer) => outline.map(([x, y, z], i): Point => {
-    const stripe = Math.sin(i * .38 + layer * .47) * Math.min(drop * .19, .14);
-    const crumble = (hash(i * 2.1 + layer * 77) - .5) * Math.min(drop * .14, .104);
+    const column = canyon ? i * .5 : i;
+    const stripe = Math.sin(column * .38 + layer * .47) * Math.min(drop * .19, canyon ? .095 : .14);
+    const crumble = (hash(column * 2.1 + layer * 77) - .5) * Math.min(drop * .14, canyon ? .033 : .104);
     const basalt = volcanic ? (hash(i * 2.1) - .5) * .044 * Math.min(1, drop * 3) : 0;
     const channel = cliffChannels?.[i] ?? 0;
     // Keep a steep, smooth rock bed under each fall and blend back to the fractured rim on either side.
     const setback = 1 - (drop * .12 + drop ** 2 * .014) / Math.hypot(x - cx, z - cz);
-    const reach = blend(spread + crumble + basalt, setback, channel);
+    const pillar = canyon ? (.034 * Math.sin(column * 2.81) + .019 * Math.cos(column * 1.7)) * Math.min(1, drop * 2.6) : 0;
+    const reach = blend(spread + crumble + basalt + pillar, setback, channel);
     return [blend(cx, x, reach), y - drop + stripe * (1 - channel), blend(cz, z, reach)];
   }));
   // Query the exact rendered top, so fixtures remain seated on the faceted mesh.
   const patchHeight = (x: number, z: number, row: number, i: number) => {
     const a = radial[row], b = radial[row + 1];
-    const j = (i + 1) % sectors;
+    const j = (i + 1) % sectorCount;
     return faceHeight(x, z, a[i], b[j], b[i]) ?? faceHeight(x, z, a[i], a[j], b[j]);
   };
   const surfaceHeight: Height = (x, z) => {
@@ -424,15 +447,15 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
     const rim = rimPoint(angle, 1);
     const ratio = Math.hypot(dx, dz) / Math.hypot(rim[0] - cx, rim[1] - cz);
     if (ratio > 1.02) return NaN;
-    const section = Math.floor(angle / full * sectors), band = Math.floor(ratio * radialLayers);
+    const section = Math.floor(angle / full * sectorCount), band = Math.floor(ratio * radialLayers);
     for (let row = Math.max(0, band - 1); row <= Math.min(radialLayers - 1, band + 1); row++) {
       for (let i = section - 1; i <= section + 1; i++) {
-        const y = patchHeight(x, z, row, (i + sectors) % sectors);
+        const y = patchHeight(x, z, row, (i + sectorCount) % sectorCount);
         if (y !== undefined) return y;
       }
     }
     for (let row = 0; row < radialLayers; row++) {
-      for (let i = 0; i < sectors; i++) {
+      for (let i = 0; i < sectorCount; i++) {
         const y = patchHeight(x, z, row, i);
         if (y !== undefined) return y;
       }
@@ -468,8 +491,10 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
       y: [...y, ...spill.y.slice(spill.rimIndex)], rimIndex };
   });
   return {
-    style, palette, outline, cameraBounds: [...outline, ...terraces[terraces.length - 1], ...watercourses.flatMap(({ points, y }) =>
+    style, palette, outline: canyon ? outline.filter((_, i) => i % 2 === 0) : outline,
+    cameraBounds: [...outline, ...terraces[terraces.length - 1], ...watercourses.flatMap(({ points, y }) =>
       points.slice(-3).map(([x, z], i): Point => [x, y[y.length - 3 + i], z]))],
+    trackHeight: elevation?.track,
     surfaceHeight, isDry: (x, z) => surface(x, z).wet < .14 && Number.isFinite(surfaceHeight(x, z)),
     surface: radial, terraces, scourAt: (x, z) => surface(x, z).wet, basins, spillways: watercourses,
   };
@@ -481,6 +506,7 @@ function triangle(batch: Batch, a: Point, b: Point, c: Point, color: Color, bc =
 }
 
 function surfaceGeometry({ surface, terraces, scourAt, palette }: CanyonLandscape) {
+  const sectors = surface[0].length;
   const { light: sandLight, dark: sandDark, paleRock, pondBed, cliffs: cliffLayers } = palette;
   const data: Batch = { vertices: [], colors: [] };
   const tint = (point: Point, seed: number) => {
@@ -533,7 +559,7 @@ function curtainBias(curtain: number) {
 }
 
 function liquids({ basins, spillways, surfaceHeight, style }: CanyonLandscape) {
-  const cliffFalls = style === 'ember' || style === 'dragon';
+  const cliffFalls = style !== 'journey';
   const water: Batch = { vertices: [], colors: [] }, falls: Batch = { vertices: [], colors: [] };
   const river: Batch = { vertices: [], colors: [] };
   const flowCoordinates: number[] = [], riverCoordinates: number[] = [];
@@ -622,19 +648,47 @@ function liquids({ basins, spillways, surfaceHeight, style }: CanyonLandscape) {
   }
   const curtains = geometry(falls);
   curtains.setAttribute('flowCoordinate', new Float32BufferAttribute(flowCoordinates, 4));
+  const pondCurrents = style === 'canyon' ? basins.map((basin): Plane => {
+    let nearest = Infinity, heading: Plane = [0, -1];
+    for (const spill of spillways) for (let i = 0; i < spill.rimIndex; i++) {
+      const [x, z] = spill.points[i];
+      const distance = Math.hypot(x - basin.x, z - basin.z);
+      if (distance >= nearest) continue;
+      const [ax, az] = spill.points[Math.max(0, i - 3)];
+      const [bx, bz] = spill.points[Math.min(spill.rimIndex, i + 3)];
+      const length = Math.hypot(bx - ax, bz - az);
+      if (length < .01) continue;
+      nearest = distance;
+      heading = [(bx - ax) / length, (bz - az) / length];
+    }
+    return heading;
+  }) : undefined;
   // Third component: normalised distance to the nearest basin (1 = rim), so the river
   // and the ponds share one colour/noise field and blend without a seam.
-  const poolDistance = (vertices: number[], coords: number[]) => {
+  const addFlowCoordinates = (mesh: BufferGeometry, vertices: number[], coords: number[]) => {
+    const current: number[] = [];
     for (let v = 0; v < vertices.length / 3; v++) {
       const x = vertices[v * 3], z = vertices[v * 3 + 2];
-      coords[v * 3 + 2] = Math.min(9, ...basins.map((basin) => basinDistance(x, z, basin)));
+      let nearest = 9, basinIndex = 0;
+      for (const [index, basin] of basins.entries()) {
+        const distance = basinDistance(x, z, basin);
+        if (distance >= nearest) continue;
+        nearest = distance;
+        basinIndex = index;
+      }
+      coords[v * 3 + 2] = nearest;
+      if (pondCurrents) {
+        const [dx, dz] = pondCurrents[basinIndex] ?? [0, -1];
+        current.push(x * dz - z * dx, x * dx + z * dz);
+      }
     }
-    return new Float32BufferAttribute(coords, 3);
+    mesh.setAttribute('flowCoordinate', new Float32BufferAttribute(coords, 3));
+    if (pondCurrents) mesh.setAttribute('pondCurrent', new Float32BufferAttribute(current, 2));
   };
   const stream = geometry(river);
-  stream.setAttribute('flowCoordinate', poolDistance(river.vertices, riverCoordinates));
+  addFlowCoordinates(stream, river.vertices, riverCoordinates);
   const pools = geometry(water);
-  pools.setAttribute('flowCoordinate', poolDistance(water.vertices, new Array(water.vertices.length).fill(0)));
+  addFlowCoordinates(pools, water.vertices, new Array(water.vertices.length).fill(0));
   return { water: pools, falls: curtains, stream };
 }
 
@@ -661,7 +715,39 @@ const noiseGlsl = /* glsl */ `
   }
 `;
 
-function waterfallMaterial(dragon: boolean) {
+function shadeSandstone(shader: Parameters<MeshStandardMaterial['onBeforeCompile']>[0]) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vRockPosition;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockPosition = position;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\nvarying vec3 vRockPosition;\n${noiseGlsl}`)
+    .replace('#include <color_fragment>', /* glsl */ `
+      #include <color_fragment>
+      vec3 rockNormal = normalize(cross(dFdx(vRockPosition), dFdy(vRockPosition)));
+      float topRock = smoothstep(0.51, 0.90, abs(rockNormal.y));
+      vec2 p = vRockPosition.xz;
+      vec2 grid = p * 1.62 + vec2(noise(p * 3.1), noise(p * 2.7 + 4.0)) * 0.17;
+      vec2 tile = floor(grid);
+      float first = 3.0, second = 3.0;
+      for (int ix = -1; ix <= 1; ix++) for (int iz = -1; iz <= 1; iz++) {
+        vec2 cell = vec2(float(ix), float(iz));
+        vec2 key = tile + cell;
+        vec2 center = cell + vec2(hash21(key), hash21(key + 12.8)) * 0.72 + 0.14;
+        float distanceToCenter = length(center - fract(grid));
+        second = min(second, max(first, distanceToCenter));
+        first = min(first, distanceToCenter);
+      }
+      float gap = second - first;
+      float crack = (1.0 - smoothstep(0.032, 0.080 + fwidth(gap), gap)) * (0.36 + 0.52 * noise(p * 1.9));
+      float bands = sin(vRockPosition.y * 11.0 + noise(p * 1.7) * 1.3);
+      float seam = smoothstep(0.48, 0.86, bands);
+      vec3 cliffBedding = mix(vec3(0.78, 0.42, 0.29), vec3(1.07, 0.94, 0.78), seam);
+      diffuseColor.rgb *= mix(cliffBedding, vec3(1.0 - crack * 0.21), topRock);
+    `);
+}
+
+function waterfallMaterial(style: IslandStyle) {
+  const dragon = style === 'dragon', canyon = style === 'canyon';
   return new ShaderMaterial({
     uniforms: { uFlowTime: { value: 0 } },
     vertexColors: true,
@@ -696,13 +782,14 @@ function waterfallMaterial(dragon: boolean) {
         float riverA = fbm(rp);
         float streak = fbm(vec2(across * 7.0, s * 1.2 - t * 1.1));
         float a = mix(streak, riverA, lip);
-        vec3 deep = ${dragon ? 'vec3(0.035, 0.290, 0.370)' : 'vec3(0.020, 0.200, 0.245)'};
-        vec3 shallow = ${dragon ? 'vec3(0.180, 0.650, 0.710)' : 'vec3(0.060, 0.560, 0.540)'};
+        vec3 deep = ${dragon ? 'vec3(0.035, 0.290, 0.370)' : canyon ? 'vec3(0.035, 0.260, 0.250)' : 'vec3(0.020, 0.200, 0.245)'};
+        vec3 shallow = ${dragon ? 'vec3(0.180, 0.650, 0.710)' : canyon ? 'vec3(0.110, 0.610, 0.520)' : 'vec3(0.060, 0.560, 0.540)'};
         vec3 col = mix(deep, shallow, 0.15 + 0.7 * across * across) * (0.86 + 0.26 * a);
         // Keep the river's turquoise; only thin streaks of foam, no pale sheet.
         float white = smoothstep(0.3, 2.4, y) * smoothstep(0.55, 0.85, streak);
         float rim = smoothstep(0.85, 1.0, abs(across));
-        col = mix(col, vec3(0.70, 0.96, 0.93), clamp(white * ${dragon ? '0.72' : '0.45'} + rim * 0.2, 0.0, 1.0));
+        col = mix(col, vec3(0.70, 0.96, 0.93), clamp(white * ${dragon ? '0.72' : canyon ? '0.90' : '0.45'} + rim * 0.2, 0.0, 1.0));
+        ${canyon ? 'col = mix(col, vec3(0.63, 0.88, 0.83), smoothstep(0.31, 0.72, streak) * (1.0 - lip * 0.7) * 0.55);' : ''}
         float progress = vFlow.w;
         // The tail breaks up into mist instead of ending on a hard edge.
         float mist = fbm(vec2(across * 3.0, s * 1.5 - t * 0.9));
@@ -717,7 +804,12 @@ function waterfallMaterial(dragon: boolean) {
 }
 
 
-function waterMaterial(overlay: boolean, dragon: boolean) {
+function waterMaterial(overlay: boolean, style: IslandStyle) {
+  const dragon = style === 'dragon', canyon = style === 'canyon';
+  const canyonRiver = canyon && overlay;
+  // Project both meshes through the same pond field until the river clears the basin lip.
+  const pondBlend = canyonRiver ? '1.0 - smoothstep(1.0, 1.24, d)'
+    : canyon ? '1.0' : '1.0 - smoothstep(0.78, 1.04, d)';
   return new ShaderMaterial({
     uniforms: { uFlowTime: { value: 0 } },
     side: DoubleSide,
@@ -728,9 +820,13 @@ function waterMaterial(overlay: boolean, dragon: boolean) {
       attribute vec3 flowCoordinate;
       varying vec3 vFlow;
       varying vec2 vWorld;
+      ${canyon ? 'attribute vec2 pondCurrent; varying vec2 vPondCurrent;' : ''}
+      ${canyonRiver ? 'varying float vHeight;' : ''}
       void main() {
         vFlow = flowCoordinate;
         vWorld = position.xz;
+        ${canyon ? 'vPondCurrent = pondCurrent;' : ''}
+        ${canyonRiver ? 'vHeight = position.y;' : ''}
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
@@ -738,30 +834,53 @@ function waterMaterial(overlay: boolean, dragon: boolean) {
       uniform float uFlowTime;
       varying vec3 vFlow;
       varying vec2 vWorld;
+      ${canyon ? 'varying vec2 vPondCurrent;' : ''}
+      ${canyonRiver ? 'varying float vHeight;' : ''}
       ${noiseGlsl}
       void main() {
         float t = uFlowTime;
         float across = vFlow.x;
         float d = vFlow.z;
-        float inside = 1.0 - smoothstep(0.78, 1.04, d);
+        float inside = ${pondBlend};
         float shore = mix(across * across, smoothstep(0.42, 1.0, d), inside);
-        // Ponds: slow world-space drift. River: noise scrolls downstream. Same field inside ponds.
+        // The same directional ripples continue from each pond into the adjoining river.
         vec2 pw = vWorld * 2.4;
-        float pondA = fbm(pw + vec2(t * 0.12, t * 0.08));
-        float pondB = fbm(pw * 1.7 - vec2(t * 0.09, t * 0.14) + pondA);
+        ${canyon ? /* glsl */ `
+          vec2 drift = vec2(vPondCurrent.x, vPondCurrent.y - t * 0.55);
+          float pondA = fbm(drift * vec2(3.7, 2.3));
+          float pondB = fbm(drift * vec2(6.1, 3.6) + pondA);
+        ` : /* glsl */ `
+          float pondA = fbm(pw + vec2(t * 0.12, t * 0.08));
+          float pondB = fbm(pw * 1.7 - vec2(t * 0.09, t * 0.14) + pondA);
+        `}
         vec2 rp = vec2(across * 1.4, vFlow.y * 2.2 - t * 0.85);
         float riverA = fbm(rp);
         float riverB = fbm(vec2(across * 2.3 - 4.0, vFlow.y * 3.6 - t * 1.35) + riverA * 0.8);
         float a = mix(riverA, pondA, inside);
         float b = mix(riverB, pondB, inside);
-        vec3 deep = ${dragon ? 'vec3(0.018, 0.210, 0.285)' : 'vec3(0.020, 0.200, 0.245)'};
-        vec3 shallow = ${dragon ? 'vec3(0.038, 0.495, 0.505)' : 'vec3(0.060, 0.560, 0.540)'};
+        vec3 deep = ${dragon ? 'vec3(0.018, 0.210, 0.285)' : canyon ? 'vec3(0.023, 0.245, 0.220)' : 'vec3(0.020, 0.200, 0.245)'};
+        vec3 shallow = ${dragon ? 'vec3(0.038, 0.495, 0.505)' : canyon ? 'vec3(0.085, 0.560, 0.460)' : 'vec3(0.060, 0.560, 0.540)'};
         vec3 col = mix(deep, shallow, 0.15 + 0.7 * shore) * (0.86 + 0.26 * a);
         float glint = smoothstep(0.58, 0.82, b) * (1.0 - 0.6 * shore);
         col = mix(col, vec3(0.55, 0.92, 0.88), glint * 0.45);
         ${dragon ? /* glsl */ `
           float currentLine = 1.0 - smoothstep(0.026, 0.075, abs(b - 0.53));
           col = mix(col, vec3(0.12, 0.62, 0.69), currentLine * 0.32);
+        ` : ''}
+        ${canyon ? /* glsl */ `
+          float ripple = sin(drift.y * 13.0 + pondA * 4.1 + sin(drift.x * 5.4) * 0.53);
+          float crests = smoothstep(0.57, 0.96, ripple) * smoothstep(0.21, 0.57, pondB);
+          float reflections = crests * (0.54 + 0.46 * pondA);
+          float inland = 1.0 - 0.26 * smoothstep(0.66, 1.0, d);
+          col *= 1.0 - 0.17 * smoothstep(0.0, 0.85, -ripple) * inside;
+          col = mix(col, vec3(0.42, 0.89, 0.81), reflections * inland * inside * 0.74);
+        ` : ''}
+        ${canyonRiver ? /* glsl */ `
+          vec3 waterPoint = vec3(vWorld.x, vHeight, vWorld.y);
+          vec3 normal = normalize(cross(dFdx(waterPoint), dFdy(waterPoint)));
+          float eddy = 1.0 - smoothstep(0.06, 0.13, abs(b - 0.48));
+          float rapid = (1.0 - smoothstep(0.63, 0.96, abs(normal.y))) * eddy;
+          col = mix(col, vec3(0.70, 0.95, 0.86), rapid * 0.65);
         ` : ''}
         float foam = smoothstep(0.80, 1.0, shore) * (0.5 + 0.5 * fbm(pw * 3.0 + vec2(0.0, -t * 0.4)));
         col = mix(col, vec3(0.86, 1.0, 0.97), foam * 0.55);
@@ -845,11 +964,11 @@ function lavaMaterial(curtain: boolean, overlay = false) {
 export function CanyonIsland({ landscape, animate }: { landscape: CanyonLandscape; animate: boolean }) {
   const land = useMemo(() => surfaceGeometry(landscape), [landscape]);
   const { water, falls, stream } = useMemo(() => liquids(landscape), [landscape]);
-  const volcanic = landscape.style === 'ember';
-  const dragon = landscape.style === 'dragon';
-  const curtain = useMemo(() => volcanic ? lavaMaterial(true) : waterfallMaterial(dragon), [volcanic, dragon]);
-  const current = useMemo(() => volcanic ? lavaMaterial(false, true) : waterMaterial(true, dragon), [volcanic, dragon]);
-  const pond = useMemo(() => volcanic ? lavaMaterial(false) : waterMaterial(false, dragon), [volcanic, dragon]);
+  const { style } = landscape;
+  const volcanic = style === 'ember', dragon = style === 'dragon';
+  const curtain = useMemo(() => volcanic ? lavaMaterial(true) : waterfallMaterial(style), [volcanic, style]);
+  const current = useMemo(() => volcanic ? lavaMaterial(false, true) : waterMaterial(true, style), [volcanic, style]);
+  const pond = useMemo(() => volcanic ? lavaMaterial(false) : waterMaterial(false, style), [volcanic, style]);
   useEffect(() => () => { land.dispose(); water.dispose(); falls.dispose(); stream.dispose(); }, [land, water, falls, stream]);
   useEffect(() => () => { curtain.dispose(); current.dispose(); pond.dispose(); }, [curtain, current, pond]);
   useFrame((_, delta) => {
@@ -859,7 +978,8 @@ export function CanyonIsland({ landscape, animate }: { landscape: CanyonLandscap
   });
   return <>
     <mesh name={volcanic ? "ember-island" : dragon ? "dragon-island" : "canyon-island"} geometry={land} receiveShadow>
-      <meshStandardMaterial vertexColors side={DoubleSide} roughness={.91} />
+      <meshStandardMaterial key={style} vertexColors side={DoubleSide} roughness={.91}
+        onBeforeCompile={style === 'canyon' ? shadeSandstone : undefined} />
     </mesh>
     <mesh name={volcanic ? "ember-lava-pools" : dragon ? "dragon-lotus-lakes" : "canyon-water"} geometry={water} material={pond} />
     <mesh name={volcanic ? "ember-lava-channels" : dragon ? "dragon-river" : "canyon-river"} geometry={stream} material={current} />
