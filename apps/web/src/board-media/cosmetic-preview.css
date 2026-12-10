@@ -4,6 +4,7 @@
   position: relative; overflow: hidden; border: 1px solid #b8d4c44c; border-radius: 12px;
 }
 .cosmetic-map-stage { height: clamp(235px, 26vw, 319px); }
+.cosmetic-map-stage[data-skin-theme="canyon"] { height:clamp(280px,31vw,398px); }
 .cosmetic-map-stage:is([data-skin-theme="dragon"],[data-skin-theme="future"],[data-skin-theme="tet"]) {
   height:clamp(258px,27vw,395px);
 }

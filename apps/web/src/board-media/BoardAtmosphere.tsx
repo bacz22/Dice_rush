@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type MutableRefObject } from 'react';
+import { useEffect, useId, useRef, type CSSProperties, type MutableRefObject } from 'react';
 import type { EffectQuality } from '../effect-settings/preferences';
 import type { ThemeId } from './style-catalog';
 import { ExpansionAtmosphere } from './ExpansionAtmosphere';
@@ -12,16 +12,24 @@ const fxNodes = Object.fromEntries(Object.entries(count).map(([kind, total]) => 
   const a = sample(i + 1), b = sample(i * 9 + 3), c = sample(i * 21 + 6), d = sample(i * 15 + 11);
   const isFlies = kind === 'fireflies' || kind === 'embers';
   return { '--at-x': `${isFlies ? 10 + 80 * a : 100 * a}%`,
-    '--at-y': `${kind === 'clouds' ? [5, 76, 89, 23][i] : 25 + 66 * b}%`, '--at-size': `${2.2 + 4.8 * c}px`,
-    '--at-time': `${(kind === 'clouds' ? 14 : 8) + 7 * d}s`, '--at-delay': `${-(kind === 'clouds' ? [4.5, 9, 8.5, 4][i] : 19 * b)}s`,
+    '--at-y': `${kind === 'clouds' ? [4, 78, 88, 15][i] : 25 + 66 * b}%`, '--at-size': `${2.2 + 4.8 * c}px`,
+    '--at-time': `${(kind === 'clouds' ? 14 : 8) + 7 * d}s`, '--at-delay': `${-(kind === 'clouds' ? [4.5, 10, 4.5, 12.5][i] : 19 * b)}s`,
     '--at-drift': `${20 + 82 * d}px` } as CSSProperties;
 })])) as Record<(typeof weather)[keyof typeof weather], CSSProperties[]>;
 
 function Cloud() {
-  return <svg viewBox="0 0 240 88" preserveAspectRatio="none" focusable="false">
-    <path className="atmo-cloud-body" d="M14 68C5 58 15 47 38 45c5-13 24-20 43-15C96 5 126 3 149 24c19-9 45-2 51 13 23-1 39 7 36 20-2 17-29 24-58 23H56C35 80 20 77 14 68Z" />
-    <path className="atmo-cloud-light" d="M20 61c2-8 14-12 30-13 8-14 27-15 37-10 14-24 38-26 59-7 17-9 39-4 48 10 20-1 36 5 35 13-17-3-37 3-49 0-26-8-45 7-65 3-17-4-38 5-52 4-16-2-29 2-43 0Z" />
-    <path className="atmo-cloud-wisp" d="M2 72c40 12 78 5 111 4s75 5 114-3c-18 8-43 11-72 11H53C27 84 9 80 2 72Z" />
+  const tint = useId();
+  return <svg viewBox="0 0 240 104" focusable="false">
+    <defs>
+      <linearGradient id={tint} x2=".2" y2="1">
+        <stop stopColor="#fffaea" />
+        <stop offset=".55" stopColor="#f8eddf" />
+        <stop offset="1" stopColor="#b2cddb" />
+      </linearGradient>
+    </defs>
+    <path className="atmo-cloud-body" fill={`url(#${tint})`} d="M20 83C3 73 13 54 37 52c1-14 17-22 36-19C79 14 94 5 110 8c17-3 34 8 37 22 21-8 43 3 45 17 23-4 41 8 40 22-1 19-26 26-57 25H64c-17 1-36-4-44-11Z" />
+    <path fill="#fffbec" opacity=".63" d="M26 65c8-9 18-8 28-8 4-11 19-17 32-14 6-18 18-26 29-23 9 1 18 6 22 16-9-5-19-5-28 1 7 2 11 7 13 12-18-8-34-3-45 8-15-4-33-3-51 8Z" />
+    <path fill="#d4e1e6" opacity=".73" d="M150 57c10-11 26-12 39-8-9 0-14 7-16 13 17-6 38-5 48 4 8 11-12 19-37 22H67c-18-1-29-4-42-11 42 7 65-10 96-10 10 0 28 2 37-4l-8-6Z" />
   </svg>;
 }
 

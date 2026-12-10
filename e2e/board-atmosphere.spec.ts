@@ -1,5 +1,35 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { signIn } from './signed-race';
+
+function inspectCanyon(canvas: Locator) {
+  return canvas.evaluate(async (element) => {
+    const fiberUrl = performance.getEntriesByType('resource').map(({ name }) => name)
+      .find((name) => name.includes('/@react-three_fiber.js'));
+    if (!fiberUrl) return null;
+    const { _roots } = await import(fiberUrl);
+    const scene = _roots.get(element)?.store.getState().scene;
+    const names = ['canyon-island', 'board-trail', 'canyon-water', 'canyon-waterfalls', 'canyon-sandstone-scenery'];
+    const meshes = names.map((name) => scene?.getObjectByName(name));
+    if (meshes.some((mesh) => !mesh?.geometry?.attributes.position.count)) return null;
+    const [island, path, , waterfalls] = meshes;
+    island.geometry.computeBoundingBox();
+    path.geometry.computeBoundingBox();
+    const land = island.geometry.boundingBox;
+    const trail = path.geometry.boundingBox;
+    const coordinates = waterfalls.geometry.getAttribute('flowCoordinate');
+    const curtains = new Set<number>();
+    for (let i = 0; i < (coordinates?.count ?? 0); i++) {
+      curtains.add(coordinates.getZ(i));
+    }
+    return {
+      surroundsTrack: land.min.x < trail.min.x && land.max.x > trail.max.x
+        && land.min.z < trail.min.z && land.max.z > trail.max.z,
+      models: meshes.map((mesh) => mesh.geometry.uuid),
+      curtains: curtains.size,
+      flowTime: waterfalls.material.uniforms?.uFlowTime?.value as number | undefined,
+    };
+  });
+}
 
 test('skin samples show different animated effects, anchored to the volcano where applicable', async ({ page }, info) => {
   await signIn(page);
@@ -19,9 +49,26 @@ test('skin samples show different animated effects, anchored to the volcano wher
     if (kind === 'clouds') {
       await expect(layer.locator('.atmo-cloud-body')).toHaveCount(4);
       await expect(layer.locator('.atmo-bird')).toHaveCount(4);
+      const canyonScene = () => inspectCanyon(sample.locator('canvas'));
+      await expect.poll(canyonScene).toMatchObject({ surroundsTrack: true });
+      const overview = await canyonScene();
+      await expect.poll(async () => (await canyonScene())?.flowTime ?? 0).toBeGreaterThan(overview?.flowTime ?? 0);
+      expect(overview?.curtains).toBe(2);
       const close = page.getByRole('button', { name: 'Xem gần' });
       await close.click();
       await expect(close).toHaveAttribute('aria-pressed', 'true');
+      await expect(sample.locator('.board-render')).toHaveAttribute('data-camera-zoom', '145');
+      const closeup = await canyonScene();
+      expect(closeup?.models).toEqual(overview?.models);
+      await expect.poll(async () => (await canyonScene())?.flowTime ?? 0).toBeGreaterThan(closeup?.flowTime ?? 0);
+      await sample.screenshot({ path: info.outputPath('canyon-close.png') });
+      await page.getByRole('button', { name: 'Toàn cảnh' }).click();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(layer).toBeHidden();
+      const resting = await canyonScene();
+      await page.waitForTimeout(250);
+      expect((await canyonScene())?.flowTime).toBe(resting?.flowTime);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
     }
     if (kind === 'snow') {
       const frostScene = () => sample.locator('canvas').evaluate(async (element) => {
@@ -126,6 +173,45 @@ test('skin samples show different animated effects, anchored to the volcano wher
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('[data-atmosphere] i').first()).toHaveCSS('animation-name', 'none');
   await expect(page.locator('[data-atmosphere]')).toBeHidden();
+});
+
+test('equipped Canyon terrain surrounds an unchanged playable route', async ({ page }) => {
+  await signIn(page, { gold: 250 });
+  const standard = await page.request.post('/api/demo/matches', { data: { course: 'standard' } });
+  expect(standard.ok()).toBeTruthy();
+  const before = (await standard.json()).snapshot.board;
+  await page.goto('/adventure?view=shop&item=board-sandstone');
+  await page.getByTestId('shop-buy-board-sandstone').click();
+  await page.getByTestId('shop-confirm').click();
+  await expect(page.getByTestId('shop-result')).toHaveAttribute('data-item', 'board-sandstone');
+  await page.goto('/adventure?view=collection');
+  await page.getByRole('button', { name: 'Skin bản đồ', exact: true }).click();
+  const equipment = page.waitForResponse((response) => response.url().endsWith('/api/v1/inventory/equip') && response.request().method() === 'PATCH');
+  await page.getByTestId('cosmetic-equip-board-sandstone').click();
+  const equipped = await equipment;
+  expect(equipped.ok()).toBeTruthy();
+  expect(await equipped.json()).toMatchObject({ equipped: { board: 'board-sandstone' } });
+
+  const match = page.waitForResponse((response) => response.url().endsWith('/api/demo/matches') && response.request().method() === 'POST');
+  await page.goto('/play?course=standard');
+  const { snapshot } = await (await match).json();
+  expect(snapshot.board.nodes).toEqual(before.nodes);
+  expect(snapshot.board.edges).toEqual(before.edges);
+  const board = page.locator('[data-map-theme="canyon"] .board-render');
+  const canvas = board.locator('canvas');
+  await expect.poll(() => inspectCanyon(canvas)).toMatchObject({ surroundsTrack: true, curtains: 2 });
+  const flowStart = (await inspectCanyon(canvas))?.flowTime ?? 0;
+  await expect.poll(async () => (await inspectCanyon(canvas))?.flowTime ?? 0).toBeGreaterThan(flowStart);
+  await page.getByTestId('effect-settings-open').click();
+  const panel = page.getByRole('dialog', { name: 'Cài đặt hiệu ứng' });
+  await panel.getByRole('slider', { name: 'Đồ họa', exact: true }).press('Home');
+  await panel.getByRole('button', { name: 'Đóng cài đặt' }).click();
+  await expect(board).toHaveAttribute('data-effect-quality', 'low');
+  const still = await inspectCanyon(canvas);
+  const command = page.waitForResponse((response) => /\/api\/demo\/matches\/[^/]+\/commands$/.test(response.url()));
+  await page.getByTestId('roll-normal').click();
+  expect((await command).ok()).toBeTruthy();
+  expect(await inspectCanyon(canvas)).toMatchObject({ curtains: 2, flowTime: still?.flowTime });
 });
 
 test('race effect quality controls decorative density without blocking rolls', async ({ page }) => {
