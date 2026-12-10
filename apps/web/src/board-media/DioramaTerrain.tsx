@@ -16,7 +16,6 @@ import {
 } from './forest-world';
 import { richValleyMeadowHeight, shadeValleyWater } from './valley-high-water';
 import { buildValleyCliff } from './valley-high-rock';
-import { DragonLandmark } from './DragonLandmark';
 import { FutureLandmark } from './FutureLandmark';
 import { FrostCitadel } from './FrostCitadel';
 import { CanyonIsland, type CanyonLandscape } from './CanyonIsland';
@@ -29,10 +28,10 @@ import tetSky from './tet-sky.svg';
 import { journeySites } from './journey-sites';
 import { TetLandmark } from './TetLandmark';
 
-const newLandmarks = { dragon: DragonLandmark, future: FutureLandmark, tet: TetLandmark } as const;
+const newLandmarks = { future: FutureLandmark, tet: TetLandmark } as const;
 const scenicSkies = { dragon: dragonSky, future: futureSky, journey: journeySky, tet: tetSky } as const;
 const isNewTheme = (theme: ThemeId): theme is NewTheme =>
-  theme === 'journey' || Object.prototype.hasOwnProperty.call(newLandmarks, theme);
+  Object.prototype.hasOwnProperty.call(scenicSkies, theme);
 
 type V = [number, number, number];
 type Node = Board['nodes'][number];
@@ -45,14 +44,17 @@ const landscapes = {
   forest: { top: '#80b949', rock: '#4b413d', road: '#b69564', shoulder: '#d9c18e', water: '#62c4cb', foliage: '#4a8540', twig: '#744e37', bg: '#6da8ab', cloud: '#dff5ee' },
   frost: { top: '#e0f5fa', rock: '#5079a6', road: '#386380', shoulder: '#a9e1ed', water: '#57bee8', foliage: '#81c6de', twig: '#466988', bg: '#829cdb', cloud: '#eaf8ff' },
   ember: { top: '#4e3b3a', rock: '#392930', road: '#743b2e', shoulder: '#bb7150', water: '#ff692d', foliage: '#704450', twig: '#483240', bg: '#2a1925', cloud: '#c56846' },
-  dragon: { top: '#427c69', rock: '#363e43', road: '#382f38', shoulder: '#bd8d5f', water: '#79eed7', foliage: '#4ca887', twig: '#d3a34f', bg: '#1d3441', cloud: '#a6b895' },
+  dragon: { top: '#7a9957', rock: '#4c665f', road: '#5d695e', shoulder: '#dedbc3', water: '#79eed7', foliage: '#4ca887', twig: '#785437', bg: '#152d41', cloud: '#a6b895' },
   future: { top: '#455c83', rock: '#2f3451', road: '#242442', shoulder: '#64d7e9', water: '#52f2ff', foliage: '#506bad', twig: '#a186ff', bg: '#131a3c', cloud: '#747cbf' },
   journey: { top: '#779a73', rock: '#505d62', road: '#644942', shoulder: '#edbd7b', water: '#ffc86c', foliage: '#497664', twig: '#824d3d', bg: '#334f59', cloud: '#eadabe' },
   tet: { top: '#a56655', rock: '#673946', road: '#4b353b', shoulder: '#efb686', water: '#ffd572', foliage: '#aa544b', twig: '#f1ac42', bg: '#48273e', cloud: '#df8c76' },
 } as const;
 
 export const dioramaSky = (theme: ThemeId) => {
-  if (isNewTheme(theme)) return `url("${scenicSkies[theme]}") center / cover no-repeat ${landscapes[theme].bg}`;
+  if (isNewTheme(theme)) {
+    const position = theme === 'dragon' ? '70% 32%' : 'center';
+    return `url("${scenicSkies[theme]}") ${position} / cover no-repeat ${landscapes[theme].bg}`;
+  }
   const p = landscapes[theme];
   if (theme === 'forest') {
     return `radial-gradient(ellipse at 22% 14%, rgba(255, 246, 209, 0.45) 0%, transparent 38%), radial-gradient(ellipse at 76% 12%, ${p.cloud}a8 0%, transparent 26%), radial-gradient(ellipse at 12% 72%, ${p.cloud}99 0%, transparent 28%), linear-gradient(155deg, #87bfc0 0%, ${p.bg} 55%, ${boardThemes.forest.sky} 128%)`;
@@ -81,7 +83,8 @@ export const terrainHeight = (x: number, z: number, goalX: number, goalZ: number
   if (theme === 'ember') return .11 + .28 * Math.cos(x * .36 + z * .43) + .23 * Math.sin(x*.64-z*.14) + .65 * Math.exp(-((x-goalX)**2 + (z-goalZ)**2) / 8.6);
   if (theme === 'future') return .07 + .075 * Math.cos((x - z) * .45);
   if (theme === 'tet') return .12 + .12 * Math.sin(x * .48 + z * .24);
-  if (theme === 'dragon') return .18 + .33 * Math.sin(x * .48 + z * .22) + .2 * Math.cos(z * .45);
+  if (theme === 'dragon') return .18 + .24 * Math.sin(x * .48 + z * .22) + .18 * Math.cos(z * .45)
+    + .66 * Math.exp(-((x-goalX)**2 + (z-goalZ)**2) / 5.2);
   if (theme === 'journey') return .19 + .27 * Math.cos(x * .56 - z * .36) + .21 * Math.sin(z * .59);
   const ridge = Math.exp(-((x - goalX) ** 2 + (z - goalZ) ** 2) / 4.1);
   return .12 + .21 * Math.sin(x * .56 - z * .31) + .17 * Math.cos(z * .72 + x * .27) + 1.18 * ridge;
@@ -248,7 +251,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
   const palette = landscapes[themeId];
   const skinPrimary = skin?.primary;
   const skinAccent = skin?.accent;
-  const Landmark = isNewTheme(themeId) && themeId !== 'journey' ? newLandmarks[themeId] : undefined;
+  const Landmark = themeId === 'future' || themeId === 'tet' ? newLandmarks[themeId] : undefined;
   const trialSites = useMemo(() => {
     if (themeId !== 'journey') return [];
     const sites = journeySites(board, spacing);
@@ -278,6 +281,8 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
     const top = new Color(palette.top), rock = new Color(frostLayout ? '#234461' : palette.rock);
     const journeyIsle = canyonLandscape?.style === 'journey';
     const emberIsle = canyonLandscape?.style === 'ember';
+    const dragonIsle = canyonLandscape?.style === 'dragon';
+    const paverIsle = emberIsle || dragonIsle;
     const road = new Color(frostLayout ? '#243750' : journeyIsle ? '#9b958a' : canyonLandscape?.style === 'canyon' ? '#614338' : palette.road);
     const shoulder = new Color(frostLayout ? '#87c2d9' : journeyIsle ? '#cfc8b4' : canyonLandscape?.style === 'canyon' ? '#c59265' : palette.shoulder);
     if (skinPrimary !== undefined && skinAccent !== undefined) {
@@ -351,7 +356,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
           tri(ground, center, innerB, innerA, rockTint);
           quadGrad(ground, innerA, innerB, round(b, .53, -.17), round(a, .53, -.17), rockTint, rockTint, rock, rock);
         }
-        if (emberIsle && !canyonLandscape.isDry(x, z)) {
+        if (paverIsle && !canyonLandscape.isDry(x, z)) {
           const bed = canyonLandscape.surfaceHeight(x, z);
           if (Number.isFinite(bed) && h - bed > .17) {
             stamp('post', x, (h + bed) * .5 - .08, z, .86, h - bed + .05, .82, i * .71, rock, .25);
@@ -591,7 +596,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
       const highlight: Builder | undefined = highlightRoutes ? { xyz: [], rgb: [] } : undefined;
       const bridgeX = (a.wx + b.wx) / 2, bridgeZ = (a.wz + b.wz) / 2;
       const canyonCrossing = !!canyonLandscape && !canyonLandscape.isDry(bridgeX, bridgeZ);
-      const bridge = (canyonCrossing || (!emberIsle && a.index % (themeId === 'frost' ? 5 : 7) === 3))
+      const bridge = (canyonCrossing || (!paverIsle && a.index % (themeId === 'frost' ? 5 : 7) === 3))
         && a.id !== board.startNodeId && b.id !== board.finishNodeId;
       if (frostLayout) buildFrostSpan(ground, [a.wx, a.wz], [b.wx, b.wz], edgeSeed, frostLayout.lakeY, y);
       if (chibiForest && !iced) {
@@ -635,13 +640,14 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
             quadGrad(paths, v(step, -w1, .025), v(step + 1, -w2, .025), v(step + 1, -.195, .025), v(step, -.195, .025), snowLip, snowLip, seam, ice);
             quadGrad(paths, v(step, -.195, .025), v(step + 1, -.195, .025), v(step + 1, .195, .025), v(step, .195, .025), seam, seam, seam, seam);
             quadGrad(paths, v(step, .195, .025), v(step + 1, .195, .025), v(step + 1, w2, .025), v(step, w1, .025), seam, ice, snowLip, snowLip);
-          } else if (emberIsle) {
+          } else if (paverIsle) {
             quad(paths, v(step, -w1, .025), v(step + 1, -w2, .025), v(step + 1, w2, .025), v(step, w1, .025), edgeRoad);
             for (let lane = 0; lane < 3; lane++) {
               const offset = lane === 1 ? .48 : 0;
               const begin = Math.max(0, step - offset + .06), end = Math.min(9, step + 1 - offset - .06);
               const left = (lane - 1.5) * .19 + .008, right = left + .174;
-              const brick = edgeShoulder.clone().lerp(edgeRoad, .13 + .37 * hash(edgeSeed + step * 31 + lane * 17));
+              const shade = hash(edgeSeed + step * 31 + lane * 17);
+              const brick = edgeShoulder.clone().lerp(edgeRoad, dragonIsle ? .04 + .19 * shade : .13 + .37 * shade);
               quad(paths, v(begin, left, .047), v(end, left, .047), v(end, right, .047), v(begin, right, .047), brick);
             }
           } else if (canyonLandscape) {
@@ -651,7 +657,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
             quadGrad(paths, v(step, -.155, .025), v(step + 1, -.155, .025), v(step + 1, .155, .025), v(step, .155, .025), pavement, pavement, pavement, pavement);
             quadGrad(paths, v(step, .155, .025), v(step + 1, .155, .025), v(step + 1, w2, .025), v(step, w1, .025), pavement, pavement, flake, flake);
           } else quad(paths, v(step, -w1, .025), v(step + 1, -w2, .025), v(step + 1, w2, .025), v(step, w1, .025), edgeShoulder);
-          if (!emberIsle) quad(paths, v(step, -.165, .034), v(step + 1, -.165, .034), v(step + 1, .165, .034), v(step, .165, .034), edgeRoad.clone().multiplyScalar(.84 + .15 * hash(step + a.index)));
+          if (!paverIsle) quad(paths, v(step, -.165, .034), v(step + 1, -.165, .034), v(step + 1, .165, .034), v(step, .165, .034), edgeRoad.clone().multiplyScalar(.84 + .15 * hash(step + a.index)));
           if (frostLayout && step === 3) {
             const chisel = edgeRoad.clone().lerp(edgeShoulder, .47);
             for (const side of [-1, 1]) {
@@ -690,11 +696,11 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
             }
           } else if (canyonLandscape) {
             const bridgeWood = emberIsle ? new Color('#684529') : wood;
-            const timber = bridgeWood.clone().lerp(emberIsle ? new Color('#bc945b') : shoulder, .49 + .26 * hash(a.index * 17 + j));
-            stamp('box', x, y(x, z) + (emberIsle ? .068 : .055), z, .56 + hash(j * 11 + a.index) * .038, .047, emberIsle ? .118 : .100, edgeYaw, timber);
+            const timber = bridgeWood.clone().lerp(paverIsle ? new Color('#bc945b') : shoulder, .49 + .26 * hash(a.index * 17 + j));
+            stamp('box', x, y(x, z) + (paverIsle ? .068 : .055), z, .56 + hash(j * 11 + a.index) * .038, .047, paverIsle ? .118 : .100, edgeYaw, timber);
             for (const side of [-1, 1]) {
               const px = x + side * sideX * .22, pz = z + side * sideZ * .22;
-              stamp('box', px, y(px, pz) + (emberIsle ? .093 : .082), pz, .023, .02, .023, edgeYaw, bridgeWood);
+              stamp('box', px, y(px, pz) + (paverIsle ? .093 : .082), pz, .023, .02, .023, edgeYaw, bridgeWood);
               if (j === 0 || j === 5) {
                 stamp('post', px + side * sideX * .07, y(px, pz) + .087, pz + side * sideZ * .07, .079, .19, .078, edgeYaw, bridgeWood);
               }
@@ -709,7 +715,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
             }
           }
         }
-      } else if (!emberIsle && distance > .88 && hash(edgeSeed + 13) > .20) {
+      } else if (!paverIsle && distance > .88 && hash(edgeSeed + 13) > .20) {
         const fraction = .37 + .25 * hash(edgeSeed + 23);
         const lateral = (hash(edgeSeed + 29) - .5) * .17;
         const x = lerp(a.wx, b.wx, fraction) + sideX * lateral;
@@ -755,7 +761,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
       stamp('post', x, base-.43, z, width, .84, width, .48, rock);
       stamp('post', x, base-.075, z, width * .98, .15, width * .98, .48, top);
     }
-    if (isNewTheme(themeId) && themeId !== 'journey') {
+    if (Landmark) {
       // Keep ornamental geometry off the gameplay graph and away from its roads.
       const candidate = landmarks[0];
       const x = candidate?.x ?? mx;
@@ -1089,7 +1095,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
       scenery: meshData(decoration, chibiForest),
       roadById: new Map([...byId].map(([id, b]) => [id, meshData(b, chibiForest)])),
     };
-  }, [board, spacing, palette, skinPrimary, skinAccent, themeId, trialSites, passageId, richValley, placements, highlightRoutes, frostLayout, canyonLandscape]);
+  }, [board, spacing, palette, skinPrimary, skinAccent, themeId, trialSites, passageId, richValley, placements, highlightRoutes, frostLayout, canyonLandscape, Landmark]);
   useLayoutEffect(() => {
     if (!atmosphereVent) return;
     atmosphereVent.current = eruptionVent;
@@ -1111,8 +1117,9 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
 });
 
 export function finishGateFoundation(x: number, y: number, z: number, landscape?: CanyonLandscape) {
-  if (landscape?.style !== 'ember') return 0;
-  const ground = landscape.surfaceHeight(x, z);
+  if (landscape?.style !== 'ember' && landscape?.style !== 'dragon') return 0;
+  const footprint = landscape.style === 'dragon' ? [[0, 0], [-.54, 0], [.54, 0], [0, -.54], [0, .54]] : [[0, 0]];
+  const ground = Math.min(...footprint.map(([dx, dz]) => landscape.surfaceHeight(x + dx, z + dz)).filter(Number.isFinite));
   return Number.isFinite(ground) ? Math.max(0, y - ground + .07) : 0;
 }
 

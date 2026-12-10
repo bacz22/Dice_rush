@@ -86,7 +86,7 @@ export function resolveStartHousePlacement(
   };
 }
 
-export function StartHouseLandmark({ position, yaw }: StartHousePlacement) {
+export function StartHouseLandmark({ position, yaw, jadeRoof = false }: StartHousePlacement & { jadeRoof?: boolean }) {
   return (
     <group name="start-house-landmark" position={position} rotation={[0, yaw, 0]}>
       {/* Stone foundation plinth sinking slightly into sloped grass */}
@@ -117,15 +117,15 @@ export function StartHouseLandmark({ position, yaw }: StartHousePlacement) {
       {/* Pitched terracotta roof (two sloped slabs + ridge cap) */}
       <mesh position={[-0.20, 0.54, -0.03]} rotation={[0, 0, 0.62]} castShadow receiveShadow>
         <boxGeometry args={[0.39, 0.075, 0.60]} />
-        <meshStandardMaterial color="#cc693d" roughness={0.78} />
+        <meshStandardMaterial color={jadeRoof ? '#225e65' : '#cc693d'} roughness={0.78} />
       </mesh>
       <mesh position={[0.04, 0.54, -0.03]} rotation={[0, 0, -0.62]} castShadow receiveShadow>
         <boxGeometry args={[0.39, 0.075, 0.60]} />
-        <meshStandardMaterial color="#de7a49" roughness={0.76} />
+        <meshStandardMaterial color={jadeRoof ? '#35817c' : '#de7a49'} roughness={0.76} />
       </mesh>
       <mesh position={[-0.08, 0.65, -0.03]} castShadow>
         <boxGeometry args={[0.09, 0.07, 0.61]} />
-        <meshStandardMaterial color="#8f4528" roughness={0.82} />
+        <meshStandardMaterial color={jadeRoof ? '#b38645' : '#8f4528'} roughness={0.82} />
       </mesh>
 
       {/* Side cozy annex shed */}
@@ -135,7 +135,7 @@ export function StartHouseLandmark({ position, yaw }: StartHousePlacement) {
       </mesh>
       <mesh position={[0.31, 0.37, -0.04]} rotation={[0, 0, -0.36]} castShadow receiveShadow>
         <boxGeometry args={[0.32, 0.06, 0.44]} />
-        <meshStandardMaterial color="#d87342" roughness={0.78} />
+        <meshStandardMaterial color={jadeRoof ? '#2b7074' : '#d87342'} roughness={0.78} />
       </mesh>
 
       {/* Stone chimney with tiny smoke puff */}
