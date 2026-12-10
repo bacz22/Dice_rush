@@ -91,7 +91,9 @@ Mọi vật đều có kích thước theo `s = site.radius / r0`, nên phóng t
 
 ### Nước
 - **Shader:** shader nước dùng chung cho hồ và sông (`waterMaterial`). Thác dùng `waterfallMaterial` với `flowCoordinate` có 4 thành phần (across, quãng đường, curtain, progress). Test e2e đếm thành phần `z`, nên không đổi ý nghĩa của nó.
-- **Nguồn và thác:** chỉ một nguồn và một thác cho mỗi map. Nguồn đặt ở mốc có ý nghĩa: map Tây Du bắt nguồn từ chân Ngũ Hành Sơn (`style === 'journey'`). Không thêm hồ phụ.
+- **Nguồn và thác ở Tây Du Ký:** Một nguồn ở chân Ngũ Hành Sơn (`style === 'journey'`) và một thác. Với theme khác, chọn số hồ và thác theo thiết kế của map.
+- **Dòng chảy bám vách đá.** Khi nước hoặc dung nham qua mép đảo, nối liền lòng kênh với miệng thác trên mép đá. Dựng dải thác theo tiết diện mặt vách thực tế từ miệng đến chân vách, trên cả chiều rộng của dòng. Chừa khoảng hở nhỏ vừa đủ để hai bề mặt hiển thị rõ. Tham khảo `outline`, `terraces` và `cliffCurtain` trong `CanyonIsland.tsx`. Làm dốc đều lòng rãnh ở cửa thác nếu gờ đá che hoặc bẻ gấp dòng.
+- **Kiểm tra từng thác.** Xem toàn cảnh và góc cận nhìn xiên dọc vách. Kiểm tra cả chỗ nối kênh với mép đá lẫn phần giữa dải thác để phát hiện khe hở hoặc đoạn bị vách che. Với địa hình sinh theo seed, kiểm tra thêm bố cục khác.
 - **Hồ:** lá sen là cylinder dẹt `#4f9442`; hoa là cone hồng cộng nhụy vàng, cao hơn `waterY` 0.02 đến 0.1.
 
 ## 4. Mốc lớn (diorama)
@@ -138,6 +140,6 @@ Khi sửa tệp TSX dài bằng script, ghi script ra tệp tạm ngoài repo r�
 - [ ] Cây mọc thành cụm, cỏ đủ dày nhưng không lấm tấm rối mắt ở toàn cảnh.
 - [ ] Mỗi vật có ít nhất 3 tông màu (tối, chính, sáng) và `variation` lớn hơn 0.
 - [ ] Mốc lớn nhận ra được hình dáng ở toàn cảnh, có điểm sáng và hoạt ảnh nhẹ.
-- [ ] Một nguồn nước, một thác, nước liền mạch.
+- [ ] Từng thác nối liền kênh, bám sát vách từ mép đến chân đá và hiện rõ ở góc nhìn xiên.
 - [ ] Tôn trọng `quality`, `paused` và `reducedMotion` khi thêm hoạt ảnh mới vào hệ thống hiệu ứng.
 - [ ] Typecheck và unit test qua; đã chụp toàn cảnh và cận cảnh.
