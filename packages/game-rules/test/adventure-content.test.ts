@@ -1,9 +1,11 @@
+import type { Board, TileKind } from '@dice-rush/shared-types';
 import { describe, expect, it } from 'vitest';
 import {
-  adventureContent, adventureWorlds, createStageBoard, layoutMapVersion, legacyStageLayout, type WorldDefinition,
+  adventureContent, adventureWorlds, createStageBoard, layoutMapVersion, legacyStageLayout, validateAdventureContent,
+  type WorldDefinition,
 } from '../../game-config/src/adventure';
 import { proceduralRaceVersion } from '../../game-config/src/index';
-import { canEarnThreeStars, checkAdventureContent, simulateAdventureContent, stageRuntimeBoards } from '../src/adventure-content-check';
+import { canEarnThreeStars, checkAdventureContent, contentCheckBoardSeeds, simulateAdventureContent, stageRuntimeBoards } from '../src/adventure-content-check';
 
 const clone = () => structuredClone(adventureContent) as WorldDefinition[];
 const stages = adventureContent.flatMap((world) => world.stages);
@@ -51,8 +53,121 @@ describe('Adventure MVP stage content', () => {
   });
 });
 
+describe('Adventure layout variants', () => {
+  it('varies only authored slots using the match seed and the authored version (ADV-LB-04/06)', () => {
+    const stage = clone()[0].stages[0];
+    stage.layout = { kind: 'authored', board: stage.board,
+      variation: [{ kind: 'TILE_SLOTS', slotNodeIds: ['n1', 'n2'], tilePool: ['COIN', 'TRAP', 'BOOST'] }] };
+    const baseline = structuredClone(stage.board);
+    const board = createStageBoard(stage, 0xffff_ffff);
+    expect(board).toMatchObject({ id: baseline.id, version: baseline.version, seed: 0xffff_ffff,
+      startNodeId: baseline.startNodeId, finishNodeId: baseline.finishNodeId, edges: baseline.edges });
+    expect(createStageBoard(stage, 0xffff_ffff)).toEqual(board);
+    expect(board.nodes.filter(({ id }) => id !== 'n1' && id !== 'n2')).toEqual(baseline.nodes.filter(({ id }) => id !== 'n1' && id !== 'n2'));
+    expect(board.nodes.map(({ id, x, y }) => [id, x, y])).toEqual(baseline.nodes.map(({ id, x, y }) => [id, x, y]));
+    expect(board.nodes.find(({ id }) => id === 'n1')?.tile).not.toBe('NORMAL');
+    expect(stage.board).toEqual(baseline);
+    const slotTiles = (boards: Board[]) => boards.map(({ nodes }) => nodes.find(({ id }) => id === 'n1')!.tile);
+    const variants = slotTiles(stageRuntimeBoards(stage));
+    expect(new Set(variants).size).toBeGreaterThan(1);
+    stage.layout.board.version++;
+    expect(slotTiles(stageRuntimeBoards(stage))).not.toEqual(variants);
+  });
+
+  it('samples all fixed seeds for authored variation and rejects an unreachable sampled variant (ADV-LB-03)', () => {
+    const [world] = clone();
+    const [stage] = world.stages;
+    const content = [{ ...world, stages: [stage] }];
+    const board: Board = { id: 'tiny-authored', seed: 1, version: 1, startNodeId: 'n0', finishNodeId: 'n2',
+      nodes: [0, 1, 2].map((x) => ({ id: `n${x}`, x, y: 0, tile: 'NORMAL' })),
+      edges: [{ id: 'e0', from: 'n0', to: 'n1', priority: 0 }, { id: 'e1', from: 'n1', to: 'n2', priority: 0 }] };
+    Object.assign(stage, { board, maxTurns: 4, stars: { twoStarTurnLimit: 4, threeStarMinRunCoins: 1 } });
+    stage.layout = { kind: 'authored', board, variation: [{ kind: 'TILE_SLOTS', slotNodeIds: ['n1'], tilePool: ['COIN'] }] };
+    expect(validateAdventureContent(content)).toEqual([]);
+    expect(stageRuntimeBoards(stage).map(({ seed }) => seed)).toEqual(contentCheckBoardSeeds);
+    expect(simulateAdventureContent(content)).toEqual([]);
+
+    stage.layout.variation![0].tilePool = ['NORMAL', 'COIN'];
+    expect(validateAdventureContent(content)).toEqual([]);
+    expect(simulateAdventureContent(content)).toEqual([expect.objectContaining({ code: 'THREE_STARS_UNREACHABLE', stageId: 'green-1' })]);
+  });
+
+  it.each([
+    ['unknown node', ['missing']], ['start', ['n0']], ['finish', ['n21']], ['fork', ['n3']], ['merge', ['n6']],
+    ['dice pickup', ['n1']], ['empty slots', []], ['duplicate slot', ['n2', 'n2']],
+  ])('rejects an authored variation with %s (ADV-LB-04)', (_type, slotNodeIds) => {
+    const content = clone();
+    const stage = content[0].stages[0];
+    stage.board.nodes.find(({ id }) => id === 'n1')!.dicePickup = true;
+    stage.layout = { kind: 'authored', board: stage.board,
+      variation: [{ kind: 'TILE_SLOTS', slotNodeIds, tilePool: ['COIN'] }] };
+    expect(validateAdventureContent(content)).toEqual([expect.objectContaining({ code: 'INVALID_VARIATION', stageId: 'green-1' })]);
+  });
+
+  it.each([{ tilePool: [] }, { tilePool: ['CHECKPOINT' as TileKind] }])('rejects invalid authored tile pool $tilePool (ADV-LB-04)', ({ tilePool }) => {
+    const content = clone();
+    const stage = content[0].stages[0];
+    stage.layout = { kind: 'authored', board: stage.board, variation: [{ kind: 'TILE_SLOTS', slotNodeIds: ['n2'], tilePool }] };
+    expect(validateAdventureContent(content)).toEqual([expect.objectContaining({ code: 'INVALID_VARIATION', stageId: 'green-1' })]);
+  });
+
+  it('rejects a tile slot repeated in a different rule (ADV-LB-04)', () => {
+    const content = clone();
+    const stage = content[0].stages[0];
+    stage.layout = { kind: 'authored', board: stage.board, variation: [
+      { kind: 'TILE_SLOTS', slotNodeIds: ['n2'], tilePool: ['COIN'] }, { kind: 'TILE_SLOTS', slotNodeIds: ['n2'], tilePool: ['TRAP'] },
+    ] };
+    expect(validateAdventureContent(content)).toEqual([expect.objectContaining({ code: 'INVALID_VARIATION', stageId: 'green-1' })]);
+  });
+
+  it('preserves the procedural stage theme alongside its stable map ID (ADV-LB-05)', () => {
+    const stage = clone()[0].stages[0];
+    stage.layout = { ...legacyStageLayout('green'), theme: 'frost', length: 'expedition' };
+    const board = createStageBoard(stage, 77);
+    expect(board).toMatchObject({ id: 'adventure-green-1', theme: 'frost', seed: 77, version: proceduralRaceVersion });
+    expect(board.nodes.length).toBeGreaterThan(createStageBoard(stages[0], 77).nodes.length);
+  });
+});
+
 describe('Adventure content validation', () => {
   const codes = (worlds: WorldDefinition[]) => checkAdventureContent(worlds).map(({ code, stageId }) => [code, stageId]);
+
+  it('rejects a theme unknown to the client on an authored board (ADV-LB-01)', () => {
+    const content = clone();
+    const stage = content[0].stages[0];
+    const board = { ...stage.board, theme: 'not-a-theme' } as unknown as Board;
+    stage.board = board;
+    stage.layout = { kind: 'authored', board };
+    expect(checkAdventureContent(content)).toEqual([expect.objectContaining({ code: 'INVALID_BOARD', stageId: 'green-1',
+      message: expect.stringContaining('theme') })]);
+  });
+
+  it('allows a three-star goal that needs a coin tile visited again after a trap (ADV-LB-02/03)', () => {
+    const [world] = clone();
+    const [stage] = world.stages;
+    const content = [{ ...world, stages: [stage] }];
+    const tiles = ['NORMAL', 'MYSTERY', 'TRAP', 'NORMAL'] as const;
+    const board: Board = { id: 'trap-revisit', seed: 1, version: 1, startNodeId: 'n0', finishNodeId: 'n3',
+      nodes: tiles.map((tile, x) => ({ id: `n${x}`, x, y: 0, tile })),
+      edges: tiles.slice(1).map((_, i) => ({ id: `e${i}`, from: `n${i}`, to: `n${i + 1}`, priority: 0 })),
+      tileConfig: { boostSteps: 1, trapSteps: 1, coinValue: 2, mystery: ['COIN_1'] } };
+    Object.assign(stage, { board, maxTurns: 4, stars: { twoStarTurnLimit: 4, threeStarMinRunCoins: 2 } });
+    stage.layout = { kind: 'authored', board };
+    expect(simulateAdventureContent(content)).toEqual([]);
+    expect(checkAdventureContent(content)).toEqual([]);
+
+    board.nodes[2].tile = 'NORMAL';
+    expect(validateAdventureContent(content)).toEqual([expect.objectContaining({ code: 'STAR_THRESHOLD', stageId: 'green-1' })]);
+    stage.layout.variation = [{ kind: 'TILE_SLOTS', slotNodeIds: ['n2'], tilePool: ['TRAP'] }];
+    expect(checkAdventureContent(content)).toEqual([]);
+
+    stage.layout.variation = [{ kind: 'TILE_SLOTS', slotNodeIds: ['n2'], tilePool: ['MYSTERY'] }];
+    stage.stars.threeStarMinRunCoins = 3;
+    board.tileConfig!.mystery = ['COIN_1', 'TRAP_1'];
+    expect(validateAdventureContent(content)).toEqual([]);
+    board.tileConfig!.mystery = ['TRAP_1'];
+    expect(validateAdventureContent(content)).toEqual([expect.objectContaining({ code: 'STAR_THRESHOLD', stageId: 'green-1' })]);
+  });
 
   it('rejects broken authored boards with the stage ID and reason (ADV-LB-01)', () => {
     const dangling = clone();

@@ -2,18 +2,21 @@ import type { Board } from '@dice-rush/shared-types';
 import { createDemoBoard, validateBoard } from './index';
 import { proceduralRaceVersion } from './procedural-race';
 import {
-  compileAdventureContent, type Difficulty, type StageDefinition, type StageLayout, type WorldDefinition,
+  compileAdventureContent, type AuthoredStageLayout, type Difficulty, type ProceduralStageLayout, type StageDefinition, type WorldDefinition,
 } from './adventure-content';
 
 export * from './adventure-content';
 
 type StageInput = {
-  id: string; sortOrder: number; enabled?: boolean; contentVersion?: number; boardVersion?: number;
-  title: string; description: string; difficulty: Difficulty; seed: number; maxTurns: number;
+  id: string; sortOrder: number; enabled?: boolean; contentVersion?: number;
+  title: string; description: string; difficulty: Difficulty; maxTurns: number;
   twoStarTurnLimit: number; threeStarMinRunCoins: number; firstWin: { gold: number; xp: number };
-};
+} & (
+  | { seed: number; boardVersion?: number; layout?: Partial<ProceduralStageLayout> }
+  | { seed?: never; boardVersion?: never; layout: AuthoredStageLayout }
+);
 type WorldInput = Omit<WorldDefinition, 'stages' | 'contentVersion' | 'enabled'> & {
-  layout: StageLayout; rotate: boolean; stages: StageInput[]; enabled?: boolean; contentVersion?: number;
+  layout: ProceduralStageLayout; rotate: boolean; stages: StageInput[]; enabled?: boolean; contentVersion?: number;
 };
 
 const repeatWin = { gold: 10, xp: 10 };
@@ -69,13 +72,15 @@ function buildContent(worlds: WorldInput[]): WorldDefinition[] {
   return [...worlds].sort((a, b) => a.sortOrder - b.sortOrder).map(({ layout, rotate, stages, contentVersion = 1, enabled = true, ...world }) => ({
     ...world, contentVersion, enabled,
     stages: [...stages].sort((a, b) => a.sortOrder - b.sortOrder).map(
-      ({ seed, boardVersion, twoStarTurnLimit, threeStarMinRunCoins, firstWin, contentVersion = 1, enabled: stageEnabled = true, ...stage }): StageDefinition => {
+      ({ seed, boardVersion, layout: stageLayout, twoStarTurnLimit, threeStarMinRunCoins, firstWin,
+        contentVersion = 1, enabled: stageEnabled = true, ...stage }): StageDefinition => {
         const playable = enabled && stageEnabled;
         const unlock = playable && previous ? [{ kind: 'STAGE_WON' as const, stageId: previous }] : [];
         if (playable) previous = stage.id;
         return {
           ...stage, worldId: world.id, contentVersion, enabled: stageEnabled,
-          layout: structuredClone(layout), board: referenceBoard(stage.id, seed, rotate, boardVersion),
+          layout: seed === undefined ? structuredClone(stageLayout) : { ...layout, ...stageLayout },
+          board: seed === undefined ? structuredClone(stageLayout.board) : referenceBoard(stage.id, seed, rotate, boardVersion),
           stars: { twoStarTurnLimit, threeStarMinRunCoins }, rewards: { firstWin, repeatWin: { ...repeatWin } }, unlock,
         };
       },

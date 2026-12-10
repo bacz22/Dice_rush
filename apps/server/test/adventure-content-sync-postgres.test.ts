@@ -1,7 +1,9 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { Prisma, PrismaClient } from '@prisma/client';
+import type { Board, GameSnapshot } from '@dice-rush/shared-types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { adventureContent, adventureWorlds, RETIRED_SORT_ORDER_BASE, type WorldDefinition } from '../../../packages/game-config/src/adventure';
+import { proceduralRaceVersion } from '../../../packages/game-config/src/index';
+import { adventureContent, adventureWorlds, RETIRED_SORT_ORDER_BASE, type StageLayout, type WorldDefinition } from '../../../packages/game-config/src/adventure';
 import { AuthService } from '../src/account/auth.service';
 import { AdventureService } from '../src/adventure/adventure.service';
 import { applyAdventureContent, ContentValidationError, syncAdventureContent } from '../src/adventure/content-sync';
@@ -42,6 +44,96 @@ describe.skipIf(!dbUrl)('Adventure content sync with PostgreSQL', () => {
     return tx.adventureWorld.findMany({ where: { id: { in: adventureWorlds.map(({ id }) => id) } }, orderBy: { sortOrder: 'asc' },
       include: { stages: { orderBy: { sortOrder: 'asc' } } } });
   }
+
+  function layoutFixture(board: Board, layout: StageLayout): WorldDefinition {
+    const id = `layout-${randomUUID()}`;
+    worlds.push(id);
+    const base = structuredClone(adventureContent[0].stages[0]);
+    return { id, title: 'Layout QA', description: '', sortOrder: 80_000 + worlds.length, contentVersion: 1,
+      enabled: true, theme: 'forest', stages: [{ ...base, id: `${id}-1`, worldId: id, board, layout }] };
+  }
+
+  async function publishLayoutFixture(world: WorldDefinition) {
+    await syncAdventureContent(db, [world], { retireMissing: false });
+    const { profile } = await new AuthService(db).register({
+      email: `layout-${randomUUID()}@example.test`, password: randomUUID(), displayName: 'Layout QA',
+    });
+    users.push(profile.id);
+    let seed = 77;
+    const service = () => new AdventureService(db, new ProgressionService(db), new InventoryService(db), {
+      sweepIntervalMs: 0, now: () => new Date('2030-01-02T12:00:00Z'), random: () => 0, createSeed: () => seed++,
+    });
+    const stages = (await service().worlds(profile)).flatMap(({ stages }) => stages);
+    const preceding = stages[stages.findIndex(({ id }) => id === world.stages[0].id) - 1];
+    if (preceding) await db.adventureProgress.create({ data: { playerId: profile.id, stageId: preceding.id, bestStars: 1, wins: 1 } });
+    return { profile, service };
+  }
+
+  it('starts a frost expedition from the stage configuration in a forest world (ADV-LB-05)', async () => {
+    const board = { ...adventureContent[0].stages[0].board, id: 'layout-fixture-expedition' };
+    const world = layoutFixture(board, { kind: 'procedural', generator: 'race', theme: 'frost', length: 'expedition',
+      campaign: true, generatorVersion: proceduralRaceVersion });
+    const stage = world.stages[0];
+    stage.maxTurns = 56;
+    stage.stars.twoStarTurnLimit = 56;
+    const { profile, service } = await publishLayoutFixture(world);
+
+    const started = await service().start(profile, stage.id, { requestId: randomUUID() });
+    expect(started.stage).toMatchObject({ mapId: board.id, mapVersion: proceduralRaceVersion });
+    expect(started.snapshot.board).toMatchObject({ id: board.id, theme: 'frost', seed: 77, version: proceduralRaceVersion });
+    expect(started.snapshot.board.nodes.length).toBeGreaterThan(50);
+    expect(await service().snapshot(profile, started.snapshot.matchId)).toEqual(started.snapshot);
+  });
+
+  it('resumes the authored variation and settles with the started version after publishing new content (ADV-LB-04/06/08)', async () => {
+    const board: Board = { id: 'layout-fixture-authored', seed: 1, version: 1, startNodeId: 'n0', finishNodeId: 'n2',
+      nodes: [0, 1, 2].map((x) => ({ id: `n${x}`, x, y: 0, tile: 'NORMAL' })),
+      edges: [{ id: 'e0', from: 'n0', to: 'n1', priority: 0 }, { id: 'e1', from: 'n1', to: 'n2', priority: 0 }] };
+    const world = layoutFixture(board, { kind: 'authored', board,
+      variation: [{ kind: 'TILE_SLOTS', slotNodeIds: ['n1'], tilePool: ['COIN'] }] });
+    const stage = world.stages[0];
+    stage.maxTurns = 4;
+    stage.stars = { twoStarTurnLimit: 2, threeStarMinRunCoins: 1 };
+    stage.rewards = { firstWin: { gold: 13, xp: 7 }, repeatWin: { gold: 2, xp: 3 } };
+    const { profile, service } = await publishLayoutFixture(world);
+    const requestId = randomUUID();
+
+    const started = await service().start(profile, stage.id, { requestId });
+    expect(started.snapshot.board).toEqual({ ...board, seed: 77, nodes: [board.nodes[0], { ...board.nodes[1], tile: 'COIN' }, board.nodes[2]] });
+    expect(await service().start(profile, stage.id, { requestId })).toEqual(started);
+    expect(await db.walletTransaction.count({ where: { playerId: profile.id, currency: 'ENERGY', amount: -1 } })).toBe(1);
+
+    const nextBoard = { ...board, version: 2 };
+    Object.assign(stage, { board: nextBoard, contentVersion: 2, stars: { twoStarTurnLimit: 1, threeStarMinRunCoins: 0 },
+      rewards: { firstWin: { gold: 17, xp: 9 }, repeatWin: { gold: 29, xp: 11 } } });
+    stage.layout = { kind: 'authored', board: nextBoard,
+      variation: [{ kind: 'TILE_SLOTS', slotNodeIds: ['n1'], tilePool: ['NORMAL'] }] };
+    await syncAdventureContent(db, [world], { retireMissing: false });
+
+    expect(await service().active(profile)).toEqual(started);
+    expect(await db.adventureMatch.findUnique({ where: { id: started.snapshot.matchId }, select: { mapSeed: true, mapVersion: true, stageVersion: true } }))
+      .toEqual({ mapSeed: 77n, mapVersion: 1, stageVersion: 1 });
+
+    async function finishTwoSteps(initial: GameSnapshot) {
+      const adventure = service();
+      let snapshot = initial;
+      for (let turn = 0; turn < 2; turn++) {
+        const { roomId, matchId, protocolVersion, state } = snapshot;
+        expect(await adventure.command(profile, matchId, { roomId, matchId, protocolVersion, turnNumber: state.turnNumber,
+          expectedVersion: state.version, requestId: randomUUID(), type: 'ROLL_DICE', diceType: 'NORMAL' })).toMatchObject({ ok: true });
+        snapshot = await adventure.snapshot(profile, matchId);
+      }
+      return adventure.finish(profile, snapshot.matchId);
+    }
+
+    expect(await finishTwoSteps(started.snapshot)).toMatchObject({ status: 'WON', stars: 3, runCoins: 1, gold: 13, xp: 7 });
+    const next = await service().start(profile, stage.id, { requestId: randomUUID() });
+    expect(next.snapshot.board).toEqual({ ...nextBoard, seed: 78 });
+    expect(await db.adventureMatch.findUnique({ where: { id: next.snapshot.matchId }, select: { mapSeed: true, mapVersion: true, stageVersion: true } }))
+      .toEqual({ mapSeed: 78n, mapVersion: 2, stageVersion: 2 });
+    expect(await finishTwoSteps(next.snapshot)).toMatchObject({ status: 'WON', stars: 1, runCoins: 0, gold: 29, xp: 11 });
+    expect(await db.walletTransaction.count({ where: { playerId: profile.id, currency: 'ENERGY', amount: -1 } })).toBe(2);
+  });
 
   it('writes config into the DB and a second run changes nothing (ADV-LB-07)', async () => {
     await inRollback(async (tx) => {

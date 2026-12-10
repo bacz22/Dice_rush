@@ -1,3 +1,5 @@
+import type { RaceTheme } from './race-maps';
+
 export const PROTOCOL_VERSION = 1;
 
 export const tileKinds = ['NORMAL', 'BOOST', 'TRAP', 'COIN', 'MYSTERY'] as const;
@@ -9,7 +11,7 @@ export type BoardNode = { id: string; x: number; y: number; tile: TileKind; jour
 export type BoardEdge = { id: string; from: string; to: string; priority: number };
 export type Board = {
   id: string; version: number; seed: number; startNodeId: string; finishNodeId: string;
-  nodes: BoardNode[]; edges: BoardEdge[]; tileConfig?: BoardTileConfig;
+  nodes: BoardNode[]; edges: BoardEdge[]; tileConfig?: BoardTileConfig; theme?: RaceTheme;
 };
 
 export type GamePhase = 'WAITING' | 'STARTING' | 'TURN_START' | 'WAITING_ROLL' | 'ROLLING' | 'MOVING'

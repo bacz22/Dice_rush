@@ -1,6 +1,7 @@
-import { raceThemes, type Board, type RaceLength, type RaceTheme } from '@dice-rush/shared-types';
-import { validateBoard } from './index';
+import { raceThemes, tileKinds, type Board, type RaceLength, type RaceTheme, type TileKind } from '@dice-rush/shared-types';
+import { defaultTileConfig, validateBoard } from './index';
 import { createProceduralRaceBoard, proceduralRaceVersion } from './procedural-race';
+import { seededRandomInt } from './seeded-random';
 
 // Typed Adventure content (GDD §3.3, §5.1, §16.2; D07, D08, D17). The server validates and syncs it into the database.
 
@@ -9,11 +10,14 @@ export type VisualTheme = (typeof visualThemes)[number];
 /** Display label only (D17 Q6). Simulation bands per label are decided later. */
 export type Difficulty = 1 | 2 | 3 | 4 | 5;
 
-export type StageLayout =
-  /** Server rolls a fresh board for every attempt; the match stores the seed and generator version. */
-  | { kind: 'procedural'; generator: 'race'; theme: RaceTheme; length: RaceLength; campaign: boolean; generatorVersion: number }
-  /** Hand-made board (special or boss stages, D17 Q2). */
-  | { kind: 'authored'; board: Board };
+/** Server rolls a fresh board for every attempt; the match stores the seed and generator version. */
+export type ProceduralStageLayout = {
+  kind: 'procedural'; generator: 'race'; theme: RaceTheme; length: RaceLength; campaign: boolean; generatorVersion: number;
+};
+export type AuthoredTileSlots = { kind: 'TILE_SLOTS'; slotNodeIds: string[]; tilePool: TileKind[] };
+/** Hand-made route with optional seeded tile choices (D17 Q2). */
+export type AuthoredStageLayout = { kind: 'authored'; board: Board; variation?: AuthoredTileSlots[] };
+export type StageLayout = ProceduralStageLayout | AuthoredStageLayout;
 
 /** D07: the first win of the previous stage in content order unlocks the next stage. */
 export type UnlockRule = { kind: 'STAGE_WON'; stageId: string };
@@ -76,7 +80,7 @@ export function layoutMapVersion(layout: StageLayout): number {
 }
 
 /** Rows written before typed content have no definition: they used the world-based race generator. */
-export function legacyStageLayout(worldId: string): StageLayout {
+export function legacyStageLayout(worldId: string): ProceduralStageLayout {
   return { kind: 'procedural', generator: 'race', theme: worldId === 'ice' ? 'frost' : 'forest', length: 'standard',
     campaign: true, generatorVersion: proceduralRaceVersion };
 }
@@ -84,12 +88,24 @@ export function legacyStageLayout(worldId: string): StageLayout {
 /** Builds the board a match is played on. Same layout, reference board and seed give the same board. */
 export function createStageBoard(stage: { board: Board; layout: StageLayout }, seed: number): Board {
   const { layout } = stage;
-  if (layout.kind === 'authored') return structuredClone(layout.board);
+  if (layout.kind === 'authored') {
+    const board = structuredClone(layout.board);
+    const slots = authoredTilePools(board, layout.variation);
+    if (!slots.size) return board;
+    if (!isInt(seed, 0, 0xffff_ffff)) throw new Error('Board seed must be an unsigned 32-bit integer');
+    const random = seededRandomInt(seed ^ board.version);
+    board.seed = seed;
+    for (const node of board.nodes) {
+      const pool = slots.get(node.id);
+      if (pool) node.tile = pool[random(pool.length)];
+    }
+    return board;
+  }
   if (layout.generatorVersion !== proceduralRaceVersion) {
     throw new Error(`Race generator version ${layout.generatorVersion} is not available`);
   }
   return { ...createProceduralRaceBoard(layout.theme, layout.length, seed, { campaign: layout.campaign }),
-    id: stage.board.id, tileConfig: stage.board.tileConfig };
+    id: stage.board.id, tileConfig: stage.board.tileConfig, theme: layout.theme };
 }
 
 export function toStageRecord(stage: StageDefinition): AdventureStageRecord {
@@ -111,7 +127,7 @@ export function compileAdventureContent(worlds: readonly WorldDefinition[]): Adv
 export type ContentIssueCode =
   | 'DUPLICATE_WORLD_ID' | 'DUPLICATE_STAGE_ID' | 'DUPLICATE_WORLD_SORT_ORDER' | 'DUPLICATE_STAGE_SORT_ORDER'
   | 'INVALID_SORT_ORDER' | 'STAGE_WORLD_MISMATCH' | 'INVALID_ID' | 'INVALID_THEME' | 'INVALID_DIFFICULTY'
-  | 'INVALID_CONTENT_VERSION' | 'INVALID_BOARD' | 'AUTHORED_BOARD_MISMATCH' | 'INVALID_LAYOUT'
+  | 'INVALID_CONTENT_VERSION' | 'INVALID_BOARD' | 'AUTHORED_BOARD_MISMATCH' | 'INVALID_LAYOUT' | 'INVALID_VARIATION'
   | 'STAR_THRESHOLD' | 'INVALID_REWARD' | 'UNLOCK_UNKNOWN_STAGE' | 'UNLOCK_CYCLE' | 'UNLOCK_UNSUPPORTED'
   | 'THREE_STARS_UNREACHABLE';
 export type ContentIssue = { code: ContentIssueCode; worldId?: string; stageId?: string; message: string };
@@ -124,6 +140,7 @@ function boardIssue(board: Board): string | null {
   try {
     if (!isInt(board.seed, 0, 0xffff_ffff)) return 'Board seed must be an unsigned 32-bit integer';
     if (!isInt(board.version, 1, 0x7fff_ffff)) return 'Board version must be a positive signed 32-bit integer';
+    if (board.theme !== undefined && !raceThemes.includes(board.theme)) return 'Board theme must be a supported race theme';
     validateBoard(board);
     return null;
   } catch (error) {
@@ -131,10 +148,52 @@ function boardIssue(board: Board): string | null {
   }
 }
 
-/** Upper bound for run coins on a board: every Coin and Mystery tile paying coins once. */
-function maxRunCoins(board: Board): number {
-  const coinValue = board.tileConfig?.coinValue ?? 1;
-  return board.nodes.filter(({ tile }) => tile === 'COIN' || tile === 'MYSTERY').length * coinValue;
+function authoredTilePools(board: Board, variation: AuthoredStageLayout['variation']): Map<string, TileKind[]> {
+  const slots = new Map<string, TileKind[]>();
+  if (variation === undefined) return slots;
+  if (!Array.isArray(variation)) throw new Error('Authored variation must be a list of tile slot rules');
+  if (!variation.length) return slots;
+
+  const byId = new Map(board.nodes.map((node) => [node.id, node]));
+  const protectedIds = new Set([board.startNodeId, board.finishNodeId]);
+  const incoming = new Set<string>();
+  const outgoing = new Set<string>();
+  for (const { from, to } of board.edges) {
+    if (outgoing.has(from)) protectedIds.add(from);
+    if (incoming.has(to)) protectedIds.add(to);
+    outgoing.add(from);
+    incoming.add(to);
+  }
+
+  for (const rule of variation) {
+    if (rule?.kind !== 'TILE_SLOTS') throw new Error('Authored variation only supports TILE_SLOTS rules');
+    if (!Array.isArray(rule.slotNodeIds) || !rule.slotNodeIds.length) throw new Error('TILE_SLOTS requires at least one node');
+    if (!Array.isArray(rule.tilePool) || !rule.tilePool.length || rule.tilePool.some((tile) => !tileKinds.includes(tile))) {
+      throw new Error('TILE_SLOTS requires a non-empty pool of valid tiles');
+    }
+    for (const id of rule.slotNodeIds) {
+      const node = byId.get(id);
+      if (!node) throw new Error(`Unknown authored tile slot ${id}`);
+      if (protectedIds.has(id) || node.dicePickup) throw new Error(`Authored tile slot ${id} is protected`);
+      if (slots.has(id)) throw new Error(`Duplicate authored tile slot ${id}`);
+      slots.set(id, rule.tilePool);
+    }
+  }
+  return slots;
+}
+
+/** A forward-only route pays at most once per tile. A coin payout always ends the current turn. */
+function maxRunCoins(board: Board, slots: ReadonlyMap<string, TileKind[]>, turnLimit: number): number {
+  const config = board.tileConfig ?? defaultTileConfig;
+  const coinFromMystery = config.mystery.includes('COIN_1') ? 1 : 0;
+  const coinForTile = (tile: TileKind) => tile === 'COIN' ? config.coinValue : tile === 'MYSTERY' ? coinFromMystery : 0;
+  const pools = board.nodes.map(({ id, tile }) => slots.get(id) ?? [tile]);
+  const tilePayments = pools.map((pool) => Math.max(...pool.map(coinForTile)));
+  const mysteryCanTrap = config.mystery.includes('TRAP_1');
+  const canRevisit = pools.some((pool) => pool.includes('TRAP') || (mysteryCanTrap && pool.includes('MYSTERY')));
+  if (!canRevisit) return tilePayments.reduce((total, payment) => total + payment, 0);
+  const validTurnLimit = isInt(turnLimit, 1) ? turnLimit : Number.MAX_SAFE_INTEGER;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(...tilePayments) * validTurnLimit);
 }
 
 /** The default D07 order: enabled stages by world order, then stage order. */
@@ -185,12 +244,19 @@ export function validateAdventureContent(worlds: readonly WorldDefinition[]): Co
       // Coin bound for the board the runtime plays; unknown (no bound) when that board is itself invalid.
       let runtimeCoins = Number.MAX_SAFE_INTEGER;
       if (layout.kind === 'authored') {
-        if (JSON.stringify(layout.board) !== JSON.stringify(stage.board)) {
+        const sameReference = JSON.stringify(layout.board) === JSON.stringify(stage.board);
+        const authored = sameReference ? reference : boardIssue(layout.board);
+        if (!sameReference) {
           fail('AUTHORED_BOARD_MISMATCH', 'An authored layout must use the stage reference board');
-          const authored = boardIssue(layout.board);
           if (authored) fail('INVALID_BOARD', `Authored board: ${authored}`);
-          else runtimeCoins = maxRunCoins(layout.board);
-        } else if (!reference) runtimeCoins = maxRunCoins(layout.board);
+        }
+        if (!authored) {
+          try {
+            runtimeCoins = maxRunCoins(layout.board, authoredTilePools(layout.board, layout.variation), stage.stars.twoStarTurnLimit);
+          } catch (error) {
+            fail('INVALID_VARIATION', error instanceof Error ? error.message : String(error));
+          }
+        }
       } else if (layout.kind === 'procedural') {
         if (layout.generator !== 'race' || !raceThemes.includes(layout.theme) || !['standard', 'expedition'].includes(layout.length)) {
           fail('INVALID_LAYOUT', 'Procedural layouts need the race generator, a race theme and a race length');

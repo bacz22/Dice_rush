@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { themeForBoard, type ThemeId } from '../board-media/style-catalog';
 import { createStageStarter, toGameAppearance } from './flow';
 
 describe('Adventure browser flow', () => {
@@ -25,5 +26,15 @@ describe('Adventure browser flow', () => {
     expect(toGameAppearance({ pawn: 'coin-blue', dice: 'dice-green', board: 'coin-blue' }, items)).toEqual({
       pawn: { id: 'coin-blue', ...colors },
     });
+  });
+
+  it('uses the stage theme for the default board and keeps a custom board skin', () => {
+    expect(themeForBoard('board-classic', 'frost')).toBe('frost');
+    expect(themeForBoard('board-ember', 'frost')).toBe('ember');
+    expect(themeForBoard('board-classic')).toBe('forest');
+  });
+
+  it('uses the default theme when the board carries an unknown stage theme', () => {
+    expect(themeForBoard('board-classic', 'not-a-theme' as ThemeId)).toBe('forest');
   });
 });

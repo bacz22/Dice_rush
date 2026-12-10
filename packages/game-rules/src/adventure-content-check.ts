@@ -6,7 +6,7 @@ import { createMatch, executeCommand, getSnapshot } from './index';
 
 type StarGoal = { maxTurns: number; twoStarTurnLimit: number; threeStarMinRunCoins: number };
 
-/** Board seeds sampled for procedural layouts. Fixed so CI results are reproducible. */
+/** Board seeds sampled for layouts with variation. Fixed so CI results are reproducible. */
 export const contentCheckBoardSeeds = Array.from({ length: 8 }, (_, i) => Math.imul(i + 1, 0x9e3779b1) >>> 0);
 
 /** Tries random but reproducible routes and returns true when one of them earns three stars (D07). */
@@ -40,10 +40,11 @@ export function canEarnThreeStars(board: Board, goal: StarGoal, attempts = 150):
   return false;
 }
 
-/** Boards the runtime can build for a stage: the authored board, or a fixed sample of generator seeds. */
+/** Boards the runtime can build: one fixed authored board, or a reproducible sample of variants. */
 export function stageRuntimeBoards(stage: Pick<StageDefinition, 'board' | 'layout'>): Board[] {
-  return stage.layout.kind === 'authored' ? [createStageBoard(stage, 0)]
-    : contentCheckBoardSeeds.map((seed) => createStageBoard(stage, seed));
+  const { layout } = stage;
+  if (layout.kind === 'authored' && !layout.variation?.length) return [createStageBoard(stage, layout.board.seed)];
+  return contentCheckBoardSeeds.map((seed) => createStageBoard(stage, seed));
 }
 
 /** Simulates every enabled stage on the boards the server would build; each must allow three stars. */

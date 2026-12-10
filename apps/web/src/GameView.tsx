@@ -334,7 +334,9 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
   const dicePresentation = !inJourneyLobby && <DiceDrop scene={scene} pending={sending && !retrying ? pendingDie : null}
     name={scene ? name(byId(scene.roll.playerId)) : 'Bạn'}
     palette={scene ? appearances[scene.roll.playerId]?.dice : appearance.dice} playbackRate={playbackRate} />;
-  const themeId = regions && mapNumber === 2 && appearance.board?.id === 'board-classic' ? 'frost' : themeForBoard(appearance.board?.id);
+  const themeId = regions && mapNumber === 2 && appearance.board?.id === 'board-classic'
+    ? 'frost'
+    : themeForBoard(appearance.board?.id, adventure ? snapshot?.board.theme : undefined);
   const activeLength: RaceLength = snapshot?.board.id.endsWith('-expedition') ? 'expedition' : 'standard';
   const rewardLoader = multiplayer?.reward ?? bot?.reward;
   const replayRace = () => {

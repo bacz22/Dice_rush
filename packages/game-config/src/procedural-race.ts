@@ -1,5 +1,6 @@
 import { raceDistance, type Board, type BoardEdge, type BoardNode, type RaceLength, type RacePoint, type RaceTheme, type TileKind } from '@dice-rush/shared-types';
 import { defaultTileConfig, validateBoard } from './index';
+import { seededRandomInt } from './seeded-random';
 
 type Int = (bound: number) => number;
 type Lane = { to: number; y: number; start: number; end: number };
@@ -8,17 +9,6 @@ type Fork = { from: number; to: number; cells: RacePoint[] };
 const key = (point: RacePoint) => point.join(':');
 export const proceduralRaceVersion = 2;
 export const proceduralRaceTurnLimit = (length: RaceLength) => length === 'expedition' ? 56 : 32;
-
-// Independent of dice and cosmetics: only the server-selected seed affects geometry.
-function raceRandom(seed: number): Int {
-  let value = seed >>> 0;
-  return (bound) => {
-    value = (value + 0x6d2b79f5) >>> 0;
-    let mixed = Math.imul(value ^ (value >>> 15), value | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return Math.floor(((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32 * bound);
-  };
-}
 
 function shuffle<T>(input: readonly T[], random: Int): T[] {
   const out = [...input];
@@ -125,7 +115,7 @@ function orient(nodes: BoardNode[], random: Int) {
 export function createProceduralRaceBoard(theme: RaceTheme, length: RaceLength, seed: number,
     options: { campaign?: boolean } = {}): Board {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Board seed must be an unsigned 32-bit integer');
-  const random = raceRandom(seed);
+  const random = seededRandomInt(seed);
   const campaign = Boolean(options.campaign), long = length === 'expedition';
   const { main, lanes } = buildMain(random, long, campaign);
   const forks = buildForks(main, lanes, random, long, campaign);

@@ -28,6 +28,8 @@ pnpm content:sync
 
 Khi đổi thứ tự world hoặc stage, sửa `sortOrder` và giữ nguyên `id` đã phát hành để tiến trình và lịch sử trận tiếp tục trỏ đến đúng stage.
 
+Stage procedural có thể đặt `theme` và `length` riêng trong `layout`. Stage authored khai báo board cùng các `TILE_SLOTS` tùy chọn trong `layout.variation`. Tăng `board.version` khi sửa bàn authored hoặc các quy tắc biến thể của bàn.
+
 Khi nâng phiên bản bộ sinh bản đồ, triển khai server và đồng bộ nội dung trong cùng đợt. Mỗi bản server chỉ tạo trận mới với phiên bản bộ sinh đi kèm.
 
 Truy cập `/api/health` trên cổng 3000 để kiểm tra server hoặc `/api/health/ready` để kiểm tra PostgreSQL và Redis. Nếu một dịch vụ hạ tầng dừng, endpoint readiness báo lỗi còn liveness vẫn có thể hoạt động.
