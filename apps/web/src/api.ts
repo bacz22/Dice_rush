@@ -9,7 +9,7 @@ export type Requester = <T>(url: string, options?: RequestInit) => Promise<T>;
 const errors: Record<string, string> = {
   ACTIVE_MATCH: 'Bạn còn một chặng đang chơi. Hãy tiếp tục hoặc bỏ chặng đó trước.',
   INSUFFICIENT_ENERGY: 'Bạn đã hết năng lượng. Hãy quay lại khi năng lượng hồi phục.',
-  STAGE_LOCKED: 'Hãy hoàn thành chặng trước để mở chặng này.',
+  STAGE_LOCKED: 'Bạn chưa đủ điều kiện để mở chặng này.',
   EMAIL_TAKEN: 'Email này đã có tài khoản.',
   EMAIL_IN_USE: 'Email này đã có tài khoản.',
 };

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuthController, PlayersController } from '../src/account/account.controller';
 import { AuthService } from '../src/account/auth.service';
 import { DB, withPlayerLock } from '../src/database';
+import { lockAdventureContentForPublish } from '../src/adventure/adventure-content-lock';
 import { InventoryService } from '../src/progression/inventory.service';
 import { ProgressionController } from '../src/progression/progression.controller';
 import { ProgressionService } from '../src/progression/progression.service';
@@ -43,9 +44,13 @@ describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () 
   afterAll(async () => {
     if (!db) return;
     try {
-      await db.user.deleteMany({ where: { email: { in: emails } } });
-      await db.adventureStage.deleteMany({ where: { id: stageId } });
-      await db.adventureWorld.deleteMany({ where: { id: worldId } });
+      await db.$transaction(async (tx) => {
+        await lockAdventureContentForPublish(tx);
+        await tx.user.deleteMany({ where: { email: { in: emails } } });
+        await tx.adventureStageUnlock.deleteMany({ where: { stageId } });
+        await tx.adventureStage.deleteMany({ where: { id: stageId } });
+        await tx.adventureWorld.deleteMany({ where: { id: worldId } });
+      });
     } finally {
       await app?.close();
       await db.$disconnect();

@@ -19,8 +19,9 @@ export type AuthoredTileSlots = { kind: 'TILE_SLOTS'; slotNodeIds: string[]; til
 export type AuthoredStageLayout = { kind: 'authored'; board: Board; variation?: AuthoredTileSlots[] };
 export type StageLayout = ProceduralStageLayout | AuthoredStageLayout;
 
-/** D07: the first win of the previous stage in content order unlocks the next stage. */
-export type UnlockRule = { kind: 'STAGE_WON'; stageId: string };
+export type UnlockRule =
+  | { kind: 'STAGE_WON'; stageId: string }
+  | { kind: 'TOTAL_STARS_AT_LEAST'; value: number };
 export type RewardBundle = { gold: number; xp: number };
 
 export interface StageDefinition {
@@ -43,8 +44,8 @@ export interface StageDefinition {
   maxTurns: number;
   stars: { twoStarTurnLimit: number; threeStarMinRunCoins: number };
   rewards: { firstWin: RewardBundle; repeatWin: RewardBundle };
-  /** Empty means open from the start. Until explicit unlock rules ship (D17 Q5), this must match D07 order. */
-  unlock: UnlockRule[];
+  /** Omitted uses the previous enabled stage. An explicit empty list adds no stage-specific gate. */
+  unlock?: UnlockRule[];
 }
 
 export interface WorldDefinition {
@@ -55,6 +56,8 @@ export interface WorldDefinition {
   contentVersion: number;
   enabled: boolean;
   theme: VisualTheme;
+  /** Applies to every enabled stage in the world, together with the stage's gates. */
+  unlock?: UnlockRule[];
   stages: StageDefinition[];
 }
 
@@ -67,6 +70,7 @@ export type AdventureStageRecord = {
 };
 export type AdventureWorldRecord = {
   id: string; title: string; description: string; sortOrder: number; theme: VisualTheme; contentVersion: number; enabled: boolean;
+  unlock: UnlockRule[];
   stages: AdventureStageRecord[];
 };
 /** The definition kept in `adventure_stages.definition`; the reference board lives in its own column. */
@@ -121,14 +125,15 @@ export function toStageRecord(stage: StageDefinition): AdventureStageRecord {
 }
 
 export function compileAdventureContent(worlds: readonly WorldDefinition[]): AdventureWorldRecord[] {
-  return worlds.map(({ stages, ...world }) => ({ ...world, stages: stages.map(toStageRecord) }));
+  return worlds.map(({ stages, unlock = [], ...world }) => ({ ...world, unlock, stages: stages.map(toStageRecord) }));
 }
 
 export type ContentIssueCode =
   | 'DUPLICATE_WORLD_ID' | 'DUPLICATE_STAGE_ID' | 'DUPLICATE_WORLD_SORT_ORDER' | 'DUPLICATE_STAGE_SORT_ORDER'
   | 'INVALID_SORT_ORDER' | 'STAGE_WORLD_MISMATCH' | 'INVALID_ID' | 'INVALID_THEME' | 'INVALID_DIFFICULTY'
   | 'INVALID_CONTENT_VERSION' | 'INVALID_BOARD' | 'AUTHORED_BOARD_MISMATCH' | 'INVALID_LAYOUT' | 'INVALID_VARIATION'
-  | 'STAR_THRESHOLD' | 'INVALID_REWARD' | 'UNLOCK_UNKNOWN_STAGE' | 'UNLOCK_CYCLE' | 'UNLOCK_UNSUPPORTED'
+  | 'STAR_THRESHOLD' | 'INVALID_REWARD' | 'UNLOCK_UNKNOWN_STAGE' | 'UNLOCK_DISABLED_STAGE' | 'UNLOCK_INVALID_RULE'
+  | 'UNLOCK_CYCLE' | 'UNLOCK_NO_ENTRY_STAGE'
   | 'THREE_STARS_UNREACHABLE';
 export type ContentIssue = { code: ContentIssueCode; worldId?: string; stageId?: string; message: string };
 
@@ -196,14 +201,40 @@ function maxRunCoins(board: Board, slots: ReadonlyMap<string, TileKind[]>, turnL
   return Math.min(Number.MAX_SAFE_INTEGER, Math.max(...tilePayments) * validTurnLimit);
 }
 
-/** The default D07 order: enabled stages by world order, then stage order. */
-export function playableStageOrder(worlds: readonly WorldDefinition[]): StageDefinition[] {
-  return [...worlds].filter(({ enabled }) => enabled).sort((a, b) => a.sortOrder - b.sortOrder)
-    .flatMap(({ stages }) => [...stages].filter(({ enabled }) => enabled).sort((a, b) => a.sortOrder - b.sortOrder));
+type UnlockStage = Pick<StageDefinition, 'id' | 'enabled' | 'sortOrder' | 'unlock'>;
+type UnlockWorld<T extends UnlockStage> = Pick<WorldDefinition, 'id' | 'enabled' | 'sortOrder' | 'unlock'> & { stages: T[] };
+
+function enabledInOrder<T extends { id: string; enabled: boolean; sortOrder: number }>(rows: readonly T[]): T[] {
+  return rows.filter(({ enabled }) => enabled).sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+}
+
+/** The default progression skips retired stages and worlds. */
+export function playableStageOrder<T extends UnlockStage>(worlds: readonly UnlockWorld<T>[]): T[] {
+  return enabledInOrder(worlds).flatMap(({ stages }) => enabledInOrder(stages));
+}
+
+/** Shared by validation, server access checks and the publication-time capture of outgoing access. */
+export function resolveAdventureUnlockRules(worlds: readonly UnlockWorld<UnlockStage>[]): Map<string, UnlockRule[]> {
+  const rules = new Map<string, UnlockRule[]>();
+  let previousStageId: string | undefined;
+  for (const world of enabledInOrder(worlds)) {
+    for (const stage of enabledInOrder(world.stages)) {
+      const stageRules = stage.unlock ?? (previousStageId ? [{ kind: 'STAGE_WON', stageId: previousStageId } as const] : []);
+      rules.set(stage.id, [...(world.unlock ?? []), ...stageRules]);
+      previousStageId = stage.id;
+    }
+  }
+  return rules;
+}
+
+export function adventureEntryIssue(rules: ReadonlyMap<string, readonly UnlockRule[]>): ContentIssue | undefined {
+  if (rules.size && !Array.from(rules.values()).some((conditions) => conditions.length === 0)) {
+    return { code: 'UNLOCK_NO_ENTRY_STAGE', message: 'At least one enabled stage must be open to players without wins or stars' };
+  }
 }
 
 /** Static checks that need no match simulation (ADV-LB-01, ADV-LB-02). Returns every issue found. */
-export function validateAdventureContent(worlds: readonly WorldDefinition[]): ContentIssue[] {
+export function validateAdventureContent(worlds: readonly WorldDefinition[], { requireEntry = true }: { requireEntry?: boolean } = {}): ContentIssue[] {
   const issues: ContentIssue[] = [];
   const add = (code: ContentIssueCode, message: string, at: { worldId?: string; stageId?: string } = {}) =>
     issues.push({ code, message, ...at });
@@ -282,14 +313,34 @@ export function validateAdventureContent(worlds: readonly WorldDefinition[]): Co
     }
   }
 
-  // Unlock references and cycles. Each stage depends on the stages it names.
-  for (const stage of stages.values()) {
-    for (const rule of stage.unlock) {
-      if (rule.kind !== 'STAGE_WON' || !stages.has(rule.stageId)) {
-        add('UNLOCK_UNKNOWN_STAGE', `Unlock rule points to missing stage ${String(rule.stageId)}`, { worldId: stage.worldId, stageId: stage.id });
+  const playableIds = new Set(playableStageOrder(worlds).map(({ id }) => id));
+  const validateRules = (rules: UnlockRule[] | undefined, at: { worldId: string; stageId?: string }, playable: boolean) => {
+    if (rules === undefined) return;
+    if (!Array.isArray(rules)) {
+      add('UNLOCK_INVALID_RULE', 'Unlock conditions must be an array', at);
+      return;
+    }
+    for (const rule of rules) {
+      if (rule?.kind === 'STAGE_WON' && typeof rule.stageId === 'string') {
+        if (playable && !stages.has(rule.stageId)) {
+          add('UNLOCK_UNKNOWN_STAGE', `Unlock rule points to missing stage ${rule.stageId}`, at);
+        } else if (playable && !playableIds.has(rule.stageId)) {
+          add('UNLOCK_DISABLED_STAGE', `Unlock rule points to retired stage ${rule.stageId}`, at);
+        }
+      } else if (rule?.kind !== 'TOTAL_STARS_AT_LEAST' || !isInt(rule.value, 1)) {
+        add('UNLOCK_INVALID_RULE', 'Unlock conditions require a stage ID or a positive integer star threshold', at);
       }
     }
+  };
+  for (const world of worlds) {
+    validateRules(world.unlock, { worldId: world.id }, world.enabled && world.stages.some(({ enabled }) => enabled));
+    for (const stage of world.stages) {
+      validateRules(stage.unlock, { worldId: world.id, stageId: stage.id }, world.enabled && stage.enabled);
+    }
   }
+  if (issues.some(({ code }) => code === 'UNLOCK_INVALID_RULE')) return issues;
+
+  const effectiveRules = resolveAdventureUnlockRules(worlds);
   const state = new Map<string, 'visiting' | 'done'>();
   const reported = new Set<string>();
   const visit = (id: string, path: string[]) => {
@@ -304,20 +355,16 @@ export function validateAdventureContent(worlds: readonly WorldDefinition[]): Co
       return;
     }
     state.set(id, 'visiting');
-    for (const rule of stages.get(id)?.unlock ?? []) if (stages.has(rule.stageId)) visit(rule.stageId, [...path, id]);
+    for (const rule of effectiveRules.get(id) ?? []) {
+      if (rule.kind === 'STAGE_WON' && effectiveRules.has(rule.stageId)) visit(rule.stageId, [...path, id]);
+    }
     state.set(id, 'done');
   };
-  for (const id of stages.keys()) visit(id, []);
-
-  // The server still applies D07 by position; explicit rules must describe the same order until D17 Q5 ships.
-  const order = playableStageOrder(worlds);
-  order.forEach((stage, index) => {
-    const expected = index === 0 ? [] : [{ kind: 'STAGE_WON', stageId: order[index - 1].id }];
-    if (JSON.stringify(stage.unlock) !== JSON.stringify(expected)) {
-      add('UNLOCK_UNSUPPORTED', `Unlock must be ${JSON.stringify(expected)} (D07 content order) until explicit unlock rules are supported`,
-        { worldId: stage.worldId, stageId: stage.id });
-    }
-  });
+  for (const id of effectiveRules.keys()) visit(id, []);
+  if (!issues.length && requireEntry) {
+    const issue = adventureEntryIssue(effectiveRules);
+    if (issue) issues.push(issue);
+  }
   return issues;
 }
 

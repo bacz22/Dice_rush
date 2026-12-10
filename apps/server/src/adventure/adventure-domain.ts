@@ -30,8 +30,3 @@ export function updatedBest(previous: Progress | null, stars: number, turns: num
     wins: (previous?.wins ?? 0) + 1,
   };
 }
-
-export function isStageUnlocked(sequence: string[], progress: ReadonlyMap<string, Pick<Progress, 'wins'>>, stageId: string): boolean {
-  const index = sequence.indexOf(stageId);
-  return index === 0 || (index > 0 && (progress.get(sequence[index - 1])?.wins ?? 0) > 0);
-}

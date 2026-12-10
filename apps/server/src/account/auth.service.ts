@@ -3,6 +3,7 @@ import { ConflictException, Inject, Injectable, UnauthorizedException } from '@n
 import { PROFILE_NAME_CHANGE_COST, PROFILE_XP_PER_LEVEL, type Profile } from '@dice-rush/shared-types';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { DB, withPlayerLock } from '../database';
+import { lockAdventureContentForRead } from '../adventure/adventure-content-lock';
 import { initializeInventory } from '../progression/inventory.service';
 import { recordTelemetry } from '../telemetry/telemetry';
 import { changeGold } from '../wallet/wallet.service';
@@ -52,6 +53,7 @@ export class AuthService {
     const passwordHash = await hashPassword(validatePassword(input?.password));
     try {
       const user = await this.db.$transaction(async (tx) => {
+        await lockAdventureContentForRead(tx);
         const user = await tx.user.create({
           data: { email, passwordHash, profile: { create: { displayName } } }, select: selectProfile,
         });

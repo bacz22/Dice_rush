@@ -62,7 +62,7 @@ export function simulateAdventureContent(worlds: readonly WorldDefinition[]): Co
 }
 
 /** Full content gate used by CI, `content:check` and `content:sync`. Simulation runs only on statically valid content. */
-export function checkAdventureContent(worlds: readonly WorldDefinition[]): ContentIssue[] {
-  const issues = validateAdventureContent(worlds);
+export function checkAdventureContent(worlds: readonly WorldDefinition[], options?: { requireEntry?: boolean }): ContentIssue[] {
+  const issues = validateAdventureContent(worlds, options);
   return issues.length ? issues : simulateAdventureContent(worlds);
 }

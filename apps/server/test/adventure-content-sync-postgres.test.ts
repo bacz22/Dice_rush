@@ -6,6 +6,7 @@ import { proceduralRaceVersion } from '../../../packages/game-config/src/index';
 import { adventureContent, adventureWorlds, RETIRED_SORT_ORDER_BASE, type StageLayout, type WorldDefinition } from '../../../packages/game-config/src/adventure';
 import { AuthService } from '../src/account/auth.service';
 import { AdventureService } from '../src/adventure/adventure.service';
+import { lockAdventureContentForPublish } from '../src/adventure/adventure-content-lock';
 import { applyAdventureContent, ContentValidationError, syncAdventureContent } from '../src/adventure/content-sync';
 import { InventoryService } from '../src/progression/inventory.service';
 import { ProgressionService } from '../src/progression/progression.service';
@@ -26,10 +27,17 @@ describe.skipIf(!dbUrl)('Adventure content sync with PostgreSQL', () => {
 
   afterAll(async () => {
     if (!db) return;
-    await db.user.deleteMany({ where: { id: { in: users } } });
-    await db.adventureStage.deleteMany({ where: { worldId: { in: worlds } } });
-    await db.adventureWorld.deleteMany({ where: { id: { in: worlds } } });
-    await db.$disconnect();
+    try {
+      await db.$transaction(async (tx) => {
+        await lockAdventureContentForPublish(tx);
+        await tx.user.deleteMany({ where: { id: { in: users } } });
+        await tx.adventureStageUnlock.deleteMany({ where: { stage: { worldId: { in: worlds } } } });
+        await tx.adventureStage.deleteMany({ where: { worldId: { in: worlds } } });
+        await tx.adventureWorld.deleteMany({ where: { id: { in: worlds } } });
+      });
+    } finally {
+      await db.$disconnect();
+    }
   });
 
   /** Runs sync scenarios in a transaction that is always rolled back, so shared content is never changed. */

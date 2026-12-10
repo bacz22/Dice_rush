@@ -1,9 +1,11 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import {
-  adventureContent, compileAdventureContent, formatContentIssue, RETIRED_SORT_ORDER_BASE,
+  adventureContent, adventureEntryIssue, compileAdventureContent, formatContentIssue, RETIRED_SORT_ORDER_BASE,
   type AdventureStageRecord, type ContentIssue, type WorldDefinition,
 } from '@dice-rush/game-config/adventure';
 import { checkAdventureContent } from '@dice-rush/game-rules/adventure-content-check';
+import { preserveAdventureAccess, rulesFromAdventureRows } from './adventure-access';
+import { lockAdventureContentForPublish } from './adventure-content-lock';
 
 type Tx = Prisma.TransactionClient;
 
@@ -55,6 +57,7 @@ export async function applyAdventureContent(tx: Tx, worlds: readonly WorldDefini
   : Promise<ContentSyncReport> {
   const report: ContentSyncReport = { createdWorlds: [], updatedWorlds: [], retiredWorlds: [], createdStages: [], updatedStages: [], retiredStages: [] };
   const retireMissing = options.retireMissing ?? true;
+  await lockAdventureContentForPublish(tx);
   await tx.$executeRawUnsafe('LOCK TABLE "adventure_worlds", "adventure_stages" IN SHARE ROW EXCLUSIVE MODE');
   const [existingWorlds, existingStages] = await Promise.all([tx.adventureWorld.findMany(), tx.adventureStage.findMany()]);
   const worldRows = new Map(existingWorlds.map((row) => [row.id, row]));
@@ -87,6 +90,17 @@ export async function applyAdventureContent(tx: Tx, worlds: readonly WorldDefini
       stagePlacement.set(row.id, { worldId, sortOrder: row.sortOrder >= RETIRED_SORT_ORDER_BASE ? row.sortOrder : nextStageOrder() });
     }
   }
+
+  const outgoing = rulesFromAdventureRows(existingWorlds, existingStages);
+  const incoming = rulesFromAdventureRows(
+    [...records, ...missingWorlds.map((world) => ({ ...world, enabled: !retireMissing && world.enabled }))],
+    [...desiredStages.values(), ...missingStages.map((stage) => ({ ...stage, enabled: !retireMissing && stage.enabled }))],
+  );
+  const entryIssue = adventureEntryIssue(incoming);
+  if (entryIssue) throw new ContentValidationError([entryIssue]);
+  // Keep access under the currently published rules, even if the player never loaded
+  // or started the stage. Save only stages whose effective conditions are about to change.
+  await preserveAdventureAccess(tx, new Map([...outgoing].filter(([stageId, rules]) => !same(rules, incoming.get(stageId)))));
 
   // Step 1: move every row whose sort order changes to a unique temporary negative value.
   let temporary = -1_000_000;
@@ -156,7 +170,7 @@ export async function applyAdventureContent(tx: Tx, worlds: readonly WorldDefini
 /** Validates content (static checks and three-star simulation) and syncs it in one transaction. Throws before writing. */
 export async function syncAdventureContent(db: PrismaClient, worlds: readonly WorldDefinition[] = adventureContent,
   options: { retireMissing?: boolean } = {}): Promise<ContentSyncReport> {
-  const issues = checkAdventureContent(worlds);
+  const issues = checkAdventureContent(worlds, { requireEntry: options.retireMissing !== false });
   if (issues.length) throw new ContentValidationError(issues);
   return db.$transaction((tx) => applyAdventureContent(tx, worlds, options), { maxWait: 15_000, timeout: 60_000 });
 }

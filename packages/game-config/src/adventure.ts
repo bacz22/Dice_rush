@@ -2,7 +2,7 @@ import type { Board } from '@dice-rush/shared-types';
 import { createDemoBoard, validateBoard } from './index';
 import { proceduralRaceVersion } from './procedural-race';
 import {
-  compileAdventureContent, type AuthoredStageLayout, type Difficulty, type ProceduralStageLayout, type StageDefinition, type WorldDefinition,
+  compileAdventureContent, type AuthoredStageLayout, type Difficulty, type ProceduralStageLayout, type StageDefinition, type UnlockRule, type WorldDefinition,
 } from './adventure-content';
 
 export * from './adventure-content';
@@ -10,6 +10,7 @@ export * from './adventure-content';
 type StageInput = {
   id: string; sortOrder: number; enabled?: boolean; contentVersion?: number;
   title: string; description: string; difficulty: Difficulty; maxTurns: number;
+  unlock?: UnlockRule[];
   twoStarTurnLimit: number; threeStarMinRunCoins: number; firstWin: { gold: number; xp: number };
 } & (
   | { seed: number; boardVersion?: number; layout?: Partial<ProceduralStageLayout> }
@@ -68,20 +69,16 @@ function referenceBoard(id: string, seed: number, rotate: boolean, version = 1):
 }
 
 function buildContent(worlds: WorldInput[]): WorldDefinition[] {
-  let previous: string | null = null;
   return [...worlds].sort((a, b) => a.sortOrder - b.sortOrder).map(({ layout, rotate, stages, contentVersion = 1, enabled = true, ...world }) => ({
     ...world, contentVersion, enabled,
     stages: [...stages].sort((a, b) => a.sortOrder - b.sortOrder).map(
       ({ seed, boardVersion, layout: stageLayout, twoStarTurnLimit, threeStarMinRunCoins, firstWin,
         contentVersion = 1, enabled: stageEnabled = true, ...stage }): StageDefinition => {
-        const playable = enabled && stageEnabled;
-        const unlock = playable && previous ? [{ kind: 'STAGE_WON' as const, stageId: previous }] : [];
-        if (playable) previous = stage.id;
         return {
           ...stage, worldId: world.id, contentVersion, enabled: stageEnabled,
           layout: seed === undefined ? structuredClone(stageLayout) : { ...layout, ...stageLayout },
           board: seed === undefined ? structuredClone(stageLayout.board) : referenceBoard(stage.id, seed, rotate, boardVersion),
-          stars: { twoStarTurnLimit, threeStarMinRunCoins }, rewards: { firstWin, repeatWin: { ...repeatWin } }, unlock,
+          stars: { twoStarTurnLimit, threeStarMinRunCoins }, rewards: { firstWin, repeatWin: { ...repeatWin } },
         };
       },
     ),

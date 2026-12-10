@@ -26,7 +26,7 @@ describe('Adventure MVP stage content', () => {
     // The server has always played these stages on the world's race generator (M2: mapVersion follows that board).
     for (const stage of stages) {
       expect(stage.layout).toEqual(legacyStageLayout(stage.worldId));
-      expect(stage.unlock).toEqual(stage.id === 'green-1' ? [] : [{ kind: 'STAGE_WON', stageId: stages[stages.indexOf(stage) - 1].id }]);
+      expect(stage.unlock).toBeUndefined();
     }
     expect(adventureWorlds.flatMap(({ stages: rows }) => rows.map(({ mapVersion }) => mapVersion))).toEqual(Array(10).fill(proceduralRaceVersion));
   });
@@ -235,26 +235,52 @@ describe('Adventure content validation', () => {
     ]));
   });
 
-  it('rejects unlock rules that point to missing stages, form a cycle or leave D07 order', () => {
+  it('accepts explicit non-neighbor prerequisites and world star gates', () => {
+    const content = clone();
+    content[1].stages[0].unlock = [{ kind: 'STAGE_WON', stageId: 'green-1' }];
+    content[1].unlock = [{ kind: 'TOTAL_STARS_AT_LEAST', value: 3 }];
+    expect(codes(content)).toEqual([]);
+  });
+
+  it('rejects missing and retired prerequisites for playable stages', () => {
     const missing = clone();
     missing[0].stages[1].unlock = [{ kind: 'STAGE_WON', stageId: 'green-9' }];
     expect(codes(missing)).toEqual(expect.arrayContaining([['UNLOCK_UNKNOWN_STAGE', 'green-2']]));
 
-    const loop = clone();
-    loop[0].stages[0].unlock = [{ kind: 'STAGE_WON', stageId: 'green-2' }];
-    expect(checkAdventureContent(loop)).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'UNLOCK_CYCLE',
-      message: expect.stringMatching(/green-1 -> green-2 -> green-1|green-2 -> green-1 -> green-2/) })]));
-
-    const skip = clone();
-    skip[1].stages[0].unlock = [{ kind: 'STAGE_WON', stageId: 'green-1' }];
-    expect(codes(skip)).toEqual([['UNLOCK_UNSUPPORTED', 'ice-1']]);
+    const retired = clone();
+    retired[0].stages[0].enabled = false;
+    retired[1].stages[0].unlock = [{ kind: 'STAGE_WON', stageId: 'green-1' }];
+    expect(codes(retired)).toEqual([['UNLOCK_DISABLED_STAGE', 'ice-1']]);
   });
 
-  it('accepts a retired stage when the next stage unlocks from the nearest enabled stage before it', () => {
+  it('rejects cycles through default and inherited stage dependencies', () => {
+    const loop = clone();
+    loop[0].stages[0].unlock = [{ kind: 'STAGE_WON', stageId: 'green-2' }];
+    expect(validateAdventureContent(loop)).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'UNLOCK_CYCLE',
+      message: expect.stringMatching(/green-1 -> green-2 -> green-1|green-2 -> green-1 -> green-2/) })]));
+
+    const inherited = clone();
+    inherited[0].unlock = [{ kind: 'STAGE_WON', stageId: 'green-2' }];
+    expect(codes(inherited)).toContainEqual(['UNLOCK_CYCLE', 'green-2']);
+  });
+
+  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])('rejects an invalid world star threshold of %s', (value) => {
+    const content = clone();
+    content[1].unlock = [{ kind: 'TOTAL_STARS_AT_LEAST', value }];
+    expect(validateAdventureContent(content)).toEqual([expect.objectContaining({ code: 'UNLOCK_INVALID_RULE', worldId: 'ice' })]);
+  });
+
+  it('rejects a nonempty campaign without an entry stage for a new player', () => {
+    const content = clone();
+    content[0].unlock = [{ kind: 'TOTAL_STARS_AT_LEAST', value: 1 }];
+    expect(codes(content)).toEqual([['UNLOCK_NO_ENTRY_STAGE', undefined]]);
+    content[0].unlock = [];
+    expect(codes(content)).toEqual([]);
+  });
+
+  it('accepts retirement without editing the default predecessor of the next stage', () => {
     const retired = clone();
     retired[0].stages[2].enabled = false;
-    expect(codes(retired)).toEqual([['UNLOCK_UNSUPPORTED', 'green-4']]);
-    retired[0].stages[3].unlock = [{ kind: 'STAGE_WON', stageId: 'green-2' }];
     expect(checkAdventureContent(retired)).toEqual([]);
   });
 

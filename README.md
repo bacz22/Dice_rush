@@ -30,6 +30,10 @@ Khi đổi thứ tự world hoặc stage, sửa `sortOrder` và giữ nguyên `i
 
 Stage procedural có thể đặt `theme` và `length` riêng trong `layout`. Stage authored khai báo board cùng các `TILE_SLOTS` tùy chọn trong `layout.variation`. Tăng `board.version` khi sửa bàn authored hoặc các quy tắc biến thể của bàn.
 
+Điều kiện `unlock` của màn và world dùng `STAGE_WON` theo ID màn hoặc `TOTAL_STARS_AT_LEAST` theo tổng sao tốt nhất từng màn, kể cả sao đã đạt ở màn retire. Người chơi cần đạt mọi điều kiện áp dụng. Stage không khai báo `unlock` dùng màn còn bật gần nhất phía trước. `unlock: []` mở màn khi đã đủ điều kiện của world. Chiến dịch có stage đang bật cần ít nhất một màn mà tài khoản mới có thể vào ngay.
+
+Khi nâng cấp từ luật mở khóa D07, chạy migration sau khi API cũ đã ngừng cập nhật tiến trình Adventure. Đưa server hỗ trợ D17 vào hoạt động trước khi đồng bộ cấu hình mở khóa mới. Migration ghi nhận quyền hiện có theo D07. Mỗi lần đồng bộ tiếp theo lưu quyền đủ điều kiện trước khi áp dụng cấu hình mới.
+
 Khi nâng phiên bản bộ sinh bản đồ, triển khai server và đồng bộ nội dung trong cùng đợt. Mỗi bản server chỉ tạo trận mới với phiên bản bộ sinh đi kèm.
 
 Truy cập `/api/health` trên cổng 3000 để kiểm tra server hoặc `/api/health/ready` để kiểm tra PostgreSQL và Redis. Nếu một dịch vụ hạ tầng dừng, endpoint readiness báo lỗi còn liveness vẫn có thể hoạt động.

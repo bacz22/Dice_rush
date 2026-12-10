@@ -24,6 +24,7 @@ model User {
   wallet       Wallet?
   ledger       WalletTransaction[]
   progress     AdventureProgress[]
+  stageUnlocks AdventureStageUnlock[]
   matches      AdventureMatch[]
   journey      AdventureJourney?
   quests       QuestProgress[]
@@ -140,6 +141,7 @@ model AdventureWorld {
   /// Visual theme from typed content; null on rows written before content sync.
   theme          String?
   contentVersion Int              @default(1)
+  unlock         Json             @default("[]")
   /// Retired worlds stay for history and are hidden from players.
   enabled        Boolean          @default(true)
   stages         AdventureStage[]
@@ -169,6 +171,7 @@ model AdventureStage {
   /// Retired stages stay for progress and match history, hidden from lists and not startable.
   enabled              Boolean             @default(true)
   progress             AdventureProgress[]
+  unlocks              AdventureStageUnlock[]
   matches              AdventureMatch[]
 
   @@unique([worldId, sortOrder])
@@ -186,6 +189,18 @@ model AdventureProgress {
 
   @@id([playerId, stageId])
   @@map("adventure_progress")
+}
+
+model AdventureStageUnlock {
+  playerId   String
+  stageId    String
+  user       User           @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  stage      AdventureStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  unlockedAt DateTime       @default(now())
+
+  @@id([playerId, stageId])
+  @@index([stageId])
+  @@map("adventure_stage_unlocks")
 }
 
 model AdventureMatch {
