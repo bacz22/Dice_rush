@@ -168,6 +168,23 @@ export class MultiplayerLobbyService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** Admin close of a room that has no match yet (WAITING or STARTING), under the lobby write lock and the room lock. */
+  adminCloseRoom(roomId: string, audit: (tx: Tx, room: { id: string; code: string; status: string }) => Promise<void>) {
+    return this.write(async (tx) => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM multiplayer_rooms WHERE id = ${roomId} FOR UPDATE`;
+      if (!rows.length) throw new NotFoundException({ code: 'MATCH_NOT_FOUND', message: 'Không tìm thấy phòng.' });
+      const room = await this.findRoom(tx, roomId);
+      if (room.matchId || (room.status !== 'WAITING' && room.status !== 'STARTING')) {
+        throw new ConflictException({ code: 'MATCH_NOT_ACTIVE', message: 'Phòng đã bắt đầu trận hoặc đã đóng.' });
+      }
+      await tx.multiplayerMember.updateMany({ where: { roomId }, data: { active: false, connected: false, ready: false, disconnectUntil: null } });
+      await tx.matchmakingEntry.deleteMany({ where: { roomId } });
+      await tx.multiplayerRoom.update({ where: { id: roomId }, data: { status: 'CLOSED', revision: { increment: 1 } } });
+      await audit(tx, { id: room.id, code: room.code, status: room.status });
+      return { roomStatus: 'CLOSED' as const };
+    });
+  }
+
   quickStatus(playerId: string) {
     return this.queueStatus(this.db, playerId);
   }

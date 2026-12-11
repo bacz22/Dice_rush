@@ -12,6 +12,7 @@ const errors: Record<string, string> = {
   STAGE_LOCKED: 'Bạn chưa đủ điều kiện để mở chặng này.',
   EMAIL_TAKEN: 'Email này đã có tài khoản.',
   EMAIL_IN_USE: 'Email này đã có tài khoản.',
+  ACCOUNT_BANNED: 'Tài khoản này đã bị khóa. Hãy liên hệ bộ phận hỗ trợ.',
 };
 
 export async function request<T>(url: string, options: RequestInit = {}, token?: string): Promise<T> {

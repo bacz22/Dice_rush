@@ -268,6 +268,31 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * Admin force-close under the player lock. ABANDONED grants no reward, XP or progress and refunds no Energy (Q6).
+   * Returns closed=false (after committing any overdue natural ending) when the match is no longer active.
+   */
+  async adminClose(matchId: string, audit: (tx: Tx, info: { playerId: string; stageId: string; turnNumber: number }) => Promise<void>) {
+    const reference = await this.db.adventureMatch.findUnique({ where: { id: matchId }, select: { playerId: true } });
+    if (!reference) throw new NotFoundException({ code: 'MATCH_NOT_FOUND', message: 'Không tìm thấy trận.' });
+    const now = this.now();
+    const closed = await withAdventurePlayerLock(this.db, reference.playerId, async (tx) => {
+      const current = await tx.adventureMatch.findUniqueOrThrow({ where: { id: matchId } });
+      if (current.status !== 'ACTIVE') return false;
+      const row = await this.advanceDue(tx, current, now);
+      if (row.status !== 'ACTIVE') return false;
+      const saved = game(row);
+      const match = restoreMatch(saved.match);
+      const batch = abandonMatch(match);
+      if (!batch) return false;
+      await this.persist(tx, row, saved, match, [batch], now);
+      await audit(tx, { playerId: row.playerId, stageId: row.stageId, turnNumber: match.progress.state.turnNumber });
+      return true;
+    });
+    if (!closed) throw new ConflictException({ code: 'MATCH_NOT_ACTIVE', message: 'Trận đã kết thúc.' });
+    return { playerId: reference.playerId };
+  }
+
   /** One deadline worker is sufficient for local play; row locking also coordinates multiple server processes. */
   async processDeadlines() {
     if (this.sweeping) return;

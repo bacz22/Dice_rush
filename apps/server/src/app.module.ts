@@ -6,6 +6,9 @@ import { DemoController } from './demo/demo.controller';
 import { DemoMatches } from './demo/demo-matches';
 import type { DemoOptions } from './demo/demo-matches';
 import { HealthController } from './health.controller';
+import { AdminController } from './admin/admin.controller';
+import { AdminAuthService } from './admin/admin-auth.service';
+import { AdminService } from './admin/admin.service';
 import { AuthController, PlayersController } from './account/account.controller';
 import { AuthService } from './account/auth.service';
 import { AdventureController } from './adventure/adventure.controller';
@@ -26,7 +29,7 @@ import { MultiplayerGateway } from './multiplayer/multiplayer.gateway';
 export type MultiplayerOptions = { lobby?: MultiplayerLobbyOptions; match?: MultiplayerMatchOptions };
 
 @Module({ controllers: [HealthController, DemoController, AuthController, PlayersController,
-  AdventureController, JourneyController, ProgressionController, WalletController, ShopController, MultiplayerRoomsController, MatchmakingController, MultiplayerRewardController] })
+  AdventureController, JourneyController, ProgressionController, WalletController, ShopController, MultiplayerRoomsController, MatchmakingController, MultiplayerRewardController, AdminController] })
 export class AppModule {
   static withDemo(options: DemoOptions = {}, adventure: AdventureOptions = {}, multiplayer: MultiplayerOptions = {}): DynamicModule {
     return {
@@ -38,6 +41,7 @@ export class AppModule {
         { provide: MULTIPLAYER_LOBBY_OPTIONS, useValue: multiplayer.lobby ?? {} },
         { provide: MULTIPLAYER_MATCH_OPTIONS, useValue: multiplayer.match ?? {} },
         AuthService, AdventureService, JourneyService, InventoryService, ProgressionService, MultiplayerLobbyService, MultiplayerMatchService, MultiplayerGateway,
+        AdminAuthService, AdminService,
       ],
     };
   }
