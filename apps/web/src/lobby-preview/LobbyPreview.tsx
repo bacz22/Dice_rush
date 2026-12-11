@@ -52,7 +52,8 @@ function openingAchievements() {
 type ShopSelection = { itemId?: string };
 
 function linkedShop(): ShopSelection | null {
-  return new URLSearchParams(location.search).get('panel') === LOBBY_SHOP_PANEL ? {} : null;
+  const params = new URLSearchParams(location.search);
+  return params.get('panel') === LOBBY_SHOP_PANEL ? { itemId: params.get('item') || undefined } : null;
 }
 
 function clearPanelLink() {
@@ -444,7 +445,7 @@ export default function LobbyPreview({ account, openMode, focusMode, onModeFocus
       <p>Chưa có thư.</p>
     </HubDialog>}
     {showModes && questsOpen && <HubDialog className="quests-dialog" title="Nhiệm vụ" icon="quests" onClose={closeQuests}>
-      <QuestBook daily={dailyQuests} weekly={weeklyQuests} request={authorized} embedded
+      <QuestBook daily={dailyQuests} weekly={weeklyQuests} request={authorized}
         onReward={() => setWalletRefresh((revision) => revision + 1)} />
     </HubDialog>}
     {showModes && achievementsOpen && <HubDialog className="achievement-dialog" title="Thành tựu" icon="achievements" onClose={closeAchievements}
@@ -452,7 +453,7 @@ export default function LobbyPreview({ account, openMode, focusMode, onModeFocus
       {achievements.failure && <div className="achievement-dialog-notice" role="alert">
         <span>Chưa tải được tiến trình thành tựu.</span><button type="button" className="quiet" onClick={achievements.reload}>Tải lại</button>
       </div>}
-      {achievementList ? <AchievementScreen data={achievementList} embedded />
+      {achievementList ? <AchievementScreen data={achievementList} />
         : !achievements.failure && <p className="achievement-dialog-notice" role="status">Đang tải thành tựu…</p>}
     </HubDialog>}
     {ready && !racing && profile && shop && <ShopDialog request={authorized} playerId={profile.id}

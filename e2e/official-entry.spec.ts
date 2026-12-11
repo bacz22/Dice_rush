@@ -8,7 +8,7 @@ test('new visitors sign in from the entry screen and return to the main lobby fr
   page.on('request', (request) => { if (request.method() === 'POST' && request.url().endsWith('/api/demo/matches')) starts++; });
   const lobby = page.getByTestId('lobby-preview-board');
   const login = page.getByRole('button', { name: 'Đăng ký / Đăng nhập' });
-  for (const route of ['/play?course=standard', '/pvp', '/adventure?view=shop']) {
+  for (const route of ['/play?course=standard', '/pvp', '/pve/adventure']) {
     await page.goto(route);
     await expect(page.getByTestId('auth-submit')).toHaveAccessibleName('Đăng nhập');
     await expect(lobby).toHaveCount(0);

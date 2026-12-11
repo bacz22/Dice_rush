@@ -6,7 +6,7 @@ async function collection(page: Page) {
   const credentials = { email: `${randomUUID()}@preview.test`, password: 'Preview-Racer-2026!', displayName: 'Tay đua mới' };
   expect((await page.request.post('/api/v1/auth/register', { data: credentials })).ok()).toBeTruthy();
   expect((await page.request.post('/api/v1/auth/login', { data: credentials })).ok()).toBeTruthy();
-  await page.goto('/adventure?view=collection');
+  await page.goto('/?view=modes&panel=inventory');
 }
 
 test('players can inspect all four 3D miniatures without equipping locked pawns', async ({ page }, info) => {
@@ -35,7 +35,7 @@ test('players can inspect all four 3D miniatures without equipping locked pawns'
 test('locked shop skins replay four tile effects without spending Gold', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
-  await page.goto('/adventure?view=shop');
+  await page.goto('/?view=modes&panel=shop');
   const stage = page.getByTestId('pawn-preview-stage');
   const gold = page.getByTestId('wallet-gold');
   await expect(gold).toHaveAttribute('data-value', '0');

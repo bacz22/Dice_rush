@@ -33,7 +33,7 @@ function inspectCanyon(canvas: Locator) {
 
 test('skin samples show different animated effects, anchored to the volcano where applicable', async ({ page }, info) => {
   await signIn(page);
-  await page.goto('/adventure?view=shop');
+  await page.goto('/?view=modes&panel=shop');
   for (const [id, kind, animation, accent] of [
     ['board-sandstone', 'clouds', 'atmo-cloud', 'flock'],
     ['board-frost', 'snow', 'atmo-snow', 'aurora'],
@@ -152,11 +152,11 @@ test('equipped Canyon terrain surrounds an unchanged playable route', async ({ p
   const standard = await page.request.post('/api/demo/matches', { data: { course: 'standard' } });
   expect(standard.ok()).toBeTruthy();
   const before = (await standard.json()).snapshot.board;
-  await page.goto('/adventure?view=shop&item=board-sandstone');
+  await page.goto('/?view=modes&panel=shop&item=board-sandstone');
   await page.getByTestId('shop-buy-board-sandstone').click();
   await page.getByTestId('shop-confirm').click();
   await expect(page.getByTestId('shop-result')).toHaveAttribute('data-item', 'board-sandstone');
-  await page.goto('/adventure?view=collection');
+  await page.goto('/?view=modes&panel=inventory');
   await page.getByRole('button', { name: 'Skin bản đồ', exact: true }).click();
   const equipment = page.waitForResponse((response) => response.url().endsWith('/api/v1/inventory/equip') && response.request().method() === 'PATCH');
   await page.getByTestId('cosmetic-equip-board-sandstone').click();

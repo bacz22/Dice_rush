@@ -40,13 +40,16 @@ async function pawnPixels(stage: Locator, path?: string) {
 test('Comet pawn stays centered on the preview tile when turned, replayed or resized', async ({ page }, info) => {
   await page.setViewportSize({ width: 1904, height: 927 });
   await signIn(page);
-  await page.goto('/adventure?view=shop&item=pawn-comet');
+  await page.goto('/?view=modes&panel=shop&item=pawn-comet');
   const stage = page.getByTestId('pawn-preview-stage');
   await expect(stage.locator('canvas')).toBeVisible();
   const check = async (label: string) => {
-    const bounds = (await stage.boundingBox())!;
-    const canvas = (await stage.locator('canvas').boundingBox())!;
-    expect(Math.abs(canvas.width - bounds.width)).toBeLessThan(2);
+    // The shop opens in a dialog, so let its entry motion and canvas resize settle first.
+    await expect.poll(async () => {
+      const bounds = (await stage.boundingBox())!;
+      const canvas = (await stage.locator('canvas').boundingBox())!;
+      return Math.abs(canvas.width - bounds.width);
+    }).toBeLessThan(2);
     const actual = await pawnPixels(stage, info.outputPath(label + '.png'));
     expect(actual.hits).toBeGreaterThan(100);
     expect(Math.abs(actual.xOffset)).toBeLessThan(20);

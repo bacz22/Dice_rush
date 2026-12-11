@@ -1,0 +1,50 @@
+/* Stage-based Adventure under the PvE lobby; header and backdrop come from pve-lobby.css. */
+.pve-adventure-screen { grid-template-rows: auto auto; align-content: start; }
+.pve-adventure-tools { display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
+.pve-adventure-tools .pve-inventory-tab { margin-left: 0; }
+.pve-adventure-tools .wallet-strip { order: 0; width: auto; flex-wrap: nowrap; }
+.pve-adventure-screen > .pve-adventure-body { width: min(100%, 1280px); margin-inline: auto; min-width: 0; }
+.pve-adventure-screen :is(.pve-adventure-panel, .stage-detail, .active-card, .pve-adventure-message) { color: var(--paper); }
+.pve-adventure-body {
+  display: grid;
+  align-content: start;
+  gap: clamp(10px, 1.8vh, 16px);
+  padding-block: clamp(14px, 2.2vh, 24px);
+}
+.pve-adventure-heading h1 {
+  margin: 0;
+  color: #142d27;
+  font: 800 clamp(28px, 2.8vw, 36px)/1.1 Constantia, Cambria, 'Times New Roman', serif;
+  letter-spacing: -.035em;
+  text-shadow: 0 2px 12px #f0ffe190;
+}
+.pve-adventure-heading p { margin: 6px 0 0; color: #24403a; font-size: .95rem; }
+.pve-adventure-message { margin: 0; padding: 10px 14px; border: 1px solid #435644; border-radius: 10px; background: #263529; }
+.pve-adventure-message.notice { background: #392d26; border-color: #62513b; }
+.pve-adventure-screen .load-panel { margin: 0; background: #1a2820; color: #d2dfd0; }
+.pve-adventure-screen > .pve-adventure-body > .notice { margin: 0; padding: 10px 14px; border-radius: 10px; background: #392d26; }
+.pve-adventure-screen .active-card { margin-top: 0; box-shadow: 0 8px 26px #060c0a55; }
+.pve-adventure-screen .adventure-layout { margin: 0; grid-template-columns: minmax(0, 1.28fr) minmax(280px, .72fr); }
+.pve-adventure-panel {
+  padding: clamp(11px, 1.8vw, 22px);
+  border: 1px solid #465c4e;
+  border-radius: 15px;
+  background: #1a2820;
+  box-shadow: 0 8px 26px #060c0a55;
+}
+.pve-adventure-screen .stage-detail {
+  background: radial-gradient(ellipse at top left, #354e40, #212e26 68%);
+  border-color: #526d59;
+  box-shadow: 0 8px 26px #060c0a55;
+}
+.pve-adventure-screen :is(.world-card, .stage-button)[aria-pressed='true'] { border-color: #b6bc80; box-shadow: inset 3px 0 #cad29a; }
+
+@media (max-width: 760px) {
+  .pve-adventure-screen .adventure-layout { grid-template-columns: minmax(0, 1fr); }
+  .pve-adventure-tools { flex-basis: 100%; justify-content: flex-end; }
+}
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  .pve-adventure-tools { flex-basis: auto; }
+  .pve-adventure-heading h1 { font-size: clamp(20px, 3.3vw, 28px); }
+  .pve-adventure-heading p { display: none; }
+}

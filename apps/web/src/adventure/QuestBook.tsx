@@ -36,8 +36,8 @@ function uncertainClaim(error: unknown) {
   return !(error instanceof RequestError) || error.status >= 500 || error.status === 408 || error.status === 429;
 }
 
-export function QuestBook({ daily, weekly, request, onReward, embedded = false }: {
-  daily: QuestResource; weekly: QuestResource; request: Requester; onReward: () => void; embedded?: boolean;
+export function QuestBook({ daily, weekly, request, onReward }: {
+  daily: QuestResource; weekly: QuestResource; request: Requester; onReward: () => void;
 }) {
   const activeClaim = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -73,7 +73,7 @@ export function QuestBook({ daily, weekly, request, onReward, embedded = false }
     }
   }
 
-  return <div className={`quest-book${embedded ? ' quest-book-embedded' : ''}`}>
+  return <div className="quest-book quest-book-embedded">
     {(['daily', 'weekly'] as const).map((cycle) => {
       const { data, failure, reload } = lists[cycle];
       const title = cycle === 'daily' ? 'Nhiệm vụ hằng ngày' : 'Nhiệm vụ hằng tuần';
@@ -83,7 +83,7 @@ export function QuestBook({ daily, weekly, request, onReward, embedded = false }
         {data && failure && <div className="quest-book-feedback quest-book-refresh" role="status">
           <span>Chưa cập nhật được tiến trình.</span><button type="button" className="quiet" onClick={reload}>Tải lại</button>
         </div>}
-        {data ? <QuestScreen data={data} cycle={cycle} embedded={embedded} busy={busy} claim={(id, periodId) => void claim(cycle, id, periodId)} />
+        {data ? <QuestScreen data={data} cycle={cycle} busy={busy} claim={(id, periodId) => void claim(cycle, id, periodId)} />
           : <section className="quest-book-loading" aria-label={title}>
             <h2>{title}</h2>
             <p role={failure ? 'alert' : 'status'}>{failure ? 'Chưa tải được nhiệm vụ.' : 'Đang tải nhiệm vụ…'}</p>

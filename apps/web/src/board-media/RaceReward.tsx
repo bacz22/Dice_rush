@@ -17,7 +17,7 @@ export function RaceReward({ matchId, load }: { matchId: string; load: RaceRewar
 
   return <div className="race-gold-reward" aria-live="polite">
     {receipt ? <><strong data-testid="race-gold-reward" data-gold={receipt.gold}>+{receipt.gold} vàng</strong>
-      <a href="/adventure?view=shop">Cửa hàng ↗</a></> :
+      <a href="/?view=modes&panel=shop">Cửa hàng ↗</a></> :
       failure ? <><span>Chưa tải được tiền thưởng.</span><button className="quiet" type="button" onClick={() => { setFailure(''); retry((value) => value + 1); }}>Thử lại</button></> :
       <span>Đang xác nhận vàng thưởng…</span>}
   </div>;

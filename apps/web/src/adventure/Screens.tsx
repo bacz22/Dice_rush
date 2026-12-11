@@ -2,13 +2,14 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Dice } from '../GameView';
 import { errorMessage, RequestError } from '../api';
 import { slots } from './flow';
-import { HubIcon, HubMenuTitle } from './HubMenu';
+import { HubIcon } from './HubMenu';
 import { CosmeticPreview, MapCover } from '../board-media/CosmeticPreview';
 import { PawnPortrait } from '../board-media/PawnPortrait';
 import { pawnShape } from '../board-media/style-catalog';
 import { groupAchievementCards, tierNames } from './achievement-groups';
 import { frameNames } from './frame-names';
-import type { Achievement, Cosmetic, Inventory, QuestCycle, QuestList, Stage, World } from './types';
+import { LOBBY_SHOP_PANEL, PVE_ADVENTURE_PATH } from '../routes';
+import type { Achievement, Cosmetic, Inventory, QuestCycle, QuestList } from './types';
 import './achievement-dialog.css';
 
 export function SectionTitle({ eyebrow, title, children }: { eyebrow?: string; title: string; children?: ReactNode }) {
@@ -17,10 +18,6 @@ export function SectionTitle({ eyebrow, title, children }: { eyebrow?: string; t
     <h1>{title}</h1>
     {children && <div className="hub-intro">{children}</div>}
   </header>;
-}
-
-export function Stars({ count }: { count: number }) {
-  return <span className="star-line" aria-label={`${count} trên 3 sao`}>{'★'.repeat(count)}<span>{'☆'.repeat(3 - count)}</span></span>;
 }
 
 type AuthPanelProps = {
@@ -97,34 +94,6 @@ export function AuthPanel({ login, register }: AuthPanelProps) {
   </section>;
 }
 
-export function StageList({ worlds, world, selected, chooseWorld, chooseStage }: {
-  worlds: World[]; world: World | undefined; selected: Stage | undefined;
-  chooseWorld: (id: string) => void; chooseStage: (id: string) => void;
-}) {
-  return <div>
-    <div className="world-switch" aria-label="Thế giới Adventure">
-      {worlds.map((entry, index) => (
-        <button className="world-card" key={entry.id} data-testid={`adventure-world-${entry.id}`} aria-pressed={world?.id === entry.id} onClick={() => chooseWorld(entry.id)}>
-          <span className={`world-icon world-${index % 2}`} aria-hidden="true">{index % 2 === 0 ? '◇' : '△'}</span>
-          <span><strong>{entry.title}</strong><small>{entry.stages.filter(({ bestStars }) => bestStars > 0).length}/{entry.stages.length} chặng hoàn thành</small></span>
-        </button>
-      ))}
-    </div>
-    {world && <section className="world-stages" aria-label={`Chặng của ${world.title}`}>
-      <p>{world.description}</p>
-      <ol className="stage-list">
-        {world.stages.map((stage, index) => <li key={stage.id}>
-          <button className="stage-button" data-testid={`adventure-stage-${stage.id}`} data-unlocked={stage.unlocked} data-stars={stage.bestStars} aria-pressed={selected?.id === stage.id} onClick={() => chooseStage(stage.id)}>
-            <span className="stage-index">{String(index + 1).padStart(2, '0')}</span>
-            <span className="stage-title"><strong>{stage.title}</strong><small>{stage.unlocked ? (stage.bestTurns ? `Kỷ lục ${stage.bestTurns} lượt` : 'Có thể chơi') : 'Đang khóa'}</small></span>
-            <Stars count={stage.bestStars} />
-          </button>
-        </li>)}
-      </ol>
-    </section>}
-  </div>;
-}
-
 function Progress({ value, target, label }: { value: number; target: number; label: string }) {
   return <div className="goal-progress">
     <progress value={Math.min(value, target)} max={target} aria-label={label} />
@@ -132,19 +101,17 @@ function Progress({ value, target, label }: { value: number; target: number; lab
   </div>;
 }
 
-export function QuestScreen({ data, cycle, embedded, busy, claim }: {
-  data: QuestList; cycle: QuestCycle; embedded: boolean; busy: boolean; claim: (id: string, periodId: string) => void;
+export function QuestScreen({ data, cycle, busy, claim }: {
+  data: QuestList; cycle: QuestCycle; busy: boolean; claim: (id: string, periodId: string) => void;
 }) {
   const title = cycle === 'daily' ? 'Nhiệm vụ hằng ngày' : 'Nhiệm vụ hằng tuần';
   const reset = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(data.resetAt));
   const claimed = data.quests.filter((quest) => quest.claimedAt !== null).length;
   return <section className="hub-menu-screen" data-menu-tone="quests" aria-label={title}>
-    {embedded ? <header className="quest-section-heading">
+    <header className="quest-section-heading">
       <div><h2>{title}</h2><p>Làm mới lúc {reset}</p></div>
       <span>{claimed}/{data.quests.length} đã nhận</span>
-    </header> : <HubMenuTitle icon="quests" title={title} aside={<strong>{claimed}/{data.quests.length} đã nhận</strong>}>
-      Làm mới lúc {reset} theo giờ thiết bị.
-    </HubMenuTitle>}
+    </header>
     <div className="goal-grid">
       {data.quests.map((quest) => <article className="goal-card" key={quest.id} data-goal-status={quest.claimedAt ? 'done' : quest.canClaim ? 'ready' : 'pending'}>
         <div className="goal-top"><HubIcon name="quests" /><span>{quest.claimedAt ? 'Đã nhận' : quest.canClaim ? 'Có thể nhận' : 'Đang thực hiện'}</span></div>
@@ -153,7 +120,7 @@ export function QuestScreen({ data, cycle, embedded, busy, claim }: {
         <span className="reward-label">+{quest.rewardGold} vàng</span>
         <div className="quest-card-actions">
           <button type="button" className="primary" data-testid={`quest-claim-${quest.id}`} onClick={() => claim(quest.id, data.periodId)} disabled={busy || !quest.canClaim}>{quest.claimedAt ? 'Đã nhận thưởng' : 'Nhận thưởng'}</button>
-          {quest.id === 'win-2' && !quest.canClaim && !quest.claimedAt && <a className="quest-stage-link" href="/adventure?view=map">Chơi theo chặng</a>}
+          {quest.id === 'win-2' && !quest.canClaim && !quest.claimedAt && <a className="quest-stage-link" href={PVE_ADVENTURE_PATH} data-testid="quest-stage-link">Chơi theo chặng</a>}
         </div>
       </article>)}
     </div>
@@ -169,12 +136,8 @@ function rewardText({ reward, rewardGold }: Achievement) {
   return `+${reward?.gold ?? rewardGold} vàng${reward?.frameId ? ` + khung ${frameNames[reward.frameId]}` : ''}`;
 }
 
-export function AchievementScreen({ data, embedded = false }: { data: Achievement[]; embedded?: boolean }) {
-  const unlocked = data.filter((entry) => entry.unlockedAt != null).length;
+export function AchievementScreen({ data }: { data: Achievement[] }) {
   return <section className="hub-menu-screen" data-menu-tone="achievements">
-    {!embedded && <HubMenuTitle icon="achievements" title="Thành tựu" aside={<strong>{unlocked}/{data.length} đã mở</strong>}>
-      Theo dõi những cột mốc đã đạt được trên đường đua.
-    </HubMenuTitle>}
     <div className="goal-grid achievement-list">
       {groupAchievementCards(data).map(({ key, shown: entry, current, next, tiers, unlockedTiers, done }) => {
         const grouped = tiers > 1 || entry.groupId !== undefined;
@@ -184,15 +147,13 @@ export function AchievementScreen({ data, embedded = false }: { data: Achievemen
           ? current ? `Bậc ${tierNames[current.tier!]} · ${unlockedTiers}/${tiers}` : `Chưa mở · 0/${tiers}`
           : earned ? 'Đã mở' : 'Chưa mở';
         const creditNote = credited ? 'Đã cộng vào ví'
-          : grouped && next ? `Bậc kế: ${tierNames[next.tier!]}` : embedded ? 'Chưa cộng vào ví' : status;
+          : grouped && next ? `Bậc kế: ${tierNames[next.tier!]}` : 'Chưa cộng vào ví';
         return <article className="goal-card achievement-card" key={key} data-testid={`achievement-card-${key}`}
           data-goal-status={done ? 'done' : 'pending'} data-tier={entry.tier} data-hidden={entry.hidden || undefined}>
           <div className="goal-top"><HubIcon name="achievements" /><span>{status}</span></div>
           <div className="achievement-copy"><h2>{entry.name}</h2><p>{entry.description}</p></div>
           <Progress value={entry.progress} target={entry.target} label={entry.name} />
-          <span className="reward-label">{embedded ? <>
-            <strong>{rewardText(entry)}</strong><small>{creditNote}</small>
-          </> : `${rewardText(entry)} · ${creditNote}`}</span>
+          <span className="reward-label"><strong>{rewardText(entry)}</strong><small>{creditNote}</small></span>
         </article>;
       })}
     </div>
@@ -243,7 +204,7 @@ export function CollectionScreen({ inventory, equip, busy, onOpenShop }: {
         <CosmeticPreview key={preview.id} item={preview} showIdentity={false} />
         <p className="collection-preview-description">{preview.description}</p>
         {!preview.owned && preview.price !== undefined && <a className="quiet cosmetic-shop-link"
-          href={`/adventure?view=shop&item=${encodeURIComponent(preview.id)}`} onClick={(event) => {
+          href={`/?view=modes&panel=${LOBBY_SHOP_PANEL}&item=${encodeURIComponent(preview.id)}`} onClick={(event) => {
             if (!onOpenShop || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
             event.preventDefault();
             onOpenShop(preview.id);

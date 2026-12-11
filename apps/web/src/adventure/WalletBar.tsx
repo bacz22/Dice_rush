@@ -4,8 +4,8 @@ import './wallet-info.css';
 
 type Resource = 'gold' | 'energy' | 'dice';
 
-export function WalletBar({ wallet, failure, reload, legacyEnergy = false }: {
-  wallet?: Wallet; failure: string; reload: () => void; legacyEnergy?: boolean;
+export function WalletBar({ wallet, failure, reload, energy = false }: {
+  wallet?: Wallet; failure: string; reload: () => void; energy?: boolean;
 }) {
   const [open, setOpen] = useState<Resource | null>(null);
   const [now, setNow] = useState(Date.now);
@@ -13,8 +13,8 @@ export function WalletBar({ wallet, failure, reload, legacyEnergy = false }: {
   const goldButton = useRef<HTMLButtonElement>(null);
   const balanceButton = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const resource = legacyEnergy ? 'energy' : 'dice';
-  const refillAt = (legacyEnergy ? wallet?.nextEnergyAt : wallet?.nextDiceAt) ?? null;
+  const resource = energy ? 'energy' : 'dice';
+  const refillAt = (energy ? wallet?.nextEnergyAt : wallet?.nextDiceAt) ?? null;
 
   useEffect(() => {
     if (refillAt === null) return;
@@ -63,9 +63,9 @@ export function WalletBar({ wallet, failure, reload, legacyEnergy = false }: {
   }
 
   if (!wallet) return failure ? <button className="quiet" onClick={reload}>Tải lại ví</button> : null;
-  const balance = legacyEnergy ? wallet.energy : wallet.dice;
-  const cap = legacyEnergy ? wallet.energyCap : wallet.diceCap;
-  const label = legacyEnergy ? 'Năng lượng' : 'Xúc xắc';
+  const balance = energy ? wallet.energy : wallet.dice;
+  const cap = energy ? wallet.energyCap : wallet.diceCap;
+  const label = energy ? 'Năng lượng' : 'Xúc xắc';
   const remaining = refillAt === null ? 0 : Math.max(0, Math.ceil((refillAt - now) / 1000));
   const countdown = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
   const full = balance >= cap;
@@ -80,8 +80,8 @@ export function WalletBar({ wallet, failure, reload, legacyEnergy = false }: {
     </button>
     <button type="button" ref={balanceButton} className="wallet-token energy-token" data-testid={`wallet-${resource}`} data-value={balance}
       aria-label={`${balance}/${cap} ${label.toLowerCase()}`} aria-expanded={open === resource} aria-controls={open === resource ? panelId : undefined} onClick={() => toggle(resource)}>
-      {legacyEnergy ? <i aria-hidden="true">ϟ</i> : <i className="wallet-icon wallet-icon-dice" aria-hidden="true" />}
-      <strong>{balance}/{cap}</strong>{legacyEnergy && <span> {label.toLowerCase()}</span>}
+      {energy ? <i aria-hidden="true">ϟ</i> : <i className="wallet-icon wallet-icon-dice" aria-hidden="true" />}
+      <strong>{balance}/{cap}</strong>{energy && <span> {label.toLowerCase()}</span>}
     </button>
     {open && <section id={panelId} className="wallet-info" data-resource={open} aria-labelledby={panelId + '-title'} data-testid="wallet-info">
       <header>
@@ -92,9 +92,9 @@ export function WalletBar({ wallet, failure, reload, legacyEnergy = false }: {
         <p>Dùng để mua skin quân cờ, bản đồ và xúc xắc trong Cửa hàng. Kiếm vàng qua ván đấu và phần thưởng nhiệm vụ.</p>
         <div className="wallet-info-value"><span>Số dư</span><strong>{wallet.gold.toLocaleString('vi-VN')} vàng</strong></div>
       </> : <>
-        <p>{legacyEnergy ? 'Mở chặng Adventure mới tốn 1 năng lượng. Đấu với bot và chơi nhiều người không tốn.'
+        <p>{energy ? 'Mở chặng Adventure mới tốn 1 năng lượng. Đấu với bot và chơi nhiều người không tốn.'
           : 'Mỗi lượt tung trong Adventure tốn 1 xúc xắc. Dừng trên ô xúc xắc được cộng 1 viên.'}</p>
-        <p className="wallet-info-note">{legacyEnergy ? 'Tự hồi 1 điểm mỗi 20 phút khi chưa đầy.' : 'Tự hồi 1 viên mỗi 10 phút, tối đa 25 viên.'}</p>
+        <p className="wallet-info-note">{energy ? 'Tự hồi 1 điểm mỗi 20 phút khi chưa đầy.' : 'Tự hồi 1 viên mỗi 10 phút, tối đa 25 viên.'}</p>
         <div className="wallet-info-value">
           <span>{full ? `${label} đã đầy` : `Hồi thêm 1 ${label.toLowerCase()} sau`}</span>
           {full ? <strong>{balance}/{cap}</strong>

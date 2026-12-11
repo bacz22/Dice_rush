@@ -43,7 +43,7 @@ test('dice timer retries and shows the restored dice after the wallet refills', 
     const pending = now < next || refreshAtRefill === 1;
     await route.fulfill({ json: { gold: 120, dice: pending ? 24 : 25, diceCap: 25, nextDiceAt: pending ? next : null } });
   });
-  await page.goto('/adventure?view=shop');
+  await page.goto('/?view=modes');
   const dice = page.getByTestId('wallet-dice');
   await expect(dice).toHaveAttribute('data-value', '24');
   await dice.click();

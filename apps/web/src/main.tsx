@@ -4,7 +4,7 @@ import { useAccount } from './adventure/useAccount';
 import { useAppAudio } from './board-media/game-audio';
 import { isPlainLink, ModeTransition, type TransitionPhase } from './lobby-preview/ModeTransition';
 import { MobileOrientation } from './MobileOrientation';
-import { isAdminPath, isLobbyModePath, LOBBY_INVENTORY_PANEL, MAIN_LOBBY_PATH, PVE_PATH, PVP_PATH, type LobbyModePath } from './routes';
+import { canonicalUrl, isAdminPath, isLobbyModePath, MAIN_LOBBY_PATH, PVE_ADVENTURE_PATH, PVE_PATH, PVP_PATH, type LobbyModePath } from './routes';
 import './styles.css';
 import './adventure/adventure.css';
 import './adventure/lobby.css';
@@ -12,7 +12,6 @@ import './lobby-preview/lobby-island-motion.css';
 import './lobby-preview/pve-lobby.css';
 import './lobby-preview/pvp-transition.css';
 
-const AdventureHub = lazy(() => import('./adventure/AdventureHub'));
 const loadMultiplayerHub = () => import('./multiplayer/MultiplayerHub');
 const MultiplayerHub = lazy(loadMultiplayerHub);
 const BotGame = lazy(() => import('./BotGame').then(({ BotGame }) => ({ default: BotGame })));
@@ -23,34 +22,19 @@ const loadPveLobby = () => {
   return import('./lobby-preview/PveLobby');
 };
 const PveLobby = lazy(loadPveLobby);
+const PveAdventure = lazy(() => import('./lobby-preview/PveAdventure'));
 const ProtectedSignIn = lazy(() => import('./adventure/ProtectedSignIn'));
 // The admin console is a separate chunk that only loads on /admin (AC-ADM-07).
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 function canonicalPath() {
-  const url = new URL(location.href);
-  const path = url.pathname.replace(/\/$/, '') || '/';
-  const view = url.searchParams.get('view');
-  if (path === '/preview/sanh') url.pathname = '/';
-  if (path === '/multiplayer') url.pathname = PVP_PATH;
-  if ((url.pathname === '/' || path === '/adventure') && view === 'collection') {
-    url.pathname = '/';
-    url.searchParams.set('view', 'modes');
-    url.searchParams.set('panel', LOBBY_INVENTORY_PANEL);
-  } else if (url.pathname === '/' && ['adventure', 'achievements', 'profile', 'quests', 'shop'].some((id) => id === view)) {
-    url.pathname = '/adventure';
-    if (view === 'adventure') url.searchParams.delete('view');
-  } else if (path === '/adventure' && (view === 'lobby' || view === 'modes')) {
-    url.pathname = '/';
-    if (view === 'lobby') url.searchParams.delete('view');
-  }
-  if (url.href !== location.href) window.history.replaceState(window.history.state, '', url);
-  return url.pathname.replace(/\/$/, '') || '/';
+  const href = canonicalUrl(location.href);
+  if (href !== location.href) window.history.replaceState(window.history.state, '', href);
+  return location.pathname.replace(/\/$/, '') || '/';
 }
 
 function currentScreen(path = canonicalPath()) {
-  const view = new URLSearchParams(location.search).get('view');
-  return path === '/' || (path === '/adventure' && (!view || view === 'adventure')) ? 'lobby' : path;
+  return path === '/' || path === '/adventure' ? 'lobby' : path;
 }
 const initialScreen = currentScreen();
 
@@ -108,10 +92,25 @@ function App() {
     setFocusMode(current);
   }, []);
 
+  const openAdventure = useCallback(() => {
+    window.history.pushState({ diceRushFromPveAdventureCard: true }, '', PVE_ADVENTURE_PATH);
+    setScreen(PVE_ADVENTURE_PATH);
+  }, []);
+
+  const leaveAdventure = useCallback(() => {
+    if (window.history.state?.diceRushFromPveAdventureCard === true && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(null, '', PVE_PATH);
+    setScreen(PVE_PATH);
+  }, []);
+
   useEffect(() => {
     function syncModeHistory() {
       const current = location.pathname.replace(/\/$/, '');
-      if (!isLobbyModePath(screen) && !isLobbyModePath(current) && current !== '/multiplayer' && !transition) return;
+      const adventure = screen === PVE_ADVENTURE_PATH || current === PVE_ADVENTURE_PATH;
+      if (!adventure && !isLobbyModePath(screen) && !isLobbyModePath(current) && current !== '/multiplayer' && !transition) return;
       returnPending.current = false;
       setTransition(null);
       const next = currentScreen();
@@ -131,10 +130,10 @@ function App() {
     ? <LobbyPreview account={account} openMode={openMode} focusMode={focusMode} onModeFocusRestored={finishModeFocus} leavingForMode={transition !== null} />
     : !profile ? (checking ? <p className="page-loading" role="status">Đang kiểm tra phiên đăng nhập…</p> : <ProtectedSignIn account={account} />)
       : <MobileOrientation key={`${profile.id}:${screen}`}>
-        {screen === PVE_PATH ? <PveLobby authorized={account.authorized} profile={profile} blocked={transition !== null} onReady={revealMode} onBack={returnToLobby} />
+        {screen === PVE_PATH ? <PveLobby authorized={account.authorized} profile={profile} blocked={transition !== null} onReady={revealMode} onBack={returnToLobby} onOpenAdventure={openAdventure} />
+          : screen === PVE_ADVENTURE_PATH ? <PveAdventure account={account} profile={profile} onBack={leaveAdventure} />
           : screen === '/play' ? <BotGame preview={new URLSearchParams(location.search).get('from') === 'lobby'} authorized={account.authorized} />
-          : screen === PVP_PATH ? <MultiplayerHub account={account} profile={profile} blocked={transition !== null} onReady={revealMode} onBack={returnToLobby} />
-          : <AdventureHub account={account} profile={profile} />}
+          : <MultiplayerHub account={account} profile={profile} blocked={transition !== null} onReady={revealMode} onBack={returnToLobby} />}
       </MobileOrientation>;
 
   return <>

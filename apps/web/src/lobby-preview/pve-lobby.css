@@ -63,8 +63,8 @@
 }
 .pve-mode-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: min(100%, 380px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 540px);
   gap: clamp(8px, 1.1vw, 14px);
 }
 .pve-mode-card {
@@ -85,6 +85,17 @@
   transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
 .pve-mode-card:nth-child(2) { background: #4a302a; }
+.pve-mode-adventure { background: radial-gradient(ellipse at 50% 30%, #5f7a45, #2b3f2a 70%); }
+.pve-mode-adventure-art {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-block-end: 18%;
+  color: #ffe0a0;
+}
+.pve-mode-adventure-art .hub-icon { width: 44%; height: auto; aspect-ratio: 1; }
 .pve-mode-card:hover:not([aria-disabled]) {
   transform: translateY(-3px);
   border-color: #ffe4a7;
@@ -346,7 +357,7 @@
   .pve-lobby-body { gap: clamp(8px, 1.8vw, 17px); }
   .pve-lobby-content { gap: clamp(8px, 2.6dvh, 12px); padding-block-start: clamp(8px, 2.7dvh, 13px); }
   .pve-lobby-content h1 { font-size: clamp(20px, 3.3vw, 28px); }
-  .pve-mode-list { width: min(100%, clamp(170px, 33vw, 255px)); gap: clamp(7px, 1.4vw, 12px); }
+  .pve-mode-list { width: min(100%, clamp(250px, 46vw, 370px)); gap: clamp(7px, 1.4vw, 12px); }
   .pve-mode-card { min-height: 56px; padding: 7px; border-radius: 10px; }
   .pve-mode-card strong { font-size: clamp(.8125rem, 2.2vw, 1rem); }
   .pve-island { height: min(75dvh, calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); min-height: 0; }

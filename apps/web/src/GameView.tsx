@@ -135,7 +135,7 @@ function AdventureResult({ game, atLinhSon }: { game: AdventureGame; atLinhSon: 
         </li>)}</ul>
       </aside>}
     </> : failure ? <><h2>Chưa nhận được kết quả</h2><p className="notice" role="alert">{failure}</p><button className="quiet" onClick={() => { setFailure(''); setAttempt((value) => value + 1); }}>Thử lại</button></> : <p role="status">Đang xác nhận kết quả…</p>}
-    <button className="primary" type="button" data-testid="adventure-back" onClick={game.onBack}>Về bản đồ</button>
+    <button className="primary" type="button" data-testid="adventure-back" onClick={game.onBack}>Danh sách chặng</button>
   </section>;
 }
 
@@ -411,7 +411,7 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
           <div className="race-hud-top">
             {!journey && <div className="race-utility glass-panel" aria-label="Thao tác nhanh">
               {multiplayer ? <button type="button" className="quiet" data-testid="mp-game-back" onClick={multiplayer.onBack}>← Về sảnh</button>
-                : adventure ? <button type="button" className="quiet" data-testid="adventure-leave" onClick={adventure.onBack}>← Bản đồ</button>
+                : adventure ? <button type="button" className="quiet" data-testid="adventure-leave" onClick={adventure.onBack}>← Danh sách chặng</button>
                   : <a href={MAIN_LOBBY_PATH} className="quiet race-lobby-link">← Sảnh</a>}
             </div>}
             <div className="race-hud-right">
@@ -475,7 +475,7 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
               ? <RaceReward key={snapshot.matchId} matchId={snapshot.matchId} load={rewardLoader} />
               : null)}
             {result?.rankings.map(({ playerId, rank, distance }) => <div key={playerId} className="ranking"><strong>#{rank} {name(byId(playerId))}</strong><span>{distance ? `Còn ${distance} bước` : 'Tại đích'}</span></div>)}
-            {multiplayer ? <button className="primary" type="button" data-testid="mp-result-back" onClick={multiplayer.onBack}>Về sảnh</button> : adventure ? <button className="primary" type="button" data-testid="adventure-back" onClick={adventure.onBack}>Về bản đồ</button> : <button className="primary" type="button" data-testid="play-again" onClick={replayRace} disabled={starting}>{starting ? 'Đang mở trận…' : 'Chơi lại'} <span aria-hidden="true">↻</span></button>}
+            {multiplayer ? <button className="primary" type="button" data-testid="mp-result-back" onClick={multiplayer.onBack}>Về sảnh</button> : adventure ? <button className="primary" type="button" data-testid="adventure-back" onClick={adventure.onBack}>Danh sách chặng</button> : <button className="primary" type="button" data-testid="play-again" onClick={replayRace} disabled={starting}>{starting ? 'Đang mở trận…' : 'Chơi lại'} <span aria-hidden="true">↻</span></button>}
           </section> : !journey && choice && yourTurn ? <section className="path-controls" aria-label="Chọn nhánh">
             <h2>Chọn nhánh</h2><p>Còn {choice.remainingSteps} bước.</p>
             {routes.map(({ id, to, number, color }) => <button type="button" className="path-button"
