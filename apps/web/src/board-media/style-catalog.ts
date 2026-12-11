@@ -52,6 +52,12 @@ export const boardThemes = {
     ambient: '#fff1bf', sun: '#fff1bf', prop: '#f1ac42', detail: '#ffd572',
     tiles: { NORMAL: '#a36150', BOOST: '#43b1a6', TRAP: '#d66e58', COIN: '#f9ac53', MYSTERY: '#ad86cb' },
   },
+  dino: {
+    name: 'Đảo Khủng Long', mood: 'Đảo nổi tiền sử: núi lửa, thác nước, tổ trứng và khủng long giữa rừng cọ.',
+    mist: '#d8ecf4', sky: '#6fa9d6', rim: '#6f9a3c', earth: '#6b4a32', path: '#8a6a45',
+    ambient: '#fff6dc', sun: '#fff1cf', prop: '#a5713f', detail: '#f2c14e',
+    tiles: { NORMAL: '#c9a45a', BOOST: '#43b1a6', TRAP: '#d66e58', COIN: '#f2c14e', MYSTERY: '#ad86cb' },
+  },
 } satisfies Record<string, { name: string; mood: string; mist: string; sky: string; rim: string; earth: string;
   path: string; ambient: string; sun: string; prop: string; detail: string; tiles: Record<Tile, string> }>;
 
@@ -67,7 +73,7 @@ export type NewTheme = Extract<ThemeId, 'dragon' | 'future' | 'journey' | 'tet'>
 export type PawnSkinId = keyof typeof pawnSkins;
 export type PawnShape = typeof pawnSkins[PawnSkinId]['shape'];
 export type BoardTheme = typeof boardThemes[ThemeId];
-export const boardSkinThemes = { 'board-classic': 'forest', 'board-sandstone': 'canyon', 'board-frost': 'frost', 'board-ember': 'ember', 'board-dragon': 'dragon', 'board-future': 'future', 'board-journey': 'journey', 'board-tet': 'tet' } as const satisfies Record<string, ThemeId>;
+export const boardSkinThemes = { 'board-classic': 'forest', 'board-sandstone': 'canyon', 'board-frost': 'frost', 'board-ember': 'ember', 'board-dragon': 'dragon', 'board-future': 'future', 'board-journey': 'journey', 'board-tet': 'tet', 'board-dino': 'dino' } as const satisfies Record<string, ThemeId>;
 export const starterLoadout: Equipped = { board: 'board-classic', pawn: 'pawn-classic', dice: 'dice-classic' };
 const boardPalettes = {
   'board-classic': { primary: '#53744c', accent: '#244032' },
@@ -78,6 +84,7 @@ const boardPalettes = {
   'board-future': { primary: '#506bad', accent: '#56dbea' },
   'board-journey': { primary: '#8d956b', accent: '#ddae66' },
   'board-tet': { primary: '#aa544b', accent: '#f6b958' },
+  'board-dino': { primary: '#6f9a3c', accent: '#c9a45a' },
 } as const;
 const dicePalettes = {
   'dice-classic': { primary: '#ffbf69', accent: '#332719' },

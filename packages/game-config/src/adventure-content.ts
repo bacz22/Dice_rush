@@ -5,7 +5,7 @@ import { seededRandomInt } from './seeded-random';
 
 // Typed Adventure content (GDD §3.3, §5.1, §16.2; D07, D08, D17). The server validates and syncs it into the database.
 
-export const visualThemes = ['forest', 'canyon', 'frost', 'ember', 'dragon', 'future', 'journey', 'tet'] as const;
+export const visualThemes = ['forest', 'canyon', 'frost', 'ember', 'dragon', 'future', 'journey', 'tet', 'dino'] as const;
 export type VisualTheme = (typeof visualThemes)[number];
 /** Display label only (D17 Q6). Simulation bands per label are decided later. */
 export type Difficulty = 1 | 2 | 3 | 4 | 5;

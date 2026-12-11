@@ -19,7 +19,7 @@ type Spillway = {
 type Batch = { vertices: number[]; colors: number[] };
 type Surface = { x: number; z: number; y: number; wet: number };
 
-export type IslandStyle = 'canyon' | 'journey' | 'ember' | 'dragon' | 'frost' | 'forest' | 'tet';
+export type IslandStyle = 'canyon' | 'journey' | 'ember' | 'dragon' | 'frost' | 'forest' | 'tet' | 'dino';
 type IslandPalette = { light: Color; dark: Color; paleRock: Color; pondBed: Color; cliffs: readonly RockLayer[]; meadow?: Color; moss?: Color; wall?: Color };
 
 export type CanyonLandscape = {
@@ -142,7 +142,23 @@ const tetCliffs: readonly RockLayer[] = [
   { spread: .78, drop: 2.86, shade: new Color('#40322b') },
   { spread: .62, drop: 3.24, shade: new Color('#332822') },
 ];
+// Dino isle: a thick jungle-grass lip over warm red-brown earth strata, darkest at the root-hung base.
+const dinoCliffs: readonly RockLayer[] = [
+  { spread: 1, drop: 0, shade: new Color('#5f9a35') },
+  { spread: 1.016, drop: .14, shade: new Color('#4a822c') },
+  { spread: 1.006, drop: .32, shade: new Color('#8a5e3c') },
+  { spread: 1.01, drop: .58, shade: new Color('#a87348') },
+  { spread: .994, drop: .88, shade: new Color('#7a4f33') },
+  { spread: .986, drop: 1.2, shade: new Color('#9a6843') },
+  { spread: .972, drop: 1.52, shade: new Color('#6c452e') },
+  { spread: .954, drop: 1.86, shade: new Color('#8a5c3d') },
+  { spread: .92, drop: 2.22, shade: new Color('#5a3a28') },
+  { spread: .874, drop: 2.62, shade: new Color('#4b3123') },
+  { spread: .78, drop: 3.02, shade: new Color('#3d281e') },
+  { spread: .62, drop: 3.42, shade: new Color('#2f1f18') },
+];
 const palettes: Record<IslandStyle, IslandPalette> = {
+  dino: { light: new Color('#86b844'), dark: new Color('#4f8a2e'), paleRock: new Color('#b89a72'), pondBed: new Color('#4f7a5e'), cliffs: dinoCliffs, meadow: new Color('#a8c855'), moss: new Color('#3d7028'), wall: new Color('#8a5e3c') },
   tet: { light: new Color('#c26a3a'), dark: new Color('#8f4128'), paleRock: new Color('#b08a6a'), pondBed: new Color('#5f7a62'), cliffs: tetCliffs, meadow: new Color('#d27c3e'), moss: new Color('#7a3020'), wall: new Color('#86644e') },
   canyon: { light: new Color('#e4b281'), dark: new Color('#ba7c56'), paleRock: new Color('#f1c39a'), pondBed: new Color('#955e46'), cliffs: canyonCliffs },
   journey: { light: new Color('#8fbf5a'), dark: new Color('#4f8738'), paleRock: new Color('#c4b393'), pondBed: new Color('#7f8f5c'), cliffs: journeyCliffs, meadow: new Color('#c2c96f'), moss: new Color('#3f7434'), wall: new Color('#8a7a64') },
@@ -298,7 +314,7 @@ function islandCatchment(
   // With no interior gap the first shelf doubles as the source.
   if (!sourceSite) return;
   for (const { x, z, gap } of pockets) {
-    if (basins.length >= (style === 'frost' ? 2 : style === 'forest' ? 3 : 7)) break;
+    if (basins.length >= (style === 'frost' ? 2 : style === 'forest' || style === 'dino' ? 3 : 7)) break;
     const radius = Math.min(1.7, (gap - .45) * .79);
     if (Math.hypot(source.x - x, source.z - z) < source.radius + radius + .4
       || basins.some((pool) => Math.hypot(pool.x - x, pool.z - z) < pool.radius + radius + .62)) continue;
@@ -323,7 +339,7 @@ export function createCanyonLandscape(board: Board, spacing: number, lift: Heigh
   const radialLayers = canyon ? 65 : cliffFalls ? 52 : layers;
   const sectorCount = canyon ? sectors * 2 : sectors;
   // Cloud Canyon and the volcano both climb in stepped plateaus.
-  const terraced = canyon || volcanic || style === 'dragon' || style === 'journey' || style === 'tet';
+  const terraced = canyon || volcanic || style === 'dragon' || style === 'journey' || style === 'tet' || style === 'dino';
   const elevation = terraced ? createCanyonElevation(board, spacing) : undefined;
   const clearance = createBoardClearance(board, spacing);
   const plainHeight = (x: number, z: number) => {

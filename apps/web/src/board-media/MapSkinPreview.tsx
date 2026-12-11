@@ -10,7 +10,8 @@ import example from './cosmetic-preview-track.json';
 
 const atmosphereNames = { frost: 'Tuyết rơi và cực quang', ember: 'Dung nham phun, khói và tàn lửa', canyon: 'Mây nhiều tầng và đàn chim', forest: 'Nắng xuyên tán và đom đóm',
   dragon: 'Rồng bay và tàn sáng', future: 'Phi thuyền và tín hiệu neon',
-  journey: 'Tôn Ngộ Không cưỡi Cân Đẩu Vân', tet: 'Lân múa, hoa mai và đèn lồng' };
+  journey: 'Tôn Ngộ Không cưỡi Cân Đẩu Vân', tet: 'Lân múa, hoa mai và đèn lồng',
+  dino: 'Thằn lằn bay, khói núi lửa và mây trắng' };
 
 const sample: GameSnapshot = {
   board: example as Board, protocolVersion: 1, roomId: 'preview', matchId: 'preview', version: 1,
