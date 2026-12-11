@@ -264,7 +264,7 @@ export default function AdventureHub({ account, profile }: { account: ReturnType
     </main>
     {inventoryOpen && <InventoryDialog inventory={inventory.data} failure={inventory.failure} reload={inventory.reload} equip={inventory.equip}
       busy={inventory.busy} feedback={inventory.feedback} onClose={() => setInventoryOpen(false)} />}
-    {profileOpen && <ProfileDialog profile={profile} gold={wallet.data?.gold} reloadWallet={wallet.reload}
+    {profileOpen && <ProfileDialog profile={profile} gold={wallet.data?.gold} reloadWallet={wallet.reload} request={authorized}
       saving={account.savingProfile} save={account.saveProfile} logout={account.logout} onClose={() => {
       setProfileOpen(false);
       window.requestAnimationFrame(() => avatar.current?.focus({ preventScroll: true }));

@@ -8,6 +8,7 @@ import { initializeInventory } from '../progression/inventory.service';
 import { recordTelemetry } from '../telemetry/telemetry';
 import { changeGold } from '../wallet/wallet.service';
 import { hashPassword, newToken, normalizeDisplayName, normalizeEmail, tokenHash, validatePassword, verifyPassword } from './credentials';
+import { assertProfileFrameOwned, listProfileFrames } from './profile-frames';
 import { parseProfileUpdate } from './profile-update';
 
 const accessLifetime = 15 * 60_000;
@@ -136,9 +137,16 @@ export class AuthService {
     const { id, email } = await this.requirePlayer(authorization);
     const update = parseProfileUpdate(input);
     if ('displayName' in update) return this.updateDisplayName(id, email, update.displayName, update.requestId);
+    // Frames are never revoked, so an ownership check before the update cannot be invalidated by a race.
+    if ('frameId' in update) await assertProfileFrameOwned(this.db, id, update.frameId);
 
     const profile = await this.db.playerProfile.update({ where: { playerId: id }, data: update, select: selectPlayerProfile });
     return publicProfile({ id, email, profile });
+  }
+
+  async listFrames(authorization: string | undefined) {
+    const { id } = await this.requirePlayer(authorization);
+    return { frames: await listProfileFrames(this.db, id) };
   }
 
   private updateDisplayName(playerId: string, email: string, displayName: string, requestId: string): Promise<Profile> {

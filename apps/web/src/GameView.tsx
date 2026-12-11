@@ -5,6 +5,7 @@ import { errorMessage } from './api';
 import { MAIN_LOBBY_PATH } from './routes';
 import type { AdventureOutcome, Appearance, Equipped, Wallet } from './adventure/types';
 import { AdventureGoals, type AdventureGoalRules } from './adventure/AdventureGoals';
+import { frameNames } from './adventure/frame-names';
 import { pawnColors } from './multiplayer/types';
 import { useGameplayAudio } from './board-media/game-audio';
 import { boardThemes, equippedAppearance, themeForBoard } from './board-media/style-catalog';
@@ -127,7 +128,11 @@ function AdventureResult({ game, atLinhSon }: { game: AdventureGame; atLinhSon: 
       <dl className="reward-grid"><div><dt>Vàng</dt><dd>+{outcome.gold}</dd></div><div><dt>XP</dt><dd>+{outcome.xp}</dd></div><div><dt>Lượt</dt><dd>{outcome.turns}</dd></div></dl>
       {unlockedAchievements.length > 0 && <aside className="achievement-unlock-notice" data-testid="achievement-unlock-notice" aria-label="Thành tựu vừa mở">
         <strong>Thành tựu vừa mở</strong>
-        <ul>{unlockedAchievements.map(({ id, name, reward }) => <li key={id}><span>{name}</span><span>+{reward.gold} vàng</span></li>)}</ul>
+        <ul>{unlockedAchievements.map(({ id, name, reward, frame }) => <li key={id} data-frame-outcome={frame?.outcome}>
+          <span>{name}</span>
+          <span>+{reward.gold} vàng{frame && (frame.outcome === 'GRANTED'
+            ? ` · Khung ${frameNames[frame.frameId]}` : ` · +${frame.gold} vàng (đã có khung ${frameNames[frame.frameId]})`)}</span>
+        </li>)}</ul>
       </aside>}
     </> : failure ? <><h2>Chưa nhận được kết quả</h2><p className="notice" role="alert">{failure}</p><button className="quiet" onClick={() => { setFailure(''); setAttempt((value) => value + 1); }}>Thử lại</button></> : <p role="status">Đang xác nhận kết quả…</p>}
     <button className="primary" type="button" data-testid="adventure-back" onClick={game.onBack}>Về bản đồ</button>

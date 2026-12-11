@@ -69,6 +69,10 @@ test('account hub keeps the map and saves appearance and a charged rename', asyn
   await expect(ice).toHaveAttribute('aria-pressed', 'true');
   await expect(portrait).toHaveAttribute('data-frame-id', 'ice');
   await expect(gold).toHaveAttribute('data-value', '150');
+  const champion = profile.getByRole('button', { name: 'Nhà vô địch, đang khóa. Đạt "Nhà vô địch"' });
+  await expect(champion).toBeDisabled();
+  await expect(champion).toContainText('Đạt "Nhà vô địch"');
+  await expect(profile.getByRole('button', { name: /^Ánh sao, đang khóa/ })).toBeDisabled();
 
   await accountTab.click();
   const name = profile.getByTestId('profile-name');

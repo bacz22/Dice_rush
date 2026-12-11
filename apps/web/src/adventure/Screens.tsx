@@ -6,6 +6,8 @@ import { HubIcon, HubMenuTitle } from './HubMenu';
 import { CosmeticPreview, MapCover } from '../board-media/CosmeticPreview';
 import { PawnPortrait } from '../board-media/PawnPortrait';
 import { pawnShape } from '../board-media/style-catalog';
+import { groupAchievementCards, tierNames } from './achievement-groups';
+import { frameNames } from './frame-names';
 import type { Achievement, Cosmetic, Inventory, QuestCycle, QuestList, Stage, World } from './types';
 import './achievement-dialog.css';
 
@@ -158,6 +160,15 @@ export function QuestScreen({ data, cycle, embedded, busy, claim }: {
   </section>;
 }
 
+function rewardText({ reward, rewardGold }: Achievement) {
+  if (reward === null) return '+??? vàng';
+  const frame = reward?.frame;
+  if (frame?.outcome === 'CONVERTED') {
+    return `+${reward!.gold} vàng + ${frame.gold} vàng quy đổi khung ${frameNames[frame.frameId]}`;
+  }
+  return `+${reward?.gold ?? rewardGold} vàng${reward?.frameId ? ` + khung ${frameNames[reward.frameId]}` : ''}`;
+}
+
 export function AchievementScreen({ data, embedded = false }: { data: Achievement[]; embedded?: boolean }) {
   const unlocked = data.filter((entry) => entry.unlockedAt != null).length;
   return <section className="hub-menu-screen" data-menu-tone="achievements">
@@ -165,17 +176,23 @@ export function AchievementScreen({ data, embedded = false }: { data: Achievemen
       Theo dõi những cột mốc đã đạt được trên đường đua.
     </HubMenuTitle>}
     <div className="goal-grid achievement-list">
-      {data.map((entry) => {
+      {groupAchievementCards(data).map(({ key, shown: entry, current, next, tiers, unlockedTiers, done }) => {
+        const grouped = tiers > 1 || entry.groupId !== undefined;
         const earned = entry.unlockedAt != null;
         const credited = entry.rewardedAt != null;
-        const status = earned ? 'Đã mở' : 'Chưa mở';
-        return <article className="goal-card achievement-card" key={entry.id} data-testid={`achievement-card-${entry.id}`} data-goal-status={earned ? 'done' : 'pending'}>
+        const status = grouped
+          ? current ? `Bậc ${tierNames[current.tier!]} · ${unlockedTiers}/${tiers}` : `Chưa mở · 0/${tiers}`
+          : earned ? 'Đã mở' : 'Chưa mở';
+        const creditNote = credited ? 'Đã cộng vào ví'
+          : grouped && next ? `Bậc kế: ${tierNames[next.tier!]}` : embedded ? 'Chưa cộng vào ví' : status;
+        return <article className="goal-card achievement-card" key={key} data-testid={`achievement-card-${key}`}
+          data-goal-status={done ? 'done' : 'pending'} data-tier={entry.tier} data-hidden={entry.hidden || undefined}>
           <div className="goal-top"><HubIcon name="achievements" /><span>{status}</span></div>
           <div className="achievement-copy"><h2>{entry.name}</h2><p>{entry.description}</p></div>
           <Progress value={entry.progress} target={entry.target} label={entry.name} />
           <span className="reward-label">{embedded ? <>
-            <strong>+{entry.rewardGold} vàng</strong><small>{credited ? 'Đã cộng vào ví' : 'Chưa cộng vào ví'}</small>
-          </> : `+${entry.rewardGold} vàng · ${credited ? 'Đã cộng vào ví' : status}`}</span>
+            <strong>{rewardText(entry)}</strong><small>{creditNote}</small>
+          </> : `${rewardText(entry)} · ${creditNote}`}</span>
         </article>;
       })}
     </div>

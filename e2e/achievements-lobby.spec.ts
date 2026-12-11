@@ -22,7 +22,7 @@ test('lobby achievements scrolls through every milestone and loads updated progr
     const dialog = page.getByRole('dialog', { name: 'Thành tựu', exact: true });
     const cards = dialog.getByRole('article');
     const first = dialog.getByTestId('achievement-card-first-finish');
-    const stars = dialog.getByTestId('achievement-card-twelve-stars');
+    const stars = dialog.getByTestId('achievement-card-explorer-stars');
     const last = dialog.getByTestId('achievement-card-journey-completed');
     const close = dialog.getByRole('button', { name: 'Đóng Thành tựu' });
     await expect(cards).toHaveCount(10);

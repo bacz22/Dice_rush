@@ -1,8 +1,14 @@
 import type { RaceTheme } from './race-maps';
+import type { ProfileFrameId } from './account-profile';
 
 export const PROTOCOL_VERSION = 1;
 
-export type AchievementUnlock = { id: string; name: string; reward: { gold: number } };
+export type AchievementReward = { gold: number; frameId?: ProfileFrameId };
+/** A frame reward is granted once; a player who already owns it receives `gold` instead (D17 Q10). */
+export type AchievementFrameGrant =
+  | { frameId: ProfileFrameId; outcome: 'GRANTED' }
+  | { frameId: ProfileFrameId; outcome: 'CONVERTED'; gold: number };
+export type AchievementUnlock = { id: string; name: string; reward: AchievementReward; frame?: AchievementFrameGrant };
 
 export const tileKinds = ['NORMAL', 'BOOST', 'TRAP', 'COIN', 'MYSTERY'] as const;
 export type TileKind = typeof tileKinds[number];

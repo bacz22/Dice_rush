@@ -200,6 +200,28 @@ describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () 
     expect(await db.playerEquipment.findMany({ where: { playerId }, orderBy: { slot: 'asc' } })).toEqual(equipment);
   });
 
+  it('lists achievement frames as locked and rejects selecting them until owned (ACH-10)', async () => {
+    const { playerId, auth } = await account();
+    const frames = async () => (await (await request('/players/me/frames', 'GET', undefined, auth)).json()) as { frames: unknown[] };
+    expect((await request('/players/me/frames', 'GET')).status).toBe(401);
+    expect((await frames()).frames).toEqual([
+      ...['plain', 'gold', 'jade', 'ice'].map((id) => ({ id, owned: true, unlock: null })),
+      { id: 'champion', owned: false, unlock: { achievementId: 'competitor-wins-50', name: 'Nhà vô địch' } },
+      { id: 'starlight', owned: false, unlock: { achievementId: 'explorer-stars-30', name: 'Bầu trời đầy sao' } },
+    ]);
+    const denied = await request('/players/me', 'PATCH', { frameId: 'champion' }, auth);
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ code: 'FRAME_NOT_OWNED' });
+    expect(await db.playerProfile.findUnique({ where: { playerId } })).toMatchObject({ frameId: 'plain' });
+
+    await db.playerFrame.create({ data: { playerId, frameId: 'champion', source: 'ACHIEVEMENT', referenceId: 'competitor-wins-50', acquiredAt: new Date() } });
+    expect((await frames()).frames).toContainEqual({ id: 'champion', owned: true, unlock: null });
+    const saved = await request('/players/me', 'PATCH', { frameId: 'champion' }, auth);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ frameId: 'champion' });
+    expect((await request('/players/me', 'PATCH', { frameId: 'starlight' }, auth)).status).toBe(403);
+  });
+
   it('rejects refresh credentials once the stored expiry has passed', async () => {
     const { playerId, cookie } = await account();
     await db.authSession.updateMany({ where: { playerId }, data: { refreshExpiresAt: new Date(0) } });
@@ -319,8 +341,11 @@ describe.skipIf(!databaseUrl)('account and progression API with PostgreSQL', () 
     });
     expect(await db.walletTransaction.count({ where: { playerId, reason: 'ACHIEVEMENT', referenceId: 'first-finish' } })).toBe(1);
     const data = await (await request('/achievements', 'GET', undefined, auth)).json() as { achievements: { id: string }[] };
-    expect(data).toMatchObject({ summary: { unlocked: 2, total: 10 } });
-    expect(data.achievements).toHaveLength(10);
+    expect(data).toMatchObject({ summary: { unlocked: 2, total: 17 } });
+    expect(data.achievements).toHaveLength(17);
+    expect(data.achievements.find(({ id }) => id === 'competitor-wins-50')).toMatchObject({
+      groupId: 'competitor-wins', tier: 'DIAMOND', target: 50, reward: { gold: 250, frameId: 'champion' }, status: 'LOCKED',
+    });
     expect(data.achievements.find(({ id }) => id === 'first-finish')).toMatchObject({
       category: 'EXPLORER', version: 1, progress: 1, target: 1, reward: { gold: 50 },
       status: 'CLAIMED', rewardedAt: expect.any(String),

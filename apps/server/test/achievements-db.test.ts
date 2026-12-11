@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withPlayerLock } from '../src/database';
+import { backfillPlayerAchievements } from '../src/progression/achievement-backfill';
 import { listPlayerAchievements, reconcileAchievements, recordAchievementMetric, recordAchievementMetrics } from '../src/progression/achievements';
 import { changeGold } from '../src/wallet/wallet.service';
 
@@ -92,5 +93,92 @@ describe.skipIf(!datasourceUrl)('achievement storage', () => {
     expect(await db.telemetryEvent.count({ where: { playerId, name: 'ACHIEVEMENT_UNLOCKED' } })).toBe(1);
     expect((await listPlayerAchievements(db, playerId)).achievements.find(({ id }) => id === 'first-finish'))
       .toMatchObject({ reward: { gold: 50 }, rewardedAt: at });
+  });
+
+  const wins = (count: number, prefix = 'w') => Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
+  const competitorGold = { 'competitor-wins-3': 50, 'competitor-wins-10': 100, 'competitor-wins-25': 150, 'competitor-wins-50': 250 };
+
+  it('grants the Diamond tier frame once under concurrent reconciles and unlocks every lower tier (ACH-10, ACH-11)', async () => {
+    const playerId = await createPlayer();
+    const advance = (eventKeys: string[]) => withPlayerLock(db, playerId, async (tx) => {
+      await recordAchievementMetrics(tx, playerId, 'MULTIPLAYER_WINS', eventKeys);
+      return reconcileAchievements(tx, playerId, at);
+    });
+    expect((await advance(wins(12))).map(({ id }) => id)).toEqual(['competitor-wins-3', 'competitor-wins-10']);
+    const results = await Promise.all([advance(wins(50)), advance(wins(50)), advance(wins(50))]);
+    const unlocked = results.flat();
+    expect(unlocked.map(({ id }) => id)).toEqual(['competitor-wins-25', 'competitor-wins-50']);
+    expect(unlocked[1]).toEqual({
+      id: 'competitor-wins-50', name: 'Nhà vô địch', reward: { gold: 250, frameId: 'champion' },
+      frame: { frameId: 'champion', outcome: 'GRANTED' },
+    });
+    expect(await db.playerFrame.findMany({ where: { playerId } })).toMatchObject([
+      { frameId: 'champion', source: 'ACHIEVEMENT', referenceId: 'competitor-wins-50', acquiredAt: at },
+    ]);
+    const ledger = await db.walletTransaction.findMany({ where: { playerId }, orderBy: { amount: 'asc' } });
+    expect(ledger.map(({ reason, referenceId, amount }) => ({ reason, referenceId, amount }))).toEqual(
+      Object.entries(competitorGold).map(([referenceId, amount]) => ({ reason: 'ACHIEVEMENT', referenceId, amount })),
+    );
+    expect(await db.playerAchievement.findUnique({
+      where: { playerId_achievementId: { playerId, achievementId: 'competitor-wins-50' } },
+    })).toMatchObject({ reward: { gold: 250, frameId: 'champion', frame: { frameId: 'champion', outcome: 'GRANTED' } } });
+    const listed = (await listPlayerAchievements(db, playerId)).achievements.filter(({ groupId }) => groupId === 'competitor-wins');
+    expect(listed.map(({ id, tier, status }) => ({ id, tier, status }))).toEqual([
+      { id: 'competitor-wins-3', tier: 'BRONZE', status: 'CLAIMED' }, { id: 'competitor-wins-10', tier: 'SILVER', status: 'CLAIMED' },
+      { id: 'competitor-wins-25', tier: 'GOLD', status: 'CLAIMED' }, { id: 'competitor-wins-50', tier: 'DIAMOND', status: 'CLAIMED' },
+    ]);
+  });
+
+  it('pays the configured duplicate Gold once when the reward frame is already owned', async () => {
+    const playerId = await createPlayer();
+    await db.playerFrame.create({ data: { playerId, frameId: 'champion', source: 'FIXTURE', referenceId: 'earlier', acquiredAt: at } });
+    const advance = () => withPlayerLock(db, playerId, async (tx) => {
+      await recordAchievementMetrics(tx, playerId, 'MULTIPLAYER_WINS', wins(50));
+      return reconcileAchievements(tx, playerId, at);
+    });
+    const [first, retry] = await Promise.all([advance(), advance()]);
+    expect([...first, ...retry].find(({ id }) => id === 'competitor-wins-50')).toMatchObject({
+      reward: { gold: 250, frameId: 'champion' }, frame: { frameId: 'champion', outcome: 'CONVERTED', gold: 200 },
+    });
+    expect(await db.walletTransaction.findMany({ where: { playerId, reason: 'ACHIEVEMENT_FRAME_DUPLICATE' } }))
+      .toMatchObject([{ referenceId: 'competitor-wins-50', amount: 200 }]);
+    expect(await db.walletTransaction.findMany({ where: { playerId, reason: 'ACHIEVEMENT', referenceId: 'competitor-wins-50' } }))
+      .toMatchObject([{ amount: 250 }]);
+    expect(await db.playerFrame.findMany({ where: { playerId } })).toMatchObject([{ source: 'FIXTURE', referenceId: 'earlier' }]);
+    expect(await db.wallet.findUnique({ where: { playerId } })).toMatchObject({ gold: 50 + 100 + 150 + 250 + 200 });
+    expect((await listPlayerAchievements(db, playerId)).achievements.find(({ id }) => id === 'competitor-wins-50')).toMatchObject({
+      rewardGold: 450, reward: { gold: 250, frameId: 'champion', frame: { frameId: 'champion', outcome: 'CONVERTED', gold: 200 } },
+    });
+  });
+
+  it('rolls back the frame grant with the unlock and ledger when the source transaction fails', async () => {
+    const playerId = await createPlayer();
+    await expect(withPlayerLock(db, playerId, async (tx) => {
+      await recordAchievementMetrics(tx, playerId, 'MULTIPLAYER_WINS', wins(50));
+      expect(await reconcileAchievements(tx, playerId, at)).toContainEqual(expect.objectContaining({
+        id: 'competitor-wins-50', frame: { frameId: 'champion', outcome: 'GRANTED' },
+      }));
+      throw new Error('Fixture source failed');
+    })).rejects.toThrow('Fixture source failed');
+    expect(await db.playerFrame.count({ where: { playerId } })).toBe(0);
+    expect(await db.playerAchievement.count({ where: { playerId } })).toBe(0);
+    expect(await db.walletTransaction.count({ where: { playerId } })).toBe(0);
+  });
+
+  it('adds new tiers to a player who already holds the legacy Bronze unlock without repaying it', async () => {
+    const playerId = await createPlayer();
+    await withPlayerLock(db, playerId, async (tx) => {
+      await tx.playerAchievement.create({ data: { playerId, achievementId: 'competitor-wins-3', unlockedAt: at, rewardedAt: at } });
+      await changeGold(tx, playerId, 50, 'ACHIEVEMENT', 'competitor-wins-3', at);
+      await recordAchievementMetrics(tx, playerId, 'MULTIPLAYER_WINS', wins(10));
+    });
+    expect(await backfillPlayerAchievements(db, playerId, at)).toMatchObject({ unlocked: 1 });
+    expect(await backfillPlayerAchievements(db, playerId, at)).toMatchObject({ unlocked: 0 });
+    await expect(withPlayerLock(db, playerId, (tx) => reconcileAchievements(tx, playerId, at))).resolves.toEqual([]);
+    const ledger = await db.walletTransaction.findMany({ where: { playerId, reason: 'ACHIEVEMENT' }, orderBy: { amount: 'asc' } });
+    expect(ledger.map(({ referenceId, amount }) => ({ referenceId, amount }))).toEqual([
+      { referenceId: 'competitor-wins-3', amount: 50 }, { referenceId: 'competitor-wins-10', amount: 100 },
+    ]);
+    expect(await db.playerFrame.count({ where: { playerId } })).toBe(0);
   });
 });

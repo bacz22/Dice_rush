@@ -72,6 +72,12 @@ export class PlayersController {
     return this.auth.requirePlayer(authorization);
   }
 
+  @Get('frames')
+  @Header('Cache-Control', 'no-store')
+  frames(@Headers('authorization') authorization: string | undefined) {
+    return this.auth.listFrames(authorization);
+  }
+
   @Patch()
   @Header('Cache-Control', 'no-store')
   update(@Headers('authorization') authorization: string | undefined, @Body() input: Parameters<AuthService['updateProfile']>[1]) {

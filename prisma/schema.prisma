@@ -33,6 +33,7 @@ model User {
   playerStats PlayerStat[]
   statEvents   PlayerStatEvent[]
   cosmetics    PlayerCosmetic[]
+  frames       PlayerFrame[]
   equipment    PlayerEquipment[]
   shopActions  ShopActionRecord[]
 
@@ -63,6 +64,8 @@ enum ProfileFrame {
   gold
   jade
   ice
+  champion
+  starlight
 }
 
 model PlayerProfileNameRequest {
@@ -304,6 +307,19 @@ model PlayerCosmetic {
 
   @@id([playerId, cosmeticId])
   @@map("player_cosmetics")
+}
+
+/// Owned achievement-only frames (D17 Q10). Default frames are implicitly owned and never stored.
+model PlayerFrame {
+  playerId    String
+  frameId     ProfileFrame
+  user        User         @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  source      String
+  referenceId String
+  acquiredAt  DateTime
+
+  @@id([playerId, frameId])
+  @@map("player_frames")
 }
 
 model PlayerEquipment {

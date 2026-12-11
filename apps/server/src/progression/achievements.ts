@@ -1,8 +1,11 @@
 import {
-  achievementDefinitions, countedAchievementMetrics, legacyAchievementGold,
-  type AchievementDefinition, type CountedAchievementMetric,
+  ACHIEVEMENT_FRAME_DUPLICATE_REASON, achievementDefinitions, countedAchievementMetrics, legacyAchievementGold,
+  rewardFrameDuplicateGold, type AchievementDefinition, type CountedAchievementMetric,
 } from '@dice-rush/game-config/achievements';
-import type { AchievementUnlock } from '@dice-rush/shared-types';
+import {
+  profileFrameIds, rewardProfileFrameIds,
+  type AchievementFrameGrant, type AchievementReward, type AchievementUnlock, type RewardProfileFrameId,
+} from '@dice-rush/shared-types';
 import type { Prisma } from '@prisma/client';
 import { recordTelemetry } from '../telemetry/telemetry';
 import { changeGold } from '../wallet/wallet.service';
@@ -49,9 +52,57 @@ async function readAchievementProgress(db: Tx, playerId: string, definitions: re
   });
 }
 
-function paidReward(reward: Prisma.JsonValue): AchievementUnlock['reward'] {
-  return reward && typeof reward === 'object' && 'gold' in reward && typeof reward.gold === 'number'
-    ? { gold: reward.gold } : { gold: legacyAchievementGold };
+type AchievementReceipt = AchievementReward & { frame?: AchievementFrameGrant };
+
+function readFrameGrant(value: unknown, frameId: AchievementReward['frameId']): AchievementFrameGrant | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const grant = value as Record<string, unknown>;
+  const grantFrame = profileFrameIds.find((id) => id === grant.frameId);
+  if (!grantFrame || grantFrame !== frameId) return undefined;
+  if (grant.outcome === 'GRANTED') return { frameId: grantFrame, outcome: 'GRANTED' };
+  if (grant.outcome === 'CONVERTED' && typeof grant.gold === 'number' && Number.isInteger(grant.gold) && grant.gold > 0) {
+    return { frameId: grantFrame, outcome: 'CONVERTED', gold: grant.gold };
+  }
+  return undefined;
+}
+
+/** Reads the stored receipt. Rows from before receipts existed were paid the legacy 50 Gold; malformed frame data is dropped. */
+function paidReward(reward: Prisma.JsonValue): AchievementReceipt {
+  if (!reward || typeof reward !== 'object' || Array.isArray(reward) || typeof reward.gold !== 'number') {
+    return { gold: legacyAchievementGold };
+  }
+  const frameId = profileFrameIds.find((id) => id === reward.frameId);
+  const frame = readFrameGrant(reward.frame, frameId);
+  return { gold: reward.gold, ...frameId && { frameId }, ...frame && { frame } };
+}
+
+export const hiddenAchievementText = '???';
+
+type AchievementProgressRow = { definition: AchievementDefinition; target: number; progress: number };
+type AchievementRecord = { reward: Prisma.JsonValue; unlockedAt: Date; rewardedAt: Date };
+
+/** Gold actually credited: the achievement Gold plus any duplicate-frame conversion. */
+const totalGold = (reward: AchievementReceipt) => reward.gold + (reward.frame?.outcome === 'CONVERTED' ? reward.frame.gold : 0);
+
+/**
+ * Public view of one achievement. Locked hidden entries reveal neither name, condition, category, group nor reward (ACH-15).
+ */
+export function presentAchievement({ definition, target, progress }: AchievementProgressRow, recorded?: AchievementRecord) {
+  const { id, name, description, category, version, groupId, tier, hidden } = definition;
+  const status = recorded ? 'CLAIMED' as const : 'LOCKED' as const;
+  const unlockedAt = recorded?.unlockedAt ?? null;
+  const rewardedAt = recorded?.rewardedAt ?? null;
+  if (hidden && !recorded) {
+    return {
+      id, version, hidden, status, unlockedAt, rewardedAt, category: null, reward: null, rewardGold: 0,
+      name: hiddenAchievementText, description: hiddenAchievementText, groupId: undefined, tier: undefined, target: 1, progress: 0,
+    };
+  }
+  const reward: AchievementReceipt = recorded ? paidReward(recorded.reward) : definition.reward;
+  return {
+    id, version, hidden, status, unlockedAt, rewardedAt, category, reward, rewardGold: totalGold(reward),
+    name, description, groupId, tier, target, progress: recorded ? target : Math.min(progress, target),
+  };
 }
 
 /** Reads already credited achievements and current progress without creating awards or incrementing counters. */
@@ -61,16 +112,7 @@ export async function listPlayerAchievements(db: Tx, playerId: string) {
     db.playerAchievement.findMany({ where: { playerId } }),
   ]);
   const earnedById = new Map(earned.map((row) => [row.achievementId, row]));
-  const achievements = progress.map(({ definition, target, progress }) => {
-    const { id, name, description, category, version, groupId, tier, hidden } = definition;
-    const recorded = earnedById.get(id);
-    const reward = recorded ? paidReward(recorded.reward) : definition.reward;
-    return {
-      id, name, description, category, version, groupId, tier, hidden, target, reward, rewardGold: reward.gold,
-      progress: recorded ? target : Math.min(progress, target), status: recorded ? 'CLAIMED' as const : 'LOCKED' as const,
-      unlockedAt: recorded?.unlockedAt ?? null, rewardedAt: recorded?.rewardedAt ?? null,
-    };
-  });
+  const achievements = progress.map((row) => presentAchievement(row, earnedById.get(row.definition.id)));
   return {
     achievements,
     summary: { unlocked: achievements.filter(({ unlockedAt }) => unlockedAt !== null).length, total: achievements.length },
@@ -111,7 +153,26 @@ export async function importAchievementHistory(tx: Tx, playerId: string, { resca
   return events;
 }
 
-/** Caller holds the player lock. The unlock, Gold ledger entry and telemetry are committed together. */
+const isRewardFrame = (frameId: unknown): frameId is RewardProfileFrameId =>
+  (rewardProfileFrameIds as readonly unknown[]).includes(frameId);
+
+/**
+ * Grants a reward frame inside the unlock transaction. A frame the player already owns is paid as Gold with its
+ * own ledger reason, so the `ACHIEVEMENT:<id>` Gold entry keeps its amount (D17 Q10, ACH-10).
+ */
+async function grantRewardFrame(
+  tx: Tx, playerId: string, achievementId: string, frameId: RewardProfileFrameId, at: Date,
+): Promise<AchievementFrameGrant> {
+  const { count } = await tx.playerFrame.createMany({
+    data: [{ playerId, frameId, source: 'ACHIEVEMENT', referenceId: achievementId, acquiredAt: at }], skipDuplicates: true,
+  });
+  if (count) return { frameId, outcome: 'GRANTED' };
+  const gold = rewardFrameDuplicateGold[frameId];
+  await changeGold(tx, playerId, gold, ACHIEVEMENT_FRAME_DUPLICATE_REASON, achievementId, at);
+  return { frameId, outcome: 'CONVERTED', gold };
+}
+
+/** Caller holds the player lock. The unlock, Gold ledger entry, frame grant and telemetry are committed together. */
 export async function reconcileAchievements(tx: Tx, playerId: string, at: Date): Promise<AchievementUnlock[]> {
   const earned = await tx.playerAchievement.findMany({ where: { playerId }, select: { achievementId: true } });
   const earnedIds = new Set(earned.map(({ achievementId }) => achievementId));
@@ -129,8 +190,15 @@ export async function reconcileAchievements(tx: Tx, playerId: string, at: Date):
     });
     if (!count) continue;
     await changeGold(tx, playerId, reward.gold, 'ACHIEVEMENT', id, at);
+    let frame: AchievementFrameGrant | undefined;
+    if (isRewardFrame(reward.frameId)) {
+      frame = await grantRewardFrame(tx, playerId, id, reward.frameId, at);
+      await tx.playerAchievement.update({
+        where: { playerId_achievementId: { playerId, achievementId: id } }, data: { reward: { ...reward, frame } },
+      });
+    }
     await recordTelemetry(tx, { name: 'ACHIEVEMENT_UNLOCKED', playerId, achievementId: id, definitionVersion: version, occurredAt: at });
-    unlocked.push({ id, name, reward });
+    unlocked.push(frame ? { id, name, reward, frame } : { id, name, reward });
   }
   return unlocked;
 }
