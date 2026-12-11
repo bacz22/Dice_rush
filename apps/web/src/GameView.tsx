@@ -5,6 +5,7 @@ import { errorMessage } from './api';
 import { MAIN_LOBBY_PATH } from './routes';
 import type { AdventureOutcome, Appearance, Equipped, Wallet } from './adventure/types';
 import { AdventureGoals, type AdventureGoalRules } from './adventure/AdventureGoals';
+import { frameNames } from './adventure/frame-names';
 import { pawnColors } from './multiplayer/types';
 import { useGameplayAudio } from './board-media/game-audio';
 import { boardThemes, equippedAppearance, themeForBoard } from './board-media/style-catalog';
@@ -119,11 +120,20 @@ function AdventureResult({ game, atLinhSon }: { game: AdventureGame; atLinhSon: 
     return () => { stale = true; };
   }, [game.finish, attempt]);
 
+  const unlockedAchievements = outcome?.unlockedAchievements ?? [];
   return <section className="result-card adventure-result" data-testid="adventure-result" data-stars={outcome?.stars} data-gold={outcome?.gold} data-xp={outcome?.xp} aria-live="polite">
     {outcome ? <>
       <h2>{outcome.status === 'WON' ? (atLinhSon ? 'Đã đến Linh Sơn!' : 'Hoàn thành chặng!') : outcome.status === 'ABANDONED' ? 'Đã bỏ chặng' : 'Đã hết lượt'}</h2>
       <p className="star-line" aria-label={`${outcome.stars} trên 3 sao`}>{'★'.repeat(outcome.stars)}<span>{'☆'.repeat(3 - outcome.stars)}</span></p>
       <dl className="reward-grid"><div><dt>Vàng</dt><dd>+{outcome.gold}</dd></div><div><dt>XP</dt><dd>+{outcome.xp}</dd></div><div><dt>Lượt</dt><dd>{outcome.turns}</dd></div></dl>
+      {unlockedAchievements.length > 0 && <aside className="achievement-unlock-notice" data-testid="achievement-unlock-notice" aria-label="Thành tựu vừa mở">
+        <strong>Thành tựu vừa mở</strong>
+        <ul>{unlockedAchievements.map(({ id, name, reward, frame }) => <li key={id} data-frame-outcome={frame?.outcome}>
+          <span>{name}</span>
+          <span>+{reward.gold} vàng{frame && (frame.outcome === 'GRANTED'
+            ? ` · Khung ${frameNames[frame.frameId]}` : ` · +${frame.gold} vàng (đã có khung ${frameNames[frame.frameId]})`)}</span>
+        </li>)}</ul>
+      </aside>}
     </> : failure ? <><h2>Chưa nhận được kết quả</h2><p className="notice" role="alert">{failure}</p><button className="quiet" onClick={() => { setFailure(''); setAttempt((value) => value + 1); }}>Thử lại</button></> : <p role="status">Đang xác nhận kết quả…</p>}
     <button className="primary" type="button" data-testid="adventure-back" onClick={game.onBack}>Về bản đồ</button>
   </section>;
@@ -334,7 +344,9 @@ export function RaceView({ match, adventure, multiplayer, bot, journey }: {
   const dicePresentation = !inJourneyLobby && <DiceDrop scene={scene} pending={sending && !retrying ? pendingDie : null}
     name={scene ? name(byId(scene.roll.playerId)) : 'Bạn'}
     palette={scene ? appearances[scene.roll.playerId]?.dice : appearance.dice} playbackRate={playbackRate} />;
-  const themeId = regions && mapNumber === 2 && appearance.board?.id === 'board-classic' ? 'frost' : themeForBoard(appearance.board?.id);
+  const themeId = regions && mapNumber === 2 && appearance.board?.id === 'board-classic'
+    ? 'frost'
+    : themeForBoard(appearance.board?.id, adventure ? snapshot?.board.theme : undefined);
   const activeLength: RaceLength = snapshot?.board.id.endsWith('-expedition') ? 'expedition' : 'standard';
   const rewardLoader = multiplayer?.reward ?? bot?.reward;
   const replayRace = () => {

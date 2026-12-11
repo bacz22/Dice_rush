@@ -18,3 +18,10 @@ describe('authoritative ACK responses', () => {
     expect(isCommandAck(undefined)).toBe(false);
   });
 });
+
+it('describes a locked Adventure stage without assuming the previous stage is required', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'STAGE_LOCKED' }, { status: 403 }));
+  await expect(request('/api/v1/adventure/stages/stage-2/start', { method: 'POST' })).rejects.toMatchObject({
+    status: 403, code: 'STAGE_LOCKED', message: 'Bạn chưa đủ điều kiện để mở chặng này.',
+  });
+});

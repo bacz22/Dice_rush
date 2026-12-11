@@ -88,6 +88,10 @@
 .cosmetic-preview { display: grid; align-content: center; justify-items: center; gap: 12px; min-height: 220px; text-align: center; background: radial-gradient(ellipse at 50% 22%, #405844, #223326 66%); }
 .adventure-result .star-line, .adventure-result p, .adventure-result .reward-grid { margin: 0; }
 .adventure-result .reward-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.achievement-unlock-notice { display: grid; gap: 5px; padding: 8px; border: 1px solid #cab47769; border-radius: 8px; background: #292516; color: #ffe09d; }
+.achievement-unlock-notice ul { list-style: none; margin: 0; padding: 0; }
+.achievement-unlock-notice li { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 13px; }
+.achievement-unlock-notice li span:last-child { flex-shrink: 0; }
 .course-ice { border-color: #46666d; background: radial-gradient(ellipse at 50% 51%, #396576 4%, #243f4d 53%, #172931 95%); }
 .course-ice .course-legend .normal { background: #a4d0d2; }
 

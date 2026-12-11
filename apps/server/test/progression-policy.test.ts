@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseGameCommand } from '@dice-rush/shared-types';
-import { achievementProgress, questPeriod } from '../src/progression/policy';
+import { adventureAchievementFacts, questPeriod } from '../src/progression/policy';
 
 describe('progression rules', () => {
   it('allocates events at midnight to the new UTC quest period', () => {
@@ -21,19 +21,15 @@ describe('progression rules', () => {
     expect(parseGameCommand({ ...roll, automatic: true, diceType: 'DOUBLE' })).toMatchObject({ ok: false, code: 'INVALID_PAYLOAD' });
   });
 
-  it('measures distinct won stages, original best stars and only first-world stages', () => {
-    const stats = achievementProgress([
+  it('measures distinct won stages and best stars irrespective of the number of wins', () => {
+    const stats = adventureAchievementFacts([
       { stageId: 'meadow-1', wins: 8, bestStars: 3 },
       { stageId: 'meadow-2', wins: 2, bestStars: 2 },
       { stageId: 'cove-1', wins: 1, bestStars: 3 },
-    ], ['meadow-1', 'meadow-2', 'meadow-3']);
-    expect(stats).toMatchObject({
-      'first-finish': { progress: 1, target: 1 },
-      'three-star': { progress: 1, target: 1 },
-      'three-stages': { progress: 3, target: 3 },
-      'first-world': { progress: 2, target: 3 },
-      'ten-stages': { progress: 3, target: 10 },
-      'twelve-stars': { progress: 8, target: 12 },
+    ]);
+    expect(stats.wonStageIds).toEqual(new Set(['meadow-1', 'meadow-2', 'cove-1']));
+    expect(stats.values).toEqual({
+      ADVENTURE_DISTINCT_STAGES_WON: 3, ADVENTURE_ANY_STAGE_3_STARS: 1, ADVENTURE_TOTAL_BEST_STARS: 8,
     });
   });
 });

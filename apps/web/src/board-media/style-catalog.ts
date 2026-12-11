@@ -90,7 +90,8 @@ const has = (record: object, key: unknown): key is string => typeof key === 'str
 export function pawnShape(id?: string): PawnShape {
   return has(pawnSkins, id) ? pawnSkins[id as PawnSkinId].shape : 'classic';
 }
-export function themeForBoard(id?: string): ThemeId {
+export function themeForBoard(id?: string, stageTheme?: ThemeId): ThemeId {
+  if (has(boardThemes, stageTheme) && (id === undefined || id === 'board-classic')) return stageTheme;
   return has(boardSkinThemes, id) ? boardSkinThemes[id as keyof typeof boardSkinThemes] : 'forest';
 }
 

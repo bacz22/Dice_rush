@@ -24,12 +24,16 @@ model User {
   wallet       Wallet?
   ledger       WalletTransaction[]
   progress     AdventureProgress[]
+  stageUnlocks AdventureStageUnlock[]
   matches      AdventureMatch[]
   journey      AdventureJourney?
   quests       QuestProgress[]
   questEvents  QuestEvent[]
   achievements PlayerAchievement[]
+  playerStats PlayerStat[]
+  statEvents   PlayerStatEvent[]
   cosmetics    PlayerCosmetic[]
+  frames       PlayerFrame[]
   equipment    PlayerEquipment[]
   shopActions  ShopActionRecord[]
 
@@ -60,6 +64,8 @@ enum ProfileFrame {
   gold
   jade
   ice
+  champion
+  starlight
 }
 
 model PlayerProfileNameRequest {
@@ -133,11 +139,17 @@ model ShopActionRecord {
 }
 
 model AdventureWorld {
-  id          String           @id
-  title       String
-  description String
-  sortOrder   Int              @unique
-  stages      AdventureStage[]
+  id             String           @id
+  title          String
+  description    String
+  sortOrder      Int              @unique
+  /// Visual theme from typed content; null on rows written before content sync.
+  theme          String?
+  contentVersion Int              @default(1)
+  unlock         Json             @default("[]")
+  /// Retired worlds stay for history and are hidden from players.
+  enabled        Boolean          @default(true)
+  stages         AdventureStage[]
 
   @@map("adventure_worlds")
 }
@@ -158,7 +170,13 @@ model AdventureStage {
   firstWinXp           Int
   repeatWinGold        Int
   repeatWinXp          Int
+  /// Validated StageDefinition (without the reference board) written by content sync; null on legacy rows.
+  definition           Json?
+  contentVersion       Int                 @default(1)
+  /// Retired stages stay for progress and match history, hidden from lists and not startable.
+  enabled              Boolean             @default(true)
   progress             AdventureProgress[]
+  unlocks              AdventureStageUnlock[]
   matches              AdventureMatch[]
 
   @@unique([worldId, sortOrder])
@@ -178,6 +196,18 @@ model AdventureProgress {
   @@map("adventure_progress")
 }
 
+model AdventureStageUnlock {
+  playerId   String
+  stageId    String
+  user       User           @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  stage      AdventureStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  unlockedAt DateTime       @default(now())
+
+  @@id([playerId, stageId])
+  @@index([stageId])
+  @@map("adventure_stage_unlocks")
+}
+
 model AdventureMatch {
   id             String         @id @default(uuid())
   playerId       String
@@ -191,6 +221,10 @@ model AdventureMatch {
   receipts       Json
   result         Json?
   deadlineAt     DateTime?
+  /// Content and board versions the match started with; null for matches created before they were recorded.
+  stageVersion   Int?
+  mapVersion     Int?
+  mapSeed        BigInt?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -233,14 +267,37 @@ model QuestEvent {
 }
 
 model PlayerAchievement {
-  playerId      String
-  achievementId String
-  user          User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  unlockedAt    DateTime
-  rewardedAt    DateTime
+  playerId          String
+  achievementId     String
+  user              User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  unlockedAt        DateTime
+  rewardedAt        DateTime
+  definitionVersion Int      @default(1)
+  reward            Json?
 
   @@id([playerId, achievementId])
   @@map("player_achievements")
+}
+
+model PlayerStat {
+  playerId String
+  metric   String
+  value    Int      @default(0)
+  updatedAt DateTime @updatedAt
+  user     User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, metric])
+  @@map("player_statistics")
+}
+
+model PlayerStatEvent {
+  playerId String
+  metric   String
+  eventKey String
+  user     User   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, metric, eventKey])
+  @@map("player_stat_events")
 }
 
 model PlayerCosmetic {
@@ -250,6 +307,19 @@ model PlayerCosmetic {
 
   @@id([playerId, cosmeticId])
   @@map("player_cosmetics")
+}
+
+/// Owned achievement-only frames (D17 Q10). Default frames are implicitly owned and never stored.
+model PlayerFrame {
+  playerId    String
+  frameId     ProfileFrame
+  user        User         @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  source      String
+  referenceId String
+  acquiredAt  DateTime
+
+  @@id([playerId, frameId])
+  @@map("player_frames")
 }
 
 model PlayerEquipment {

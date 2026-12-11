@@ -1,7 +1,8 @@
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { PROFILE_NAME_CHANGE_COST, PROFILE_XP_PER_LEVEL, profileAvatarIds, profileFrameIds,
-  type ProfileAvatarId, type ProfileFrameId, type ProfileUpdate } from '@dice-rush/shared-types';
-import { errorMessage, newRequestId, RequestError } from '../api';
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { PROFILE_NAME_CHANGE_COST, PROFILE_XP_PER_LEVEL, defaultProfileFrameIds, profileAvatarIds,
+  type ProfileAvatarId, type ProfileFrameId, type ProfileFrameOption, type ProfileUpdate } from '@dice-rush/shared-types';
+import { errorMessage, newRequestId, RequestError, type Requester } from '../api';
+import { frameNames } from './frame-names';
 import { PawnPortrait } from '../board-media/PawnPortrait';
 import { pawnSkins } from '../board-media/style-catalog';
 import { HubDialog } from './HubDialog';
@@ -22,9 +23,8 @@ const avatars = {
   mage: { label: 'Pháp sư sao chổi', paint: pawnSkins['pawn-comet'] },
 } satisfies Record<ProfileAvatarId, { label: string; paint: typeof pawnSkins[keyof typeof pawnSkins] | null }>;
 
-const frameNames: Record<ProfileFrameId, string> = {
-  plain: 'Cổ điển', gold: 'Hoàng kim', jade: 'Ngọc bích', ice: 'Băng tuyết',
-};
+// Until the server answers, show the always-owned frames so the tab is never empty.
+const defaultFrameOptions: ProfileFrameOption[] = defaultProfileFrameIds.map((id) => ({ id, owned: true, unlock: null }));
 
 function ProfilePortrait({ name, avatar, frame, compact = false }: {
   name: string; avatar: ProfileAvatarId; frame: ProfileFrameId; compact?: boolean;
@@ -46,27 +46,44 @@ export function ProfileButton({ profile, buttonRef, open, onOpen }: {
   </button>;
 }
 
-function ProfileChoice({ children, label, selected, busy, onSelect }: {
-  children: ReactNode; label: string; selected: boolean; busy: boolean; onSelect: () => void;
+function ProfileChoice({ children, label, selected, busy, onSelect, lockedHint }: {
+  children: ReactNode; label: string; selected: boolean; busy: boolean; onSelect: () => void; lockedHint?: string;
 }) {
-  return <button type="button" className="profile-choice" aria-pressed={selected} aria-label={label}
-    disabled={busy} onClick={onSelect}>
+  const locked = lockedHint !== undefined;
+  return <button type="button" className="profile-choice" aria-pressed={selected}
+    aria-label={locked ? `${label}, đang khóa. ${lockedHint}` : label} data-locked={locked || undefined}
+    disabled={busy || locked} onClick={onSelect}>
     {children}
     <strong>{label}</strong>
-    <span className="profile-choice-state" aria-hidden="true">{selected ? 'Đang dùng' : null}</span>
+    <span className="profile-choice-state" aria-hidden="true">{selected ? 'Đang dùng' : locked ? lockedHint : null}</span>
   </button>;
+}
+
+function useFrameOptions(request: Requester | undefined, open: boolean) {
+  const [frames, setFrames] = useState(defaultFrameOptions);
+  useEffect(() => {
+    if (!request || !open) return;
+    const controller = new AbortController();
+    request<{ frames: ProfileFrameOption[] }>('/api/v1/players/me/frames', { signal: controller.signal })
+      .then(({ frames: loaded }) => { if (!controller.signal.aborted) setFrames(loaded); }, () => undefined);
+    return () => controller.abort();
+  }, [request, open]);
+  return frames;
 }
 
 function profileError(error: unknown) {
   if (error instanceof RequestError && error.code === 'INSUFFICIENT_GOLD') return `Bạn cần ${PROFILE_NAME_CHANGE_COST} vàng để đổi tên hiển thị.`;
+  if (error instanceof RequestError && error.code === 'FRAME_NOT_OWNED') return 'Bạn chưa mở khóa khung viền này.';
   return errorMessage(error);
 }
 
 type Rename = Extract<ProfileUpdate, { displayName: string }>;
 
-export function ProfileDialog({ profile, gold, reloadWallet, saving, save, logout, onClose }: {
+export function ProfileDialog({ profile, gold, reloadWallet, saving, save, logout, onClose, request }: {
   profile: Profile; gold?: number; reloadWallet?: () => void; saving: boolean;
   save: (update: ProfileUpdate) => Promise<Profile>; logout: () => Promise<void>; onClose: () => void;
+  /** Loads frame ownership; without it only the free frames are offered. */
+  request?: Requester;
 }) {
   const id = useId();
   const [tab, setTab] = useState<ProfileTab>('account');
@@ -78,6 +95,7 @@ export function ProfileDialog({ profile, gold, reloadWallet, saving, save, logou
   const displayName = name.normalize('NFC').trim();
   const levelXp = profile.xp % PROFILE_XP_PER_LEVEL;
   const busy = saving || working;
+  const frames = useFrameOptions(request, tab === 'frame');
 
   function selectTab(next: ProfileTab) {
     setTab(next);
@@ -162,9 +180,10 @@ export function ProfileDialog({ profile, gold, reloadWallet, saving, save, logou
     </section>
     <section role="tabpanel" id={`${id}-frame-panel`} aria-labelledby={`${id}-frame-tab`} hidden={tab !== 'frame'} className="profile-tab-panel">
       <div className="profile-choices">
-        {profileFrameIds.map((frameId) => <ProfileChoice key={frameId} label={frameNames[frameId]}
-          selected={profile.frameId === frameId} busy={busy} onSelect={() => {
-            if (profile.frameId !== frameId) void updateProfile({ frameId });
+        {frames.map(({ id: frameId, owned, unlock }) => <ProfileChoice key={frameId} label={frameNames[frameId]}
+          selected={profile.frameId === frameId} busy={busy}
+          lockedHint={owned ? undefined : unlock ? `Đạt "${unlock.name}"` : 'Chưa mở khóa'} onSelect={() => {
+            if (owned && profile.frameId !== frameId) void updateProfile({ frameId });
           }}>
           <ProfilePortrait name={profile.displayName} avatar={profile.avatarId} frame={frameId} />
         </ProfileChoice>)}

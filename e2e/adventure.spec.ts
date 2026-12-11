@@ -154,7 +154,7 @@ test('rolls on the same journey board shown in the lobby and restores its positi
   await expect(course).toHaveAttribute('data-board-size', '28');
   await expect(course.locator('canvas')).toHaveCount(1);
   await expect(page.getByTestId('journey-result')).toContainText('Hoàn thành hai map');
-  await expect(page.getByTestId('wallet-gold')).toHaveAttribute('data-value', '70');
+  await expect(page.getByTestId('wallet-gold')).toHaveAttribute('data-value', '120');
   expect(separateStarts).toEqual([]);
   await page.reload();
   const journeyResult = page.getByTestId('journey-result');
@@ -431,6 +431,9 @@ test('legacy campaign stages can still resume and keep prior progression rules',
   await expect(result).toHaveAttribute('data-stars', /^[1-3]$/);
   await expect(result).toHaveAttribute('data-gold', '30');
   await expect(result).toHaveAttribute('data-xp', '20');
+  const achievementNotice = result.getByTestId('achievement-unlock-notice');
+  await expect(achievementNotice).toContainText('Về đích lần đầu');
+  await expect(achievementNotice).toContainText('+50 vàng');
   const earnedStars = await result.getAttribute('data-stars');
   await page.getByTestId('adventure-back').click();
   await page.goto('/adventure?view=map');

@@ -24,6 +24,16 @@ describe('MVP telemetry', () => {
     expect(JSON.parse(record)).toEqual({ event: 'match.command.rejected', roomId, matchId, code: 'INVALID_PAYLOAD' });
   });
 
+  it('keys achievement telemetry by player and achievement, independent of retries or versions', () => {
+    const input = { name: 'ACHIEVEMENT_UNLOCKED' as const, playerId, achievementId: 'first-finish', definitionVersion: 1 };
+    expect(telemetryRecord(input)).toMatchObject({ name: input.name, playerId,
+      data: { achievementId: 'first-finish', definitionVersion: 1 },
+    });
+    expect(telemetryRecord(input).dedupeKey).toBe(telemetryRecord({ ...input, definitionVersion: 2 }).dedupeKey);
+    expect(telemetryRecord(input).dedupeKey).not.toBe(telemetryRecord({ ...input, achievementId: 'three-star' }).dedupeKey);
+    expect(() => telemetryRecord({ ...input, achievementId: 'person@example.test' })).toThrow();
+  });
+
   it('reports distinct matches, failures and completed UTC retention cohorts', () => {
     const events = [
       { name: 'USER_REGISTERED', playerId, occurredAt: date('2026-10-01') },

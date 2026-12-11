@@ -125,10 +125,13 @@ describe.skipIf(!dbUrl)('Adventure journey on PostgreSQL', () => {
       expect((await service.open(player)).snapshot).toEqual(state);
       expect(await service.command(player, id, packets[successful])).toEqual(accepted[successful]);
       expect(await db.playerProfile.findUnique({ where: { playerId: player.id } })).toMatchObject({ xp: 50 });
-      expect(await balance()).toMatchObject({ gold: 70, energy: 10 });
+      expect(await balance()).toMatchObject({ gold: 120, energy: 10 });
       expect(await db.walletTransaction.count({ where: { playerId: player.id, reason: 'JOURNEY_MAP_WIN' } })).toBe(2);
       expect(await db.adventureProgress.count({ where: { playerId: player.id } })).toBe(0);
-      expect(await db.playerAchievement.count({ where: { playerId: player.id } })).toBe(0);
+      expect(await db.playerAchievement.findMany({ where: { playerId: player.id }, select: { achievementId: true } }))
+        .toEqual([{ achievementId: 'journey-completed' }]);
+      expect(await db.walletTransaction.count({ where: { playerId: player.id, reason: 'ACHIEVEMENT', referenceId: 'journey-completed' } }))
+        .toBe(1);
       expect(await questEvents('roll-20')).toBe(manualRolls);
       expect(await questEvents('weekly-roll-60')).toBe(manualRolls);
       expect(await questEvents('win-2')).toBe(1);

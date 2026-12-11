@@ -21,7 +21,24 @@ Khởi động Docker Desktop hoặc Docker Engine. Sao chép `.env.example` th�
 ```sh
 docker compose up -d --wait postgres redis
 pnpm db:migrate
+pnpm content:sync
 ```
+
+`pnpm content:sync` ghi world và stage Adventure từ `packages/game-config/src/adventure.ts` vào DB. Lệnh kiểm tra nội dung trước khi ghi, chạy nhiều lần không đổi gì thêm. Stage bị bỏ khỏi cấu hình được ẩn bằng `enabled = false`, không bị xóa. `pnpm content:check` chỉ kiểm tra nội dung, không cần DB.
+
+Khi đổi thứ tự world hoặc stage, sửa `sortOrder` và giữ nguyên `id` đã phát hành để tiến trình và lịch sử trận tiếp tục trỏ đến đúng stage.
+
+Stage procedural có thể đặt `theme` và `length` riêng trong `layout`. Stage authored khai báo board cùng các `TILE_SLOTS` tùy chọn trong `layout.variation`. Tăng `board.version` khi sửa bàn authored hoặc các quy tắc biến thể của bàn.
+
+Điều kiện `unlock` của màn và world dùng `STAGE_WON` theo ID màn hoặc `TOTAL_STARS_AT_LEAST` theo tổng sao tốt nhất từng màn, kể cả sao đã đạt ở màn retire. Người chơi cần đạt mọi điều kiện áp dụng. Stage không khai báo `unlock` dùng màn còn bật gần nhất phía trước. `unlock: []` mở màn khi đã đủ điều kiện của world. Chiến dịch có stage đang bật cần ít nhất một màn mà tài khoản mới có thể vào ngay.
+
+Khi nâng cấp từ luật mở khóa D07, chạy migration sau khi API cũ đã ngừng cập nhật tiến trình Adventure. Đưa server hỗ trợ D17 vào hoạt động trước khi đồng bộ cấu hình mở khóa mới. Migration ghi nhận quyền hiện có theo D07. Mỗi lần đồng bộ tiếp theo lưu quyền đủ điều kiện trước khi áp dụng cấu hình mới.
+
+Khi nâng phiên bản bộ sinh bản đồ, triển khai server và đồng bộ nội dung trong cùng đợt. Mỗi bản server chỉ tạo trận mới với phiên bản bộ sinh đi kèm.
+
+Chạy `pnpm achievements:backfill` sau migration, `pnpm content:sync` và khi mọi server đã chạy bản hỗ trợ D17. Lệnh cấp các mốc còn thiếu từ tiến trình, quyền sở hữu và lịch sử trận đã lưu. Server cũng kiểm tra lịch sử ở sự kiện tiến trình kế tiếp nếu tài khoản chưa được xử lý. Có thể chạy lại lệnh sau khi gián đoạn. Hai luồng dùng cùng khóa sự kiện để chỉ tính mỗi sự kiện một lần và giữ nguyên phần thưởng đã cấp.
+
+Competitor tính trận multiplayer thắng khi người chơi đã có ít nhất một lượt tung tay hợp lệ. Strategist tính các lượt dùng Skill Dice trong những chế độ lưu trận, gồm Adventure, Journey và multiplayer.
 
 Truy cập `/api/health` trên cổng 3000 để kiểm tra server hoặc `/api/health/ready` để kiểm tra PostgreSQL và Redis. Nếu một dịch vụ hạ tầng dừng, endpoint readiness báo lỗi còn liveness vẫn có thể hoạt động.
 
@@ -42,6 +59,7 @@ Adventure có năm stage ở Thung lũng Xanh và năm stage ở Vương quốc 
 
 ```sh
 pnpm typecheck
+pnpm content:check
 pnpm test
 pnpm build
 pnpm exec playwright install chromium
@@ -58,6 +76,7 @@ $diceRushPreviousDatabase = $env:DATABASE_URL
 try {
   $env:DATABASE_URL = $env:DICE_RUSH_TEST_DATABASE_URL
   pnpm db:migrate
+  pnpm content:sync
 } finally {
   $env:DATABASE_URL = $diceRushPreviousDatabase
 }
@@ -75,5 +94,5 @@ Giữ Exact Finish cho Vertical Slice vì phần lớn trận vẫn kết thúc 
 
 ## Tài liệu
 
-- [Quyết định thiết kế D01–D16](docs/dice-rush-design-decisions.md)
+- [Quyết định thiết kế D01–D17](docs/dice-rush-design-decisions.md)
 - [Backlog triển khai](docs/superpowers/plans/2026-12-04-dice-rush-implementation.md)

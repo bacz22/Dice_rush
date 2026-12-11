@@ -3,10 +3,12 @@ import { ConflictException, Inject, Injectable, UnauthorizedException } from '@n
 import { PROFILE_NAME_CHANGE_COST, PROFILE_XP_PER_LEVEL, type Profile } from '@dice-rush/shared-types';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { DB, withPlayerLock } from '../database';
+import { lockAdventureContentForRead } from '../adventure/adventure-content-lock';
 import { initializeInventory } from '../progression/inventory.service';
 import { recordTelemetry } from '../telemetry/telemetry';
 import { changeGold } from '../wallet/wallet.service';
 import { hashPassword, newToken, normalizeDisplayName, normalizeEmail, tokenHash, validatePassword, verifyPassword } from './credentials';
+import { assertProfileFrameOwned, listProfileFrames } from './profile-frames';
 import { parseProfileUpdate } from './profile-update';
 
 const accessLifetime = 15 * 60_000;
@@ -52,6 +54,7 @@ export class AuthService {
     const passwordHash = await hashPassword(validatePassword(input?.password));
     try {
       const user = await this.db.$transaction(async (tx) => {
+        await lockAdventureContentForRead(tx);
         const user = await tx.user.create({
           data: { email, passwordHash, profile: { create: { displayName } } }, select: selectProfile,
         });
@@ -134,9 +137,16 @@ export class AuthService {
     const { id, email } = await this.requirePlayer(authorization);
     const update = parseProfileUpdate(input);
     if ('displayName' in update) return this.updateDisplayName(id, email, update.displayName, update.requestId);
+    // Frames are never revoked, so an ownership check before the update cannot be invalidated by a race.
+    if ('frameId' in update) await assertProfileFrameOwned(this.db, id, update.frameId);
 
     const profile = await this.db.playerProfile.update({ where: { playerId: id }, data: update, select: selectPlayerProfile });
     return publicProfile({ id, email, profile });
+  }
+
+  async listFrames(authorization: string | undefined) {
+    const { id } = await this.requirePlayer(authorization);
+    return { frames: await listProfileFrames(this.db, id) };
   }
 
   private updateDisplayName(playerId: string, email: string, displayName: string, requestId: string): Promise<Profile> {

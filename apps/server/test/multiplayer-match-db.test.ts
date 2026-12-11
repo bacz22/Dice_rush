@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { createDemoBoard } from '@dice-rush/game-config';
-import type { GameCommand, GameSnapshot } from '@dice-rush/shared-types';
+import type { Board, GameCommand, GameSnapshot } from '@dice-rush/shared-types';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { MultiplayerMatchService, lockMultiplayerRoom } from '../src/multiplayer/match/multiplayer-match.service';
 
@@ -10,6 +10,7 @@ const database = process.env.DICE_RUSH_TEST_DATABASE_URL;
 describe.skipIf(!database)('Multiplayer match with PostgreSQL row locks', () => {
   let db: PrismaClient;
   const rooms: string[] = [];
+  const accounts: string[] = [];
   const epoch = new Date('2031-01-02T12:00:00Z');
 
   beforeAll(async () => {
@@ -21,16 +22,20 @@ describe.skipIf(!database)('Multiplayer match with PostgreSQL row locks', () => 
     const created = rooms.splice(0);
     await db.telemetryEvent.deleteMany({ where: { roomId: { in: created } } });
     await db.multiplayerRoom.deleteMany({ where: { id: { in: created } } });
+    await db.user.deleteMany({ where: { id: { in: accounts.splice(0) } } });
   });
 
   afterAll(async () => db?.$disconnect());
 
-  async function setup(size = 2, rollWindowMs = 1000, proceduralSeed?: number) {
+  async function setup(size = 2, rollWindowMs = 1000, proceduralSeed?: number, board?: Board) {
     let time = epoch.getTime();
     const playerIds = Array.from({ length: size }, () => randomUUID());
+    accounts.push(...playerIds);
+    await db.user.createMany({ data: playerIds.map((id) => ({ id, email: `${id}@multiplayer-match.test`, passwordHash: 'test' })) });
     function service() {
       return new MultiplayerMatchService(db, { now: () => new Date(time), random: () => 0,
-        createSeed: () => proceduralSeed ?? 42, ...(proceduralSeed === undefined ? { createBoard: createDemoBoard } : {}),
+        createSeed: () => proceduralSeed ?? 42,
+        ...(board ? { createBoard: () => board } : proceduralSeed === undefined ? { createBoard: createDemoBoard } : {}),
         sweepIntervalMs: 0, rollWindowMs, botDelayMs: 100 });
     }
     const matchService = service();
@@ -89,6 +94,9 @@ describe.skipIf(!database)('Multiplayer match with PostgreSQL row locks', () => 
       service().command(first, match.id, roll(next))]);
     expect(contenders.filter(({ ack }) => ack.ok)).toHaveLength(1);
     expect(contenders.flatMap(({ batches }) => batches)).toHaveLength(1);
+    const skill = await db.playerStatEvent.findMany({ where: { playerId: { in: [first, opponent] }, metric: 'SKILL_DICE_USED' },
+      select: { playerId: true, eventKey: true } });
+    expect(skill).toEqual([{ playerId: first, eventKey: `${match.id}:${command.requestId}` }]);
   });
 
   it('applies the automatic roll only once at the exact deadline', async () => {
@@ -100,6 +108,7 @@ describe.skipIf(!database)('Multiplayer match with PostgreSQL row locks', () => 
     expect(late.batches[0].events).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'DICE_ROLLED', diceType: 'NORMAL' })]));
     await Promise.all([service().processDeadlines(), service().processDeadlines()]);
     expect(await service().getSnapshot(first, match.id)).toMatchObject({ version: 2, state: { players: [{ shieldUses: 1 }, { shieldUses: 1 }] } });
+    expect(await db.playerStatEvent.count({ where: { playerId: first, metric: 'SKILL_DICE_USED' } })).toBe(0);
   });
 
   it('restores an eligible human before the deadline and permanently replaces an expired slot', async () => {
@@ -136,5 +145,51 @@ describe.skipIf(!database)('Multiplayer match with PostgreSQL row locks', () => 
     const result = await service().abandon(opponent, match.id);
     expect(result.snapshot.state.phase).toBe('ABANDONED');
     expect((await service().abandon(opponent, match.id)).batches).toHaveLength(0);
+    expect(await db.playerStatEvent.count({ where: { eventKey: match.id, metric: 'MULTIPLAYER_WINS' } })).toBe(0);
+  });
+
+  it('does not credit a human account when its takeover bot wins a finished match', async () => {
+    const base = createDemoBoard(42);
+    const board = { ...base, finishNodeId: 'n1', nodes: base.nodes.slice(0, 2), edges: base.edges.slice(0, 1) };
+    const { match, playerIds: [first], service, elapse } = await setup(2, 60_000, undefined, board);
+    await service().abandon(first, match.id);
+    elapse(100);
+    await service().processDeadlines();
+    const finished = await service().getSnapshot(first, match.id);
+    expect(finished.state).toMatchObject({
+      phase: 'FINISHED', players: [{ isBot: true }, { isBot: false }], result: { winnerId: match.snapshot.state.players[0].id },
+    });
+    expect(await db.playerStatEvent.count({ where: { eventKey: match.id, metric: 'MULTIPLAYER_WINS' } })).toBe(0);
+  });
+
+  it.each(['deadline', 'automatic command'])('does not credit an automatic win without participation (%s)', async (origin) => {
+    const base = createDemoBoard(42);
+    const board = { ...base, finishNodeId: 'n1', nodes: base.nodes.slice(0, 2), edges: base.edges.slice(0, 1) };
+    const { match, playerIds: [first], service, elapse } = await setup(2, 1_000, undefined, board);
+    if (origin === 'deadline') {
+      elapse(1_000);
+      await service().processDeadlines();
+    } else {
+      const ack = await service().command(first, match.id, { ...roll(match.snapshot), automatic: true });
+      expect(ack.ack.ok).toBe(true);
+    }
+    const finished = await service().getSnapshot(first, match.id);
+    expect(finished.state).toMatchObject({
+      phase: 'FINISHED', players: [{ isBot: false }, { isBot: false }], result: { winnerId: match.snapshot.state.players[0].id },
+    });
+    expect(await db.playerStatEvent.count({ where: { eventKey: match.id, metric: 'MULTIPLAYER_WINS' } })).toBe(0);
+  });
+
+  it('credits an automatic finish when the winning player made an earlier manual roll', async () => {
+    const base = createDemoBoard(42);
+    const board = { ...base, finishNodeId: 'n2', nodes: base.nodes.slice(0, 3), edges: base.edges.slice(0, 2) };
+    const { match, playerIds: [first], service, elapse } = await setup(2, 1_000, undefined, board);
+    expect((await service().command(first, match.id, roll(match.snapshot))).ack.ok).toBe(true);
+    elapse(2_000);
+    await service().processDeadlines();
+    const finished = await service().getSnapshot(first, match.id);
+    expect(finished.state).toMatchObject({ phase: 'FINISHED', result: { winnerId: match.snapshot.state.players[0].id } });
+    expect(await db.playerStatEvent.findMany({ where: { eventKey: match.id, metric: 'MULTIPLAYER_WINS' },
+      select: { playerId: true } })).toEqual([{ playerId: first }]);
   });
 });

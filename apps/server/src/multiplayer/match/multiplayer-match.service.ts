@@ -7,8 +7,10 @@ import {
 } from '@dice-rush/game-rules';
 import { createProceduralRaceBoard } from '@dice-rush/game-config';
 import { parseGameCommand, type Board, type CommandErrorCode, type GameEventBatch, type GameSnapshot } from '@dice-rush/shared-types';
-import { DB } from '../../database';
+import { DB, lockPlayer } from '../../database';
 import type { CosmeticLoadout } from '@dice-rush/shared-types';
+import { hasManualMultiplayerRoll } from '../../progression/achievement-history';
+import { reconcileAchievements, recordAchievementMetric } from '../../progression/achievements';
 import { defaultEquipment, getEquipped } from '../../progression/inventory.service';
 import { MULTIPLAYER_RACE_REWARD, raceGold, recentlyRolled } from '../../progression/race-gold';
 import { changeGold } from '../../wallet/wallet.service';
@@ -34,6 +36,7 @@ type Tx = Prisma.TransactionClient;
 type StartMember = Pick<MultiplayerMember, 'id' | 'playerId' | 'displayName' | 'slot' | 'isBot' | 'active' | 'connected' | 'disconnectUntil'>;
 type Saved = { match: SerializedMatch; botActionAt: number | null; cosmeticsByPlayer?: Record<string, CosmeticLoadout> };
 type Receipt = { memberId: string; requestId: string; fingerprint: string; version: number; rollTurn?: number };
+type SkillUse = { playerId: string; requestId: string };
 type Runtime = { row: MultiplayerMatch; match: Match; members: MultiplayerMember[]; botActionAt: number | null; cosmeticsByPlayer?: Saved['cosmeticsByPlayer']; batches: GameEventBatch[] };
 export type MultiplayerCommandAck = { ok: true; requestId: string; version: number }
   | { ok: false; requestId: string | null; version: number; code: CommandErrorCode };
@@ -141,8 +144,10 @@ export class MultiplayerMatchService implements OnModuleInit, OnModuleDestroy {
       runtime.batches.push(...outcome.batches);
       runtime.botActionAt = this.nextBotTime(runtime.match, receivedAt.getTime());
       const ack: MultiplayerCommandAck = { ok: true, requestId: command.requestId, version: version() };
+      const skillUse = command.type === 'ROLL_DICE' && !command.automatic && command.diceType !== 'NORMAL'
+        ? { playerId, requestId: command.requestId } : undefined;
       await this.persist(tx, runtime, [...receipts, { memberId: member.id, fingerprint, requestId: command.requestId, version: ack.version,
-        ...(command.type === 'ROLL_DICE' ? { rollTurn: command.turnNumber } : {}) }]);
+        ...(command.type === 'ROLL_DICE' ? { rollTurn: command.turnNumber } : {}) }], skillUse);
       return respond(ack);
     });
     await this.publish(matchId, result.batches);
@@ -330,7 +335,7 @@ export class MultiplayerMatchService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async persist(tx: Tx, runtime: Runtime, receipts?: Receipt[]) {
+  private async persist(tx: Tx, runtime: Runtime, receipts?: Receipt[], skillUse?: SkillUse) {
     const { match, row } = runtime;
     const { state } = match.progress;
     const status = state.phase === 'ABANDONED' ? 'ABANDONED' : state.phase === 'FINISHED' ? 'FINISHED' : 'ACTIVE';
@@ -341,7 +346,11 @@ export class MultiplayerMatchService implements OnModuleInit, OnModuleDestroy {
       ...(status !== 'ACTIVE' ? { result: json({ status, ...(state.result ?? {}) }) } : {}),
     } });
     if (status === 'FINISHED' && row.status === 'ACTIVE') {
-      await this.awardGold(tx, runtime, receipts ?? row.receipts as unknown as Receipt[]);
+      await this.settleFinish(tx, runtime, receipts ?? row.receipts as unknown as Receipt[], skillUse);
+    } else if (skillUse) {
+      await lockPlayer(tx, skillUse.playerId);
+      await recordAchievementMetric(tx, skillUse.playerId, 'SKILL_DICE_USED', `${row.id}:${skillUse.requestId}`);
+      await reconcileAchievements(tx, skillUse.playerId, this.now());
     }
     if (status !== 'ACTIVE') {
       await recordTelemetry(tx, { name: status === 'FINISHED' ? 'MATCH_COMPLETED' : 'MATCH_ABANDONED',
@@ -353,20 +362,30 @@ export class MultiplayerMatchService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async awardGold(tx: Tx, runtime: Runtime, receipts: readonly Receipt[]) {
+  private async settleFinish(tx: Tx, runtime: Runtime, receipts: readonly Receipt[], skillUse?: SkillUse) {
     const { state } = runtime.match.progress;
     const recent = new Map<string, number>();
     for (const { memberId, rollTurn } of receipts) {
       if (rollTurn !== undefined) recent.set(memberId, Math.max(rollTurn, recent.get(memberId) ?? 0));
     }
-    // Shared lock order makes multiple results and concurrent shop requests safe.
+    // Gold, winning and a skill that finished the race take the same sorted player locks.
     const humans = runtime.members.filter((member) => member.active && !member.isBot && member.playerId)
       .sort((a, b) => a.playerId!.localeCompare(b.playerId!));
+    const now = this.now();
     for (const member of humans) {
       const pawn = state.players.find(({ id }) => id === member.id);
       const gold = raceGold('multiplayer', state.result?.winnerId === member.id, pawn?.runCoins ?? 0,
         recentlyRolled(recent.get(member.id), state.turnNumber, state.players.length));
-      if (gold) await changeGold(tx, member.playerId!, gold, MULTIPLAYER_RACE_REWARD, runtime.row.id);
+      const playerId = member.playerId!;
+      const winner = pawn?.isBot === false && state.result?.winnerId === member.id
+        && hasManualMultiplayerRoll(receipts, runtime.row.id, runtime.row.roomId, member.id);
+      const skill = skillUse?.playerId === playerId ? skillUse : undefined;
+      if (!gold && !winner && !skill) continue;
+      await lockPlayer(tx, playerId);
+      if (gold) await changeGold(tx, playerId, gold, MULTIPLAYER_RACE_REWARD, runtime.row.id, now);
+      if (winner) await recordAchievementMetric(tx, playerId, 'MULTIPLAYER_WINS', runtime.row.id);
+      if (skill) await recordAchievementMetric(tx, playerId, 'SKILL_DICE_USED', `${runtime.row.id}:${skill.requestId}`);
+      if (winner || skill) await reconcileAchievements(tx, playerId, now);
     }
   }
 

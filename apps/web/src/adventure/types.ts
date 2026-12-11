@@ -1,4 +1,4 @@
-import type { GameSnapshot, Profile } from '@dice-rush/shared-types';
+import type { AchievementFrameGrant, AchievementReward, AchievementUnlock, GameSnapshot, Profile } from '@dice-rush/shared-types';
 export type { Profile } from '@dice-rush/shared-types';
 
 export type AuthSession = { accessToken: string; profile: Profile };
@@ -29,6 +29,7 @@ export type AdventureJourneySession = { snapshot: GameSnapshot; cosmetics: Equip
 export type AdventureOutcome = {
   matchId: string; stageId: string; status: 'WON' | 'LOST' | 'ABANDONED';
   stars: number; turns: number; runCoins: number; gold: number; xp: number; firstWin: boolean;
+  unlockedAchievements?: AchievementUnlock[];
 };
 export type Quest = {
   id: string; name: string; description: string; target: number; progress: number; rewardGold: number;
@@ -36,7 +37,11 @@ export type Quest = {
 };
 export type QuestList = { periodId: string; resetAt: string | number; quests: Quest[] };
 export type QuestCycle = 'daily' | 'weekly';
+export type AchievementTier = 'BRONZE' | 'SILVER' | 'GOLD' | 'DIAMOND';
 export type Achievement = {
   id: string; name: string; description: string; target: number; progress: number; rewardGold: number;
   unlockedAt: string | number | null; rewardedAt: string | number | null;
+  /** Null for a locked hidden achievement. `rewardGold` includes any duplicate-frame conversion. */
+  reward?: (AchievementReward & { frame?: AchievementFrameGrant }) | null;
+  groupId?: string; tier?: AchievementTier; hidden?: boolean;
 };

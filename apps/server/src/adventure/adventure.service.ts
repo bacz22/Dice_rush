@@ -4,18 +4,21 @@ import {
 } from '@nestjs/common';
 import type { AdventureMatch, AdventureStage, Prisma, PrismaClient } from '@prisma/client';
 import { randomInt, randomUUID } from 'node:crypto';
-import { createProceduralRaceBoard } from '@dice-rush/game-config';
+import { createStageBoard, layoutMapVersion, legacyStageLayout, type StageLayout, type StoredStageDefinition } from '@dice-rush/game-config/adventure';
 import { abandonMatch, advanceMatch, createMatch, executeCommand, getSnapshot, restoreMatch, serializeMatch } from '@dice-rush/game-rules';
 import type { Match, SerializedMatch } from '@dice-rush/game-rules';
 import { parseGameCommand } from '@dice-rush/shared-types';
-import type { Board, CommandErrorCode, GameEventBatch } from '@dice-rush/shared-types';
-import { DB, withPlayerLock } from '../database';
+import type { AchievementUnlock, Board, CommandErrorCode, GameEventBatch } from '@dice-rush/shared-types';
+import { DB } from '../database';
+import { reconcileAchievements, recordAchievementMetric } from '../progression/achievements';
 import { InventoryService } from '../progression/inventory.service';
 import { ProgressionService } from '../progression/progression.service';
 import { changeGold, spendEnergy } from '../wallet/wallet.service';
 import { raceGold, recentlyRolled } from '../progression/race-gold';
 import { recordTelemetry } from '../telemetry/telemetry';
-import { calculateStageOutcome, isStageUnlocked, updatedBest } from './adventure-domain';
+import { grantNewAdventureAccess, readAdventureAccess, rulesFromAdventureRows } from './adventure-access';
+import { lockAdventureContentForRead, withAdventurePlayerLock } from './adventure-content-lock';
+import { calculateStageOutcome, updatedBest } from './adventure-domain';
 import type { OutcomeStatus, Progress } from './adventure-domain';
 
 export const ADVENTURE_OPTIONS = Symbol('ADVENTURE_OPTIONS');
@@ -31,15 +34,18 @@ export type AdventureOptions = {
 };
 
 type Actor = { id: string; displayName: string };
-type Stage = Omit<AdventureStage, 'board'> & { board: Board };
+type StageRow = Omit<AdventureStage, 'board' | 'definition'> & { board: Board; definition: StoredStageDefinition | null };
+/** Stage snapshot stored with a match and sent to clients: the row without its internal definition. */
+type Stage = Omit<StageRow, 'definition'>;
 type Cosmetics = { pawn: string; dice: string; board: string };
-type PersistedGame = { match: SerializedMatch; stage: Stage; cosmetics: Cosmetics };
+type PersistedGame = { match: SerializedMatch; stage: Stage; cosmetics: Cosmetics; achievementUnlocks?: AchievementUnlock[] };
 type Receipt = { requestId: string; fingerprint: string; version: number; rollTurn?: number };
 type Tx = Prisma.TransactionClient;
 
 export type AdventureResult = {
   matchId: string; stageId: string; status: OutcomeStatus; stars: number;
   turns: number; runCoins: number; gold: number; xp: number; firstWin: boolean;
+  unlockedAchievements: AchievementUnlock[];
 };
 
 const BATCH_LIMIT = 64;
@@ -50,18 +56,35 @@ function json(value: object): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }
 
-function stageDto(stage: Stage, progress: Progress | null, unlocked: boolean) {
+/** Layout the server builds boards from; rows that predate content sync fall back to the world-based generator. */
+function stageLayout(stage: Pick<StageRow, 'definition' | 'worldId'>): StageLayout {
+  return stage.definition?.layout ?? legacyStageLayout(stage.worldId);
+}
+
+/** `mapVersion` is the version of the board the player gets: the match board when known, otherwise the layout's version. */
+function stageDto(stage: Stage, progress: Progress | null, unlocked: boolean, mapVersion = stage.mapVersion) {
   const { board, ...record } = stage;
-  return { ...record, mapId: board.id, unlocked, bestStars: progress?.bestStars ?? 0, bestTurns: progress?.bestTurns ?? null };
+  return { ...record, mapVersion, mapId: board.id, unlocked, bestStars: progress?.bestStars ?? 0, bestTurns: progress?.bestTurns ?? null };
+}
+
+function listedStage(row: AdventureStage): Stage {
+  const { definition, ...stage } = row as unknown as StageRow;
+  return { ...stage, mapVersion: layoutMapVersion(stageLayout({ definition, worldId: stage.worldId })) };
 }
 
 function game(row: AdventureMatch): PersistedGame {
   return row.game as unknown as PersistedGame;
 }
 
+function storedResult(value: Prisma.JsonValue): AdventureResult {
+  const result = value as unknown as Omit<AdventureResult, 'unlockedAchievements'> & { unlockedAchievements?: AchievementUnlock[] };
+  return { ...result, unlockedAchievements: result.unlockedAchievements ?? [] };
+}
+
 function session(row: AdventureMatch) {
   const { match, stage, cosmetics } = game(row);
-  return { snapshot: getSnapshot(restoreMatch(match)), stage: stageDto(stage, null, true), cosmetics };
+  const snapshot = getSnapshot(restoreMatch(match));
+  return { snapshot, stage: stageDto(stage, null, true, snapshot.board.version), cosmetics };
 }
 
 @Injectable()
@@ -91,17 +114,18 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
   }
 
   async worlds(actor: Actor) {
-    const [worlds, progress] = await Promise.all([
-      this.db.adventureWorld.findMany({
+    return this.db.$transaction(async (tx) => {
+      await lockAdventureContentForRead(tx);
+      const worlds = await tx.adventureWorld.findMany({
+        where: { enabled: true },
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-        include: { stages: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] } },
-      }),
-      this.db.adventureProgress.findMany({ where: { playerId: actor.id } }),
-    ]);
-    const sequence = worlds.flatMap(({ stages }) => stages.map(({ id }) => id));
-    const byStage = new Map(progress.map((entry) => [entry.stageId, entry]));
-    return worlds.map(({ stages, ...world }) => ({ ...world, stages: stages.map((stage) =>
-      stageDto(stage as unknown as Stage, byStage.get(stage.id) ?? null, isStageUnlocked(sequence, byStage, stage.id))) }));
+        include: { stages: { where: { enabled: true }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] } },
+      });
+      const rules = rulesFromAdventureRows(worlds, worlds.flatMap(({ stages }) => stages));
+      const access = await readAdventureAccess(tx, actor.id, rules);
+      return worlds.map(({ stages, unlock: _unlock, ...world }) => ({ ...world, stages: stages.map((stage) =>
+        stageDto(listedStage(stage), access.progress.get(stage.id) ?? null, access.isUnlocked(stage.id))) }));
+    });
   }
 
   async stage(actor: Actor, id: string) {
@@ -115,43 +139,45 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
     const id = input && typeof input === 'object' && 'requestId' in input ? input.requestId : null;
     if (typeof id !== 'string' || !REQUEST_ID.test(id)) throw new BadRequestException({ code: 'INVALID_REQUEST_ID' });
     const now = this.now();
-    return withPlayerLock(this.db, actor.id, async (tx) => {
+    return withAdventurePlayerLock(this.db, actor.id, async (tx) => {
       const existing = await tx.adventureMatch.findUnique({ where: { playerId_startRequestId: { playerId: actor.id, startRequestId: id } } });
       if (existing) {
         if (existing.stageId !== stageId) throw new ConflictException({ code: 'REQUEST_ID_CONFLICT' });
         return session(await this.advanceDue(tx, existing, now));
       }
-      const active = await tx.adventureMatch.findFirst({ where: { playerId: actor.id, status: 'ACTIVE' } });
-      if (active && (await this.advanceDue(tx, active, now)).status === 'ACTIVE') {
-        throw new ConflictException({ code: 'ACTIVE_MATCH', matchId: active.id });
-      }
 
-      const stageRow = await tx.adventureStage.findUnique({ where: { id: stageId } });
+      // A retained grant never allows a new match on retired content (ADV-LB-18).
+      const playable = { enabled: true, world: { enabled: true } } satisfies Prisma.AdventureStageWhereInput;
+      const stageRow = await tx.adventureStage.findFirst({ where: { id: stageId, ...playable } });
       if (!stageRow) throw new NotFoundException('Stage not found');
-      const [orderedStages, progress] = await Promise.all([
-        tx.adventureStage.findMany({ orderBy: [{ world: { sortOrder: 'asc' } }, { sortOrder: 'asc' }, { id: 'asc' }], select: { id: true } }),
-        tx.adventureProgress.findMany({ where: { playerId: actor.id } }),
-      ]);
-      if (!isStageUnlocked(orderedStages.map(({ id: stageId }) => stageId), new Map(progress.map((entry) => [entry.stageId, entry])), stageId)) {
+
+      const active = await tx.adventureMatch.findFirst({ where: { playerId: actor.id, status: 'ACTIVE' } });
+      const currentMatch = active && await this.advanceDue(tx, active, now);
+      const access = await readAdventureAccess(tx, actor.id);
+      if (!access.isUnlocked(stageId)) {
         throw new ForbiddenException({ code: 'STAGE_LOCKED' });
       }
+      if (currentMatch?.status === 'ACTIVE') {
+        throw new ConflictException({ code: 'ACTIVE_MATCH', matchId: currentMatch.id });
+      }
 
-      const stage = stageRow as unknown as Stage;
+      const { definition, ...row } = stageRow as unknown as StageRow;
       const matchId = randomUUID();
-      const board = this.options.createBoard?.(stage.board) ?? {
-        ...createProceduralRaceBoard(stage.worldId === 'ice' ? 'frost' : 'forest', 'standard',
-          this.options.createSeed?.() ?? randomInt(2 ** 32), { campaign: true }),
-        id: stage.board.id,
-        tileConfig: stage.board.tileConfig,
-      };
+      const board = this.options.createBoard?.(row.board)
+        ?? createStageBoard({ board: row.board, layout: stageLayout({ definition, worldId: row.worldId }) },
+          this.options.createSeed?.() ?? randomInt(2 ** 32));
+      // The match keeps its own copy of the rules, so later content versions do not change it.
+      const stage: Stage = { ...row, mapVersion: board.version };
       const match = createMatch({ roomId: matchId, matchId, board, maxTurns: stage.maxTurns,
         players: [{ id: PLAYER_SLOT, name: actor.displayName, isBot: false }], now: now.getTime(), rollWindowMs: this.options.rollWindowMs });
       const cosmetics = await this.inventory.getEquipped(tx, actor.id);
       await spendEnergy(tx, actor.id, matchId, now);
       const created = await tx.adventureMatch.create({ data: {
         id: matchId, playerId: actor.id, stageId, startRequestId: id, status: 'ACTIVE',
+        stageVersion: row.contentVersion, mapVersion: board.version, mapSeed: BigInt(board.seed),
         game: json({ match: serializeMatch(match), stage, cosmetics }), batches: [], receipts: [], deadlineAt: this.deadline(match),
       } });
+      await tx.adventureStageUnlock.createMany({ data: [{ playerId: actor.id, stageId }], skipDuplicates: true });
       await recordTelemetry(tx, { name: 'STAGE_STARTED', playerId: actor.id, stageId, matchId, occurredAt: now });
       return session(created);
     });
@@ -159,7 +185,7 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
 
   async active(actor: Actor) {
     const now = this.now();
-    return withPlayerLock(this.db, actor.id, async (tx) => {
+    return withAdventurePlayerLock(this.db, actor.id, async (tx) => {
       const found = await tx.adventureMatch.findFirst({ where: { playerId: actor.id, status: 'ACTIVE' } });
       if (!found) return null;
       const latest = await this.advanceDue(tx, found, now);
@@ -183,7 +209,7 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
 
   async command(actor: Actor, matchId: string, input: unknown) {
     const now = this.now();
-    return withPlayerLock(this.db, actor.id, async (tx) => {
+    return withAdventurePlayerLock(this.db, actor.id, async (tx) => {
       const row = await this.requireMatch(tx, actor.id, matchId);
       const saved = game(row);
       const match = restoreMatch(saved.match);
@@ -212,6 +238,9 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
       const version = match.progress.state.version;
       if (command.type === 'ROLL_DICE' && !command.automatic) {
         await this.progression.recordRoll(tx, { playerId: actor.id, eventKey: `${matchId}:${version}`, at: now });
+        if (command.diceType !== 'NORMAL') await recordAchievementMetric(tx, actor.id, 'SKILL_DICE_USED', `${matchId}:${command.requestId}`);
+        const unlocked = await reconcileAchievements(tx, actor.id, now);
+        if (unlocked.length) saved.achievementUnlocks = [...(saved.achievementUnlocks ?? []), ...unlocked];
       }
       await this.persist(tx, row, saved, match, result.batches, now, [...receipts, { requestId: command.requestId, fingerprint, version,
         ...(command.type === 'ROLL_DICE' ? { rollTurn: command.turnNumber } : {}) }]);
@@ -222,20 +251,20 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
   async finish(actor: Actor, matchId: string) {
     const row = await this.read(actor, matchId);
     if (!row.result) throw new ConflictException({ code: 'MATCH_IN_PROGRESS' });
-    return row.result as unknown as AdventureResult;
+    return storedResult(row.result);
   }
 
   async abandon(actor: Actor, matchId: string) {
     const now = this.now();
-    return withPlayerLock(this.db, actor.id, async (tx) => {
+    return withAdventurePlayerLock(this.db, actor.id, async (tx) => {
       const row = await this.advanceDue(tx, await this.requireMatch(tx, actor.id, matchId), now);
-      if (row.result) return row.result as unknown as AdventureResult;
+      if (row.result) return storedResult(row.result);
       const saved = game(row);
       const match = restoreMatch(saved.match);
       const batch = abandonMatch(match);
       if (!batch) throw new Error('Terminal Adventure match has no stored result');
       const latest = await this.persist(tx, row, saved, match, [batch], now);
-      return latest.result as unknown as AdventureResult;
+      return storedResult(latest.result);
     });
   }
 
@@ -248,7 +277,7 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
       const due = await this.db.adventureMatch.findMany({ where: { status: 'ACTIVE', deadlineAt: { lte: now } },
         select: { id: true, playerId: true }, orderBy: { deadlineAt: 'asc' }, take: 32 });
       for (const { playerId, id } of due) {
-        await withPlayerLock(this.db, playerId, async (tx) => {
+        await withAdventurePlayerLock(this.db, playerId, async (tx) => {
           const row = await tx.adventureMatch.findFirst({ where: { id, playerId, status: 'ACTIVE' } });
           if (row) await this.advanceDue(tx, row, now);
         });
@@ -264,7 +293,7 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
 
   private async read(actor: Actor, matchId: string) {
     const now = this.now();
-    return withPlayerLock(this.db, actor.id, async (tx) => this.advanceDue(tx, await this.requireMatch(tx, actor.id, matchId), now));
+    return withAdventurePlayerLock(this.db, actor.id, async (tx) => this.advanceDue(tx, await this.requireMatch(tx, actor.id, matchId), now));
   }
 
   private async requireMatch(tx: Tx, playerId: string, id: string) {
@@ -301,7 +330,8 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
       const previous = await tx.adventureProgress.findUnique({ where: { playerId_stageId: { playerId: row.playerId, stageId: row.stageId } } });
       const runCoins = state.players[0].runCoins;
       const rewards = calculateStageOutcome(saved.stage, status, state.turnNumber, runCoins, (previous?.wins ?? 0) > 0);
-      result = { matchId: row.id, stageId: row.stageId, status, turns: state.turnNumber, runCoins, ...rewards };
+      result = { matchId: row.id, stageId: row.stageId, status, turns: state.turnNumber, runCoins, ...rewards,
+        unlockedAchievements: [...(saved.achievementUnlocks ?? [])] };
       if (status === 'LOST') {
         const last = [...(receipts ?? row.receipts as unknown as Receipt[])].reverse().find((receipt) => receipt.rollTurn !== undefined);
         result.gold = raceGold('adventure', false, runCoins, recentlyRolled(last?.rollTurn, state.turnNumber, 1));
@@ -311,17 +341,20 @@ export class AdventureService implements OnModuleInit, OnModuleDestroy {
         const best = updatedBest(previous, result.stars, result.turns);
         await tx.adventureProgress.upsert({ where: { playerId_stageId: { playerId: row.playerId, stageId: row.stageId } },
           create: { playerId: row.playerId, stageId: row.stageId, ...best }, update: best });
+        await grantNewAdventureAccess(tx, row.playerId);
         if (result.gold) await changeGold(tx, row.playerId, result.gold, 'ADVENTURE_WIN', row.id, now);
         if (result.xp) await tx.playerProfile.update({ where: { playerId: row.playerId }, data: { xp: { increment: result.xp } } });
+        result.unlockedAchievements.push(...await this.progression.recordWin(tx, { playerId: row.playerId, matchId: row.id, at: now }));
       }
     }
+    const { achievementUnlocks, ...gameState } = saved;
     const updated = await tx.adventureMatch.update({ where: { id: row.id }, data: {
-      game: json({ ...saved, match: serializeMatch(match) }), batches: json(batches), deadlineAt: this.deadline(match),
+      game: json({ ...gameState, match: serializeMatch(match), ...(!result && achievementUnlocks?.length ? { achievementUnlocks } : {}) }),
+      batches: json(batches), deadlineAt: this.deadline(match),
       ...(receipts ? { receipts: json(receipts) } : {}), ...(result ? { result: json(result), status: result.status } : {}),
     } });
     if (result) {
       const won = result.status === 'WON';
-      if (won) await this.progression.recordWin(tx, { playerId: row.playerId, matchId: row.id, at: now });
       await recordTelemetry(tx, { name: won ? 'STAGE_COMPLETED' : 'STAGE_FAILED', playerId: row.playerId,
         matchId: row.id, stageId: row.stageId, turns: result.turns, stars: result.stars, reason: result.status, occurredAt: now });
     }

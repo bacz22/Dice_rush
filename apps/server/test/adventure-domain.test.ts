@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoBoard } from '@dice-rush/game-config';
 import { abandonMatch, createMatch, executeCommand, getSnapshot, restoreMatch, serializeMatch } from '@dice-rush/game-rules';
-import { calculateStageOutcome, isStageUnlocked, updatedBest } from '../src/adventure/adventure-domain';
+import { calculateStageOutcome, updatedBest } from '../src/adventure/adventure-domain';
 
 const goal = {
   twoStarTurnLimit: 14, threeStarMinRunCoins: 2,
@@ -20,11 +20,6 @@ describe('Adventure progress', () => {
   it('keeps the best stars and the fastest successful turn count independently', () => {
     expect(updatedBest({ bestStars: 3, bestTurns: 14, wins: 1 }, 2, 12))
       .toEqual({ bestStars: 3, bestTurns: 12, wins: 2 });
-    const progress = new Map([['stage-5', { wins: 1 }]]);
-    const sequence = ['stage-5', 'next-world-stage-1', 'next-world-stage-2'];
-    expect(isStageUnlocked(sequence, progress, 'stage-5')).toBe(true);
-    expect(isStageUnlocked(sequence, progress, 'next-world-stage-1')).toBe(true);
-    expect(isStageUnlocked(sequence, progress, 'next-world-stage-2')).toBe(false);
   });
 });
 

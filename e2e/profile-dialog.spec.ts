@@ -69,6 +69,10 @@ test('account hub keeps the map and saves appearance and a charged rename', asyn
   await expect(ice).toHaveAttribute('aria-pressed', 'true');
   await expect(portrait).toHaveAttribute('data-frame-id', 'ice');
   await expect(gold).toHaveAttribute('data-value', '150');
+  const champion = profile.getByRole('button', { name: 'Nhà vô địch, đang khóa. Đạt "Nhà vô địch"' });
+  await expect(champion).toBeDisabled();
+  await expect(champion).toContainText('Đạt "Nhà vô địch"');
+  await expect(profile.getByRole('button', { name: /^Ánh sao, đang khóa/ })).toBeDisabled();
 
   await accountTab.click();
   const name = profile.getByTestId('profile-name');
@@ -119,6 +123,9 @@ test('account hub keeps the map and saves appearance and a charged rename', asyn
   await nav.getByTestId('nav-lobby').click();
   await expect(page).toHaveURL(/\/\?view=modes$/);
   await expect(page.getByTestId('lobby-mode-screen')).toBeVisible();
+  // This checks navigation, not the PvP fire transition; under software WebGL that animation
+  // can outlast the expect timeout, so skip it the same way the other mode tests do.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByTestId('lobby-multiplayer').click();
   await expect(page).toHaveURL(/\/pvp$/);
   await page.getByRole('link', { name: 'Về sảnh', exact: true }).click();

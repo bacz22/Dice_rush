@@ -35,7 +35,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
       - run: pnpm db:migrate
+      - run: pnpm content:sync
+      - run: pnpm achievements:backfill
       - run: pnpm typecheck
+      - run: pnpm content:check
       - run: pnpm test
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium

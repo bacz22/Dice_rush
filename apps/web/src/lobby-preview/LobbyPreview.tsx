@@ -104,7 +104,7 @@ function SignedInControls({ account, profile, logout, journey, showWallet }: {
       journey.reloadWallet?.();
     }} />
     {profileOpen && <ProfileDialog profile={profile} gold={journey.wallet?.gold} reloadWallet={journey.reloadWallet}
-      saving={account.savingProfile} save={account.saveProfile} logout={logout} onClose={closeProfile} />}
+      request={account.authorized} saving={account.savingProfile} save={account.saveProfile} logout={logout} onClose={closeProfile} />}
   </>;
 }
 

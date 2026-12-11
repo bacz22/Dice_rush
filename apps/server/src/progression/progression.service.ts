@@ -2,7 +2,8 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { DB, withPlayerLock } from '../database';
 import { changeGold } from '../wallet/wallet.service';
-import { achievementProgress, achievementReward, achievements, questPeriod, quests, weeklyQuests, type QuestId, type QuestPeriod } from './policy';
+import { listPlayerAchievements, reconcileAchievements } from './achievements';
+import { questPeriod, quests, weeklyQuests, type QuestId, type QuestPeriod } from './policy';
 
 type AdventureWin = { playerId: string; matchId: string; at: Date };
 
@@ -41,17 +42,8 @@ export class ProgressionService {
     });
   }
 
-  async listAchievements(playerId: string) {
-    const [progress, earned] = await Promise.all([
-      this.readAchievementProgress(this.db, playerId),
-      this.db.playerAchievement.findMany({ where: { playerId } }),
-    ]);
-    return { achievements: achievements.map((definition) => {
-      const recorded = earned.find((row) => row.achievementId === definition.id);
-      const stats = progress[definition.id];
-      return { ...definition, progress: Math.min(stats.progress, stats.target), target: stats.target, rewardGold: achievementReward,
-        unlockedAt: recorded?.unlockedAt ?? null, rewardedAt: recorded?.rewardedAt ?? null };
-    }) };
+  listAchievements(playerId: string) {
+    return listPlayerAchievements(this.db, playerId);
   }
 
   async recordRoll(tx: Prisma.TransactionClient, { playerId, eventKey, at, automatic }: { playerId: string; eventKey: string; at: Date; automatic?: true }) {
@@ -65,17 +57,8 @@ export class ProgressionService {
   }
 
   async recordWin(tx: Prisma.TransactionClient, win: AdventureWin) {
-    const { playerId, at } = win;
     await this.recordQuestWin(tx, win);
-    const progress = await this.readAchievementProgress(tx, playerId);
-    for (const { id } of achievements) {
-      if (progress[id].progress < progress[id].target) continue;
-      const { count } = await tx.playerAchievement.createMany({
-        data: [{ playerId, achievementId: id, unlockedAt: at, rewardedAt: at }], skipDuplicates: true,
-      });
-      if (!count) continue;
-      await changeGold(tx, playerId, achievementReward, 'ACHIEVEMENT', id, at);
-    }
+    return reconcileAchievements(tx, win.playerId, win.at);
   }
 
   private async recordQuestEvent(tx: Prisma.TransactionClient, playerId: string, questId: QuestId, eventKey: string, at: Date, period: QuestPeriod = 'daily') {
@@ -85,14 +68,5 @@ export class ProgressionService {
       where: { playerId_questId_periodId: { playerId, questId, periodId } },
       create: { playerId, questId, periodId, count: 1 }, update: { count: { increment: 1 } },
     });
-  }
-
-  private async readAchievementProgress(db: Prisma.TransactionClient, playerId: string) {
-    const [firstWorld, rows] = await Promise.all([
-      db.adventureWorld.findFirst({ orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { id: true } }),
-      db.adventureProgress.findMany({ where: { playerId }, select: { stageId: true, wins: true, bestStars: true } }),
-    ]);
-    const stages = firstWorld ? await db.adventureStage.findMany({ where: { worldId: firstWorld.id }, select: { id: true } }) : [];
-    return achievementProgress(rows, stages.map(({ id }) => id));
   }
 }

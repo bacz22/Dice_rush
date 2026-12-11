@@ -7,6 +7,7 @@ import { DemoController } from '../src/demo/demo.controller';
 import { DemoMatches } from '../src/demo/demo-matches';
 import { MultiplayerMatchService, lockMultiplayerRoom } from '../src/multiplayer/match/multiplayer-match.service';
 import { InventoryService, defaultEquipment } from '../src/progression/inventory.service';
+import { ProgressionService } from '../src/progression/progression.service';
 import { DEMO_RACE_REWARD, MULTIPLAYER_RACE_REWARD, raceGold, recentlyRolled } from '../src/progression/race-gold';
 import { ShopController } from '../src/shop/shop.controller';
 
@@ -18,9 +19,9 @@ function line(size: number, id: string): Board {
   };
 }
 
-function roll({ roomId, matchId, version, protocolVersion, state }: GameSnapshot) {
+function roll({ roomId, matchId, version, protocolVersion, state }: GameSnapshot, diceType: 'NORMAL' | 'SHIELD' = 'NORMAL') {
   return { roomId, matchId, protocolVersion, expectedVersion: version, requestId: randomUUID(), turnNumber: state.turnNumber,
-    type: 'ROLL_DICE', diceType: 'NORMAL' } as const;
+    type: 'ROLL_DICE', diceType } as const;
 }
 
 it('requires recent participation and caps the contribution from tiles', () => {
@@ -62,6 +63,12 @@ describe.skipIf(!dbUrl)('server-owned race gold and cosmetics', () => {
     return { id: profile.id, bearer: `Bearer ${accessToken}`, auth };
   }
 
+  async function racePlayer() {
+    const { id } = await db.user.create({ data: { email: `${randomUUID()}@race-with-gold.test`, passwordHash: 'test' } });
+    accounts.push(id);
+    return { id };
+  }
+
   it('auto-credits a bot race finish once, then buys and equips locked cosmetics with the same wallet', async () => {
     const player = await account();
     const outsider = await account();
@@ -99,8 +106,8 @@ describe.skipIf(!dbUrl)('server-owned race gold and cosmetics', () => {
       snapshot: { cosmeticsByPlayer: { player: { pawn: 'pawn-jade' }, bot: { pawn: 'pawn-classic' } } } });
   });
 
-  it('persists starting loadouts and atomically awards one receipt per active multiplayer finisher', async () => {
-    const [first, second, outsider] = await Promise.all([account(), account(), account()]);
+  it('persists starting loadouts and settles multiplayer Gold and achievements during a concurrent shop purchase', async () => {
+    const [first, second, outsider] = await Promise.all([racePlayer(), account(), racePlayer()]);
     const inventory = new InventoryService(db);
     await db.playerCosmetic.create({ data: { playerId: second.id, cosmeticId: 'board-frost' } });
     await inventory.equip(second.id, { itemId: 'board-frost' });
@@ -121,23 +128,37 @@ describe.skipIf(!dbUrl)('server-owned race gold and cosmetics', () => {
     const [p1, p2] = match.snapshot.state.players;
     expect(match.snapshot.cosmeticsByPlayer).toMatchObject({ [p1.id]: defaultEquipment, [p2.id]: { board: 'board-frost' } });
     await inventory.equip(second.id, { itemId: 'board-classic' });
+    await db.wallet.upsert({ where: { playerId: second.id }, create: { playerId: second.id, gold: 100 }, update: { gold: 100 } });
+    const shop = new ShopController(db, second.auth);
     const restored = new MultiplayerMatchService(db, { sweepIntervalMs: 0, random: () => 0 });
     expect((await restored.getSnapshot(second.id, match.id)).cosmeticsByPlayer?.[p2.id].board).toBe('board-frost');
     await expect(restored.reward(first.id, match.id)).rejects.toMatchObject({ status: 409 });
     let snapshot: GameSnapshot = match.snapshot;
-    for (const player of [first, second, first]) {
-      const command = roll(snapshot);
-      const [{ ack: firstAck }, { ack: retryAck }] = await Promise.all([
+    for (const [index, player] of [first, second, first].entries()) {
+      const command = roll(snapshot, index === 2 ? 'SHIELD' : 'NORMAL');
+      const [{ ack: firstAck }, { ack: retryAck }, purchase] = await Promise.all([
         service.command(player.id, match.id, command), restored.command(player.id, match.id, command),
+        index === 2 ? shop.purchase(second.bearer, { itemId: 'pawn-jade', expectedPrice: 100, requestId: randomUUID() }) : undefined,
       ]);
       expect(firstAck.ok).toBe(true);
       expect(retryAck).toEqual(firstAck);
+      if (index === 2) expect(purchase).toMatchObject({ itemId: 'pawn-jade', price: 100 });
       snapshot = await restored.getSnapshot(player.id, match.id);
     }
     expect(snapshot.state.result?.winnerId).toBe(p1.id);
     expect(await service.reward(first.id, match.id)).toEqual({ gold: 40 });
     expect(await service.reward(second.id, match.id)).toEqual({ gold: 20 });
+    expect(await db.wallet.findUnique({ where: { playerId: second.id } })).toMatchObject({ gold: 20 });
     await expect(service.reward(outsider.id, match.id)).rejects.toMatchObject({ status: 404 });
     expect(await db.walletTransaction.count({ where: { reason: MULTIPLAYER_RACE_REWARD, referenceId: match.id } })).toBe(2);
+    const progression = new ProgressionService(db);
+    expect((await progression.listAchievements(first.id)).achievements).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'competitor-wins-3', progress: 1 }),
+      expect.objectContaining({ id: 'strategist-skill-10', progress: 1 }),
+    ]));
+    expect((await progression.listAchievements(second.id)).achievements).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'competitor-wins-3', progress: 0 }),
+      expect.objectContaining({ id: 'strategist-skill-10', progress: 0 }),
+    ]));
   });
 });

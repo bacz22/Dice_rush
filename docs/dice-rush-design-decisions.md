@@ -1,4 +1,4 @@
-# Quyết định thiết kế Dice Rush D01–D16
+# Quyết định thiết kế Dice Rush D01–D17
 
 Áp dụng cho Vertical Slice và MVP theo phạm vi từng mục. Đây là đặc tả triển khai dựa trên [GDD v1.0](../DICE_RUSH_GDD_v1.0.docx) và [backlog](superpowers/plans/2026-12-04-dice-rush-implementation.md). Các con số ghi **giả thuyết playtest** là giá trị mặc định để triển khai và đo. Thay đổi luật ảnh hưởng trận chỉ áp dụng cho trận mới, qua cấu hình có version.
 
@@ -199,3 +199,48 @@ GDD §5.1, §6.1–6.4, §15.1. MVP giữ stage progress, sao, XP, Daily Quest, 
 Boss Stage vào bản mở rộng Adventure sau MVP. Daily Login và Weekly Quest vào bản cập nhật retention sau MVP. Collection Album vào bản mở rộng Collection sau MVP. Mỗi nhóm cần đặc tả riêng trước khi triển khai. Inventory, equip và các skin theo D14 giữ trong MVP.
 
 **Ca nghiệm thu** — Replay cùng stage không tăng số stage đã thắng. Kết quả sao thấp hơn không giảm tổng best stars. Hai xử lý đồng thời chỉ thưởng một lần cho cùng Achievement.
+
+## D17 · Nội dung Adventure và thành tựu v2
+
+GDD §3.3, §5.1, §6.1–6.2, §16.2. Quyết định này được người dùng duyệt ngày 2026-12-10, theo khuyến nghị Q1–Q15 trong [phân tích](dice-rush-adventure-levels-achievements-analysis.md) (mục 8). D17 sửa D07 và D16 ở những điểm ghi dưới đây. D08 giữ nguyên.
+
+**Soạn màn**
+- **Q1:** Màn được soạn dưới dạng dữ liệu có kiểu trong `packages/game-config`, kèm CLI kiểm tra và đồng bộ vào DB. Sau MVP làm thêm tool xem và soạn chỉ dành cho dev, xuất ra JSON. Không làm editor cho người chơi.
+- **Q13:** Tool soạn màn chỉ có trong bản build dev, cộng một flag staging cho nhóm thiết kế màn.
+- **Q2:** Mỗi stage khai báo `layout.kind`, nhận giá trị `procedural` hoặc `authored`.
+  - Chiến dịch MVP giữ board procedural, nhưng tham số theo từng stage: theme, độ dài, độ khó.
+  - Board soạn tay dành cho màn đặc biệt hoặc boss.
+  - Trận lưu kèm seed và phiên bản generator.
+- **Q4:** MVP giữ 2 world, mỗi world thêm tối đa 2 stage. Theme khai báo trong dữ liệu.
+- **Q6:** Độ khó là nhãn 1–5. Mỗi nhãn gắn với một dải tỷ lệ thắng mô phỏng, dùng làm cổng CI. Bot trong Adventure để sau MVP.
+- **Q5, sửa D07:** Mở khóa theo điều kiện `unlock` ghi rõ trong dữ liệu. Mặc định là thắng stage trước, có thể thêm cổng sao cho world. Người chơi giữ nguyên quyền đã mở theo luật cũ.
+- **Q15:** Giữ D08, mỗi lần bắt đầu stage trừ 1 Energy. Chưa có `energyCost` theo stage.
+
+**Thành tựu**
+- **Q3:** Journey có metric thành tựu riêng `JOURNEY_COMPLETED`. Sau này mới gộp Journey vào mô hình stage.
+- **Q7:** Giữ cách tự cấp thưởng của D16, không có nút nhận. Màn kết quả hiển thị toast thành tựu vừa mở.
+- **Q8, sửa D16:** Danh mục MVP có 10 nhóm thành tựu, xem tier ở Q9. Giữ 6 thành tựu Adventure, thêm các nhóm:
+  - Collector: sở hữu N cosmetic;
+  - Competitor: thắng N trận multiplayer;
+  - Strategist: dùng N Skill Dice.
+
+  Nhóm Lucky và Social để sau MVP.
+- **Q9 (sửa ngày 2026-12-11, người dùng duyệt khi nghiệm thu PR 5):** Nội dung tier đưa vào MVP. Danh mục có 10 thẻ, gồm 17 định nghĩa thành tựu. Mỗi tier là một id riêng. 6 thành tựu cũ giữ nguyên id, target và 50 Gold, được xếp làm tier BRONZE.
+
+  | Nhóm | BRONZE | SILVER | GOLD | DIAMOND |
+  | --- | --- | --- | --- | --- |
+  | `explorer-stars` | `twelve-stars` 12 sao | 20 sao, 100 Gold | 30 sao, 150 Gold + frame `starlight` | — |
+  | `competitor-wins` | `competitor-wins-3` 3 trận | 10 trận, 100 Gold | 25 trận, 150 Gold | 50 trận, 250 Gold + frame `champion` |
+  | `strategist-skill` | `strategist-skill-10` 10 lượt | 50 lượt, 100 Gold | 150 lượt, 150 Gold | — |
+
+  Cơ chế thành tựu ẩn đã có, nhưng chưa có thành tựu ẩn nào. Khi chưa mở, tên, mô tả, category, phần thưởng và nhóm đều bị che. Thành tựu ẩn không được thuộc nhóm tier và không được thưởng frame. Các ngưỡng tier là giả thuyết, cần playtest.
+- **Q10, sửa D16:** Thưởng Gold, riêng 1–2 thành tựu mốc lớn thưởng thêm avatar frame. Theo PR 5, đó là `starlight` và `champion`, gắn vào các tier mới để không đổi thưởng của thành tựu đã phát.
+  - Bốn frame `plain`, `gold`, `jade`, `ice` vẫn miễn phí.
+  - Frame thưởng phải sở hữu mới dùng được. Server trả 403 `FRAME_NOT_OWNED` nếu chưa sở hữu.
+  - Người chơi đã sở hữu frame thì nhận 200 Gold quy đổi. Giá trị này là giả thuyết playtest, ghi ledger với reason `ACHIEVEMENT_FRAME_DUPLICATE`.
+  - Gem vẫn hoãn theo D14.
+- **Q11:** Định nghĩa thành tựu đặt trong code `game-config`, có version.
+- **Q12:** Cấp hồi tố bằng hai cách: backfill khi deploy và reconcile ở sự kiện progression kế tiếp. `GET /achievements` không ghi dữ liệu.
+- **Q14:** Giữ Weekly Quest đã có trong mã. Đây là lệch so với lịch của D16, được chấp nhận và không mở rộng thêm.
+
+**Ca nghiệm thu:** theo ADV-LB-01…18 và ACH-01…17 trong tài liệu phân tích. Các ca gắn nhãn "chờ Q…" nay áp dụng theo lựa chọn ở trên. Ca `energyCost = 2` của ADV-LB-12 không áp dụng.
