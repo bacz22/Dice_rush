@@ -36,6 +36,7 @@ export const cosmetics = [
   { id: 'board-future', slot: 'board', name: 'Công Nghệ Tương Lai', description: 'Tháp neon bao quanh lõi năng lượng lơ lửng giữa thành phố tương lai.', colors: { primary: '#506bad', accent: '#56dbea' }, price: 400 },
   { id: 'board-journey', slot: 'board', name: 'Tây Du Ký 1986', description: 'Núi đá mờ sương, mái chùa nhiều tầng và mây vàng, lấy cảm hứng từ Tây Du Ký 1986.', colors: { primary: '#8d956b', accent: '#ddae66' }, price: 400 },
   { id: 'board-tet', slot: 'board', name: 'Tết Nguyên Đán', description: 'Cổng hội, đèn lồng đỏ, hoa mai và bánh chưng giữa sắc xuân.', colors: { primary: '#aa544b', accent: '#f6b958' }, price: 350 },
+  { id: 'board-dino', slot: 'board', name: 'Đảo Khủng Long', description: 'Đảo nổi tiền sử: núi lửa, thác nước, tổ trứng và khủng long giữa rừng cọ.', colors: { primary: '#6f9a3c', accent: '#c9a45a' }, price: 420 },
 ] as const satisfies ReadonlyArray<{ id: string; slot: Slot; name: string; description: string; colors: { primary: string; accent: string }; price?: number }>;
 
 export const shopCosmetics = cosmetics.filter((item) => 'price' in item);

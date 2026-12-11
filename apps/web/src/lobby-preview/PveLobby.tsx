@@ -5,7 +5,7 @@ import type { Profile } from '../adventure/types';
 import { useInventory } from '../adventure/useInventory';
 import type { Requester } from '../api';
 import { equippedAppearance } from '../board-media/style-catalog';
-import { MAIN_LOBBY_PATH } from '../routes';
+import { MAIN_LOBBY_PATH, PVE_ADVENTURE_PATH } from '../routes';
 import { isPlainLink } from './ModeTransition';
 import soloArt from './pve-solo.webp';
 import chaosArt from './pve-chaos.webp';
@@ -18,8 +18,8 @@ const modes = [
   { id: 'chaos', title: 'Loạn đấu', art: chaosArt },
 ] as const;
 
-export default function PveLobby({ authorized, profile, blocked, onReady, onBack }: {
-  authorized: Requester; profile: Profile; blocked: boolean; onReady: () => void; onBack: () => void;
+export default function PveLobby({ authorized, profile, blocked, onReady, onBack, onOpenAdventure }: {
+  authorized: Requester; profile: Profile; blocked: boolean; onReady: () => void; onBack: () => void; onOpenAdventure: () => void;
 }) {
   const back = useRef<HTMLAnchorElement>(null);
   const inventoryTab = useRef<HTMLButtonElement>(null);
@@ -77,6 +77,16 @@ export default function PveLobby({ authorized, profile, blocked, onReady, onBack
             <img src={art} alt="" draggable={false} />
             <strong>{title}</strong>
           </a>)}
+          <a className="pve-mode-card pve-mode-adventure" href={inventory.busy ? undefined : PVE_ADVENTURE_PATH}
+            role={inventory.busy ? 'link' : undefined} aria-disabled={inventory.busy || undefined} data-testid="pve-mode-adventure"
+            onClick={(event) => {
+              if (inventory.busy || !isPlainLink(event)) return;
+              event.preventDefault();
+              onOpenAdventure();
+            }}>
+            <span className="pve-mode-adventure-art" aria-hidden="true"><HubIcon name="adventure" /></span>
+            <strong>Adventure</strong>
+          </a>
         </nav>
         {inventory.busy && !inventoryOpen && <p className="pve-equip-status" role="status">Đang lưu trang bị…</p>}
       </section>

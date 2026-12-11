@@ -4,7 +4,7 @@ import { signIn } from './signed-race';
 test('all three skin groups share the same scrollable catalog and preview', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 920 });
   await signIn(page);
-  await page.goto('/adventure?view=shop');
+  await page.goto('/?view=modes&panel=shop');
   const detail = page.getByTestId('shop-detail');
   const skins = page.getByTestId('shop-hub-section-skins');
   await expect(skins.getByRole('heading', { name: 'Skin quân cờ', exact: true })).toBeVisible();
@@ -34,7 +34,7 @@ test('a shared map link scrolls to the selected preview on a small screen', asyn
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
-  await page.goto('/adventure?view=shop&item=board-ember');
+  await page.goto('/?view=modes&panel=shop&item=board-ember');
   const detail = page.getByTestId('shop-detail');
   await expect(page.getByTestId('shop-item-board-ember')).toHaveAttribute('aria-pressed', 'true');
   await expect(detail.getByRole('heading')).toHaveText('Miệng Núi Lửa');

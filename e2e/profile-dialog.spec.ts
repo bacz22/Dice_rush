@@ -1,18 +1,14 @@
 import { expect, test, type Route } from '@playwright/test';
 import { signIn } from './signed-race';
 
-test('account hub keeps the map and saves appearance and a charged rename', async ({ page }, info) => {
+test('account dialog keeps the lobby screen and saves appearance and a charged rename', async ({ page }, info) => {
   await signIn(page, { gold: 150, xp: 145 });
-  await page.goto('/adventure?view=map');
-  const nav = page.getByRole('navigation', { name: 'Điều hướng Adventure' });
+  await page.goto('/?view=modes');
+  const modes = page.getByTestId('lobby-mode-screen');
   const avatar = page.getByTestId('nav-profile');
-  await expect(nav.getByRole('button')).toHaveCount(5);
-  await expect(nav.getByRole('link', { name: 'Sảnh', exact: true })).toHaveAttribute('href', '/?view=modes');
-  await expect(nav.getByText('Hồ sơ', { exact: true })).toHaveCount(0);
-  await expect(nav.getByText('Nhiều người', { exact: true })).toHaveCount(0);
-  const stage = page.getByTestId('adventure-stage-green-2');
-  await stage.click();
-  await expect(stage).toHaveAttribute('aria-pressed', 'true');
+  await expect(modes).toBeVisible();
+  await expect(page.locator('.hub-nav')).toHaveCount(0);
+  await expect(page.getByTestId('wallet-gold')).toBeVisible();
   const url = page.url();
   await avatar.click();
   const profile = page.getByRole('dialog', { name: 'Tài khoản', exact: true });
@@ -24,7 +20,7 @@ test('account hub keeps the map and saves appearance and a charged rename', asyn
   await expect(profile).toBeVisible();
   await expect(avatar).toHaveAttribute('aria-expanded', 'true');
   await expect(page).toHaveURL(url);
-  await expect(stage).toHaveAttribute('aria-pressed', 'true');
+  await expect(modes).toBeVisible();
   await expect(profile.getByRole('tab')).toHaveText(['Avatar', 'Khung viền', 'Tài khoản']);
   await expect(accountTab).toHaveAttribute('aria-selected', 'true');
   const progress = profile.getByRole('progressbar', { name: 'Tiến trình EXP cấp 2' });
@@ -103,7 +99,7 @@ test('account hub keeps the map and saves appearance and a charged rename', asyn
   await expect(profile).toHaveCount(0);
   await expect(avatar).toBeFocused();
   await expect(avatar).toContainText('Tay đua Mới');
-  await expect(stage).toHaveAttribute('aria-pressed', 'true');
+  await expect(modes).toBeVisible();
   await page.reload();
   await expect(avatar).toContainText('Tay đua Mới');
   await expect(portrait).toHaveAttribute('data-avatar-id', 'scout');
@@ -120,7 +116,6 @@ test('account hub keeps the map and saves appearance and a charged rename', asyn
   await page.screenshot({ path: info.outputPath('profile-frames-mobile.jpg'), type: 'jpeg' });
   await page.mouse.click(2, 2);
   await expect(profile).toHaveCount(0);
-  await nav.getByTestId('nav-lobby').click();
   await expect(page).toHaveURL(/\/\?view=modes$/);
   await expect(page.getByTestId('lobby-mode-screen')).toBeVisible();
   // This checks navigation, not the PvP fire transition; under software WebGL that animation

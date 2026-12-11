@@ -19,7 +19,7 @@ test('Gold shop confirms the price, debits once and keeps ownership after reload
     const login = await page.request.post('/api/v1/auth/login', { data: credentials });
     expect(login.ok()).toBeTruthy();
 
-    await page.goto('/adventure?view=shop');
+    await page.goto('/?view=modes&panel=shop');
     await page.getByTestId('shop-item-pawn-jade').click();
     const buy = page.getByTestId('shop-buy-pawn-jade');
     const gold = page.getByTestId('wallet-gold');
@@ -27,7 +27,7 @@ test('Gold shop confirms the price, debits once and keeps ownership after reload
     await expect(gold).toHaveAttribute('data-value', '300');
     await buy.click();
     await expect(page.getByTestId('shop-confirm')).toHaveAttribute('data-price', '100');
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog', { name: 'Mua Kiểm Lâm Ngọc Bích?' });
     await expect(dialog).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -42,13 +42,13 @@ test('Gold shop confirms the price, debits once and keeps ownership after reload
     await expect(buy).toBeDisabled();
 
     await page.reload();
-    await page.getByTestId('nav-shop').click();
+    await expect(page.getByRole('dialog', { name: 'Cửa hàng' })).toBeVisible();
     await page.getByTestId('shop-item-pawn-jade').click();
     await expect(gold).toHaveAttribute('data-value', '200');
     await expect(buy).toBeDisabled();
     expect(await db.walletTransaction.count({ where: { playerId: player.id } })).toBe(1);
 
-    await page.getByTestId('nav-collection').click();
+    await page.getByRole('dialog', { name: 'Cửa hàng' }).getByRole('button', { name: 'Túi đồ', exact: true }).click();
     const equipped = page.getByTestId('cosmetic-equip-pawn-jade');
     await equipped.click();
     await expect(equipped).toHaveText('Đã trang bị');

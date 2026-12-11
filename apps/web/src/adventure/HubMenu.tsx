@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import './hub-menu.css';
 
 const paths = {
@@ -18,12 +17,4 @@ export function HubIcon({ name }: { name: HubIconName }) {
   return <svg className="hub-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
     <path d={paths[name]} />
   </svg>;
-}
-
-export function HubMenuTitle({ icon, title, children, aside }: { icon: HubIconName; title: string; children?: ReactNode; aside?: ReactNode }) {
-  return <header className="hub-menu-title" data-menu-tone={icon}>
-    <span className="hub-title-icon"><HubIcon name={icon} /></span>
-    <div className="hub-title-copy"><h1>{title}</h1>{children && <p>{children}</p>}</div>
-    {aside && <div className="hub-title-aside">{aside}</div>}
-  </header>;
 }

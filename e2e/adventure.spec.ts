@@ -407,7 +407,7 @@ test('legacy campaign stages can still resume and keep prior progression rules',
   await page.getByTestId('auth-submit').click();
 
   await expect(page.getByTestId('nav-profile')).toBeVisible();
-  await page.goto('/adventure?view=map');
+  await page.goto('/pve/adventure');
   await page.getByTestId('adventure-stage-green-1').click();
   await page.getByTestId('adventure-start').click();
   await expect(page.getByTestId('roll-normal')).toBeEnabled();
@@ -416,7 +416,7 @@ test('legacy campaign stages can still resume and keep prior progression rules',
   await page.getByTestId('adventure-home').click();
   await expect(page).toHaveURL(/\/\?view=modes$/);
   await expect(page.getByTestId('nav-profile')).toBeVisible();
-  await page.goto('/adventure?view=map');
+  await page.goto('/pve/adventure');
   await page.getByTestId('adventure-resume').click();
   await expect(page.getByTestId('roll-double')).toBeEnabled();
   await page.getByTestId('roll-double').click();
@@ -436,19 +436,20 @@ test('legacy campaign stages can still resume and keep prior progression rules',
   await expect(achievementNotice).toContainText('+50 vàng');
   const earnedStars = await result.getAttribute('data-stars');
   await page.getByTestId('adventure-back').click();
-  await page.goto('/adventure?view=map');
+  await page.goto('/pve/adventure');
   await expect(page.getByTestId('adventure-stage-green-1')).toHaveAttribute('data-stars', earnedStars!);
   await expect(page.getByTestId('adventure-stage-green-2')).toHaveAttribute('data-unlocked', 'true');
 
-  await page.getByTestId('nav-collection').click();
+  await page.getByTestId('pve-tab-inventory').click();
   await expect(page.getByTestId('cosmetic-equip-pawn-ember')).toBeDisabled();
-  await page.goto('/adventure?view=map');
+  await page.goto('/pve/adventure');
   await page.getByTestId('adventure-stage-green-2').click();
   await page.getByTestId('adventure-start').click();
   await expect(page.getByTestId('pawn-player')).toHaveAttribute('data-pawn-skin', 'pawn-classic');
   await page.getByTestId('adventure-leave').click();
   await page.getByTestId('adventure-abandon').click();
   await page.getByTestId('adventure-abandon-confirm').click();
-  await expect(page.getByTestId('nav-adventure')).toBeVisible();
+  await expect(page.getByTestId('adventure-stage-list')).toBeVisible();
+  await expect(page.locator('.hub-nav')).toHaveCount(0);
   await expect(page.getByTestId('wallet-energy')).toHaveAttribute('data-value', '8');
 });

@@ -5,16 +5,6 @@
   --shop-muted:#bac8bc;
   display:grid; gap:18px;
 }
-.shop-heading {
-  display:flex; align-items:end; justify-content:space-between; gap:14px;
-  padding:19px 22px; border:1px solid var(--shop-frame); border-radius:18px;
-  background:radial-gradient(ellipse at 0 0,#443928 0%,transparent 66%),linear-gradient(110deg,#252d22,#18221c);
-}
-.shop-heading h1 {
-  color:var(--paper); margin:0; font-size:clamp(32px,4vw,53px); line-height:1;
-  letter-spacing:-.06em; font-weight:850;
-}
-.shop-heading p { margin:9px 0 0; color:#d3d7cc; line-height:1.5; font-size:.91rem; }
 .shop-collection { display:inline-flex; min-height:40px; align-items:center; text-decoration:none; font-size:.82rem; white-space:nowrap; }
 .shop-layout { display:grid; grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr); gap:18px; align-items:start; }
 .shop-catalog,.shop-item-detail {
@@ -110,13 +100,11 @@
   .shop-live-pill { display:none; }
   .shop-back-to-catalog { display:inline-block; flex:none; padding:6px 8px; font-size:.73rem; min-height:38px; }
   .shop-screen { gap:12px; }
-  .shop-heading,.shop-catalog,.shop-item-detail { padding:12px; }
+  .shop-catalog, .shop-item-detail { padding:12px; }
   .shop-item-detail .cosmetic-map-stage { height:clamp(240px,54vw,340px); }
   .shop-item-detail .cosmetic-map-stage[data-skin-theme="canyon"] { height:clamp(265px,63vw,380px); }
 }
 @media (max-width:440px) {
-  .shop-heading { flex-wrap:wrap; align-items:start; gap:8px; }
-  .shop-heading p { font-size:.8rem; }
   .shop-collection { min-height:35px; }
   .shop-detail-footer { flex-wrap:wrap; }
   .shop-detail-footer .primary { width:100%; }

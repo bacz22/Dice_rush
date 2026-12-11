@@ -5,7 +5,7 @@ import { ExpansionAtmosphere } from './ExpansionAtmosphere';
 import './board-atmosphere.css';
 
 export type AtmospherePoint = readonly [number, number, number];
-const weather = { frost: 'snow', ember: 'embers', forest: 'fireflies', canyon: 'clouds' } as const;
+const weather = { frost: 'snow', ember: 'embers', forest: 'fireflies', canyon: 'clouds', dino: 'clouds' } as const;
 const count = { snow: 32, embers: 18, fireflies: 17, clouds: 4 } as const;
 const sample = (n: number) => { const v = Math.sin(n * 21.1687 + .71) * 43276.95; return v - Math.floor(v); };
 const fxNodes = Object.fromEntries(Object.entries(count).map(([kind, total]) => [kind, Array.from({ length: total }, (_, i) => {

@@ -4,7 +4,7 @@ import { signIn } from './signed-race';
 test('collection and shop display the real styled cube and rotate it', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
-  await page.goto('/adventure?view=collection');
+  await page.goto('/?view=modes&panel=inventory');
   await page.getByRole('button', { name: 'Xúc xắc', exact: true }).click();
   const preview = page.getByTestId('dice-skin-preview');
   await expect(preview).toBeVisible();

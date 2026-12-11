@@ -5,7 +5,6 @@ import type { PurchaseReceipt } from './checkout';
 import { PawnPortrait } from '../board-media/PawnPortrait';
 import { pawnShape } from '../board-media/style-catalog';
 import { CosmeticPreview, MapCover } from '../board-media/CosmeticPreview';
-import { HubMenuTitle } from '../adventure/HubMenu';
 import './shop.css';
 
 type Item = Cosmetic & { price: number };
@@ -34,10 +33,6 @@ function ShopGlyph({ group }: { group: SkinGroup }) {
       : group === 'board' ? <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15" />
       : <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" strokeWidth="2.7" /></>}
   </svg>;
-}
-
-export function ShopTitle({ onOpenInventory }: { onOpenInventory: () => void }) {
-  return <HubMenuTitle icon="shop" title="Cửa hàng" aside={<button type="button" aria-haspopup="dialog" className="quiet shop-collection" onClick={onOpenInventory}>Túi đồ</button>} />;
 }
 
 export function ShopScreen({ request, purchase, onPurchase, onOpenInventory, gold, itemId }: Props) {

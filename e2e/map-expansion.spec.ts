@@ -6,7 +6,7 @@ import { signIn } from './signed-race';
 test('four new maps preview their original 3D scenes and unique ambient animations', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 940 });
   await signIn(page);
-  await page.goto('/adventure?view=shop&item=board-dragon');
+  await page.goto('/?view=modes&panel=shop&item=board-dragon');
   const sample = page.getByTestId('map-skin-preview');
   const frames: Buffer[] = [];
   for (const [id, vibe, animated, motion] of [
@@ -129,12 +129,12 @@ test('all four expansion skins equip without changing the race graph', async ({ 
     const before = await page.request.post('/api/demo/matches', { data: { course: 'standard' }, headers });
     expect(before.ok()).toBeTruthy();
     const beforeBoard = (await before.json()).snapshot.board;
-    await page.goto('/adventure?view=shop&item=board-future');
+    await page.goto('/?view=modes&panel=shop&item=board-future');
     await page.getByTestId('shop-buy-board-future').click();
     await expect(page.getByTestId('shop-confirm')).toHaveAttribute('data-price', '400');
     await page.getByTestId('shop-confirm').click();
     await expect(page.getByTestId('shop-result')).toHaveAttribute('data-item', 'board-future');
-    await page.getByTestId('nav-collection').click();
+    await page.getByRole('dialog', { name: 'Cửa hàng' }).getByRole('button', { name: 'Túi đồ', exact: true }).click();
     const inventory = page.getByRole('dialog', { name: 'Túi đồ' });
     await inventory.getByRole('button', { name: 'Skin bản đồ', exact: true }).click();
     await page.getByTestId('cosmetic-equip-board-future').click();
@@ -160,7 +160,7 @@ test('all four expansion skins equip without changing the race graph', async ({ 
     });
     expect(journeyPurchase.ok()).toBeTruthy();
     expect(await journeyPurchase.json()).toMatchObject({ itemId: 'board-journey', price: 400 });
-    await page.goto('/adventure?view=collection');
+    await page.goto('/?view=modes&panel=inventory');
     await page.getByRole('button', { name: 'Skin bản đồ', exact: true }).click();
     await page.getByTestId('cosmetic-equip-board-journey').click();
     await expect(page.getByTestId('cosmetic-equip-board-journey')).toHaveText('Đã trang bị');
@@ -182,7 +182,7 @@ test('all four expansion skins equip without changing the race graph', async ({ 
         data: { itemId, expectedPrice: price, requestId: randomUUID() },
       });
       expect(purchase.ok(), `Purchase for ${itemId}: HTTP ${purchase.status()}`).toBeTruthy();
-      await page.goto('/adventure?view=collection');
+      await page.goto('/?view=modes&panel=inventory');
       await page.getByRole('button', { name: 'Skin bản đồ', exact: true }).click();
       await page.getByTestId('cosmetic-equip-' + itemId).click();
       await expect(page.getByTestId('cosmetic-equip-' + itemId)).toHaveText('Đã trang bị');
