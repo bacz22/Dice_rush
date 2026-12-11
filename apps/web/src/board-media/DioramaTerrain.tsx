@@ -48,6 +48,7 @@ const landscapes = {
   future: { top: '#2f4475', rock: '#222a4e', road: '#1d2443', shoulder: '#64d7e9', water: '#52f2ff', foliage: '#506bad', twig: '#a186ff', bg: '#131a3c', cloud: '#747cbf' },
   journey: { top: '#779a73', rock: '#505d62', road: '#644942', shoulder: '#edbd7b', water: '#ffc86c', foliage: '#497664', twig: '#824d3d', bg: '#334f59', cloud: '#eadabe' },
   tet: { top: '#b65a3c', rock: '#6e5040', road: '#2f2424', shoulder: '#e8b85a', water: '#ffd572', foliage: '#aa544b', twig: '#f1ac42', bg: '#48273e', cloud: '#df8c76' },
+  dino: { top: '#86b844', rock: '#7a4f33', road: '#a8865a', shoulder: '#dcc08a', water: '#5cc6d8', foliage: '#4f8a2e', twig: '#6b4a32', bg: '#9fd0ee', cloud: '#ffffff' },
 } as const;
 
 export const dioramaSky = (theme: ThemeId) => {
@@ -61,6 +62,9 @@ export const dioramaSky = (theme: ThemeId) => {
   }
   if (theme === 'frost') {
     return 'radial-gradient(ellipse at 77% -4%, #6ba5ba66 0%, transparent 48%), radial-gradient(ellipse at 20% 88%, #427d9666, transparent 51%), linear-gradient(172deg, #141d39 2%, #233f60 59%, #376278 100%)';
+  }
+  if (theme === 'dino') {
+    return 'radial-gradient(ellipse at 18% 18%, #ffffffd9 0%, transparent 22%), radial-gradient(ellipse at 82% 12%, #ffffffc4 0%, transparent 20%), radial-gradient(ellipse at 8% 92%, #ffffff 0%, transparent 30%), radial-gradient(ellipse at 92% 90%, #ffffff 0%, transparent 30%), radial-gradient(ellipse at 50% 108%, #f4f8fb 0%, transparent 45%), linear-gradient(180deg, #7fb6df 0%, #a9d4ef 55%, #e3f1f8 100%)';
   }
   if (theme === 'ember') {
     return [
@@ -287,9 +291,10 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
     const frostIsle = canyonLandscape?.style === 'frost';
     const forestIsle = canyonLandscape?.style === 'forest';
     const tetIsle = canyonLandscape?.style === 'tet';
+    const dinoIsle = canyonLandscape?.style === 'dino';
     const paverIsle = emberIsle || dragonIsle || frostIsle || forestIsle;
-    const road = new Color(frostLayout ? '#243750' : frostIsle ? '#8a929d' : forestIsle ? '#b3aa98' : emberIsle ? '#77706c' : dragonIsle ? '#64666b' : journeyIsle ? '#9b958a' : palette.road);
-    const shoulder = new Color(frostLayout ? '#87c2d9' : frostIsle ? '#eef4f9' : forestIsle ? '#d9bb85' : emberIsle ? '#c4b7a1' : dragonIsle ? '#cfc9b8' : journeyIsle ? '#cfc8b4' : palette.shoulder);
+    const road = new Color(frostLayout ? '#243750' : frostIsle ? '#8a929d' : forestIsle ? '#b3aa98' : emberIsle ? '#77706c' : dragonIsle ? '#64666b' : journeyIsle ? '#9b958a' : dinoIsle ? '#a8865a' : palette.road);
+    const shoulder = new Color(frostLayout ? '#87c2d9' : frostIsle ? '#eef4f9' : forestIsle ? '#d9bb85' : emberIsle ? '#c4b7a1' : dragonIsle ? '#cfc9b8' : journeyIsle ? '#cfc8b4' : dinoIsle ? '#dcc08a' : palette.shoulder);
     if (skinPrimary !== undefined && skinAccent !== undefined) {
       const tint = new Color(skinPrimary);
       top.lerp(tint, .12);
@@ -588,7 +593,7 @@ export const DioramaTerrain = memo(function DioramaTerrain({ board, spacing, the
         }
       }
     }
-    const terracedIsle = sandstoneIsle || emberIsle || dragonIsle || journeyIsle || tetIsle;
+    const terracedIsle = sandstoneIsle || emberIsle || dragonIsle || journeyIsle || tetIsle || dinoIsle;
     let stoneBridgeId: string | undefined;
     if (sandstoneIsle && canyonLandscape) {
       let greatestDrop = .63;

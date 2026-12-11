@@ -32,6 +32,7 @@ import { boardCameraInsets, boardFollowShift } from './board-media/board-camera-
 import './board-media/board-camera-framing.css';
 import { TileSigns3D } from './board-media/TileSigns3D';
 import { TileBorders3D } from './board-media/TileBorders3D';
+import { DinoScenery } from './board-media/DinoScenery';
 import { TileScenery3D } from './board-media/TileScenery3D';
 import { FloatingTileItems3D } from './board-media/FloatingTileItems3D';
 import { resolveFloatingTileItems, resolveGroundTilePlacements } from './board-media/floating-tile-items';
@@ -728,7 +729,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
   const frostWorld = useMemo(() => frostLayout && createFrostWorld(board, spacing, frostLayout), [board, frostLayout]);
   // The standalone Fairy-tale Forest also uses the shared island; the adventure valley keeps its own terrain.
   const forestIsland = themeId === 'forest' && board.nodes.length > 0 && board.nodes.every((node) => node.journeyMap === undefined);
-  const canyonLandscape = useMemo(() => themeId === 'canyon' || themeId === 'journey' || themeId === 'ember' || themeId === 'dragon' || themeId === 'tet' || frostIsland || forestIsland
+  const canyonLandscape = useMemo(() => themeId === 'canyon' || themeId === 'journey' || themeId === 'ember' || themeId === 'dragon' || themeId === 'tet' || themeId === 'dino' || frostIsland || forestIsland
     ? createCanyonLandscape(board, spacing, baseLift, themeId === 'frost' ? 'frost' : themeId as 'canyon') : undefined, [board, baseLift, themeId, frostIsland, forestIsland]);
   const lift = canyonLandscape?.trackHeight ?? baseLift;
   const gateX = goalX + .36, gateZ = goalZ + .46;
@@ -763,7 +764,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
   const animateWaterfalls = animateAmbient && Boolean(canyonLandscape?.spillways.length || (themeId === 'ember' && canyonLandscape?.basins.length));
   const spinLobbyPawn = animateAmbient && lobbyScene && previewShot;
   const animateTiles = !lobbyScene && placements.some(({ kind }) => quality === 'high' || kind === 'TRAP');
-  const ambientFrames = animateAmbient && (themeId === 'forest' || themeId === 'canyon' || themeId === 'journey' || themeId === 'frost' || animateWaterfalls || spinLobbyPawn || animateTiles || floatingItems.length > 0);
+  const ambientFrames = animateAmbient && (themeId === 'forest' || themeId === 'canyon' || themeId === 'journey' || themeId === 'frost' || themeId === 'dino' || animateWaterfalls || spinLobbyPawn || animateTiles || floatingItems.length > 0);
   const followedPlayer = state.players.find(({ id }) => id === localPlayerId) ?? state.players.find(({ id }) => id === state.currentPlayerId);
   const followedNode = followedPlayer && nodes.get(followedPlayer.nodeId);
   const focus = previewShot === undefined && view === 'follow' ? followedNode : undefined;
@@ -1060,6 +1061,7 @@ export function BoardView({ snapshot, events, epoch, appearance, playerAppearanc
         {canyonLandscape && themeId === 'frost' && <FrostScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} animate={animateAmbient} />}
         {canyonLandscape && themeId === 'journey' && <JourneyScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} />}
         {pilgrimSite && <JourneyPilgrims site={pilgrimSite} animate={animateAmbient} />}
+        {canyonLandscape && themeId === 'dino' && <DinoScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} animate={animateAmbient} />}
         {canyonLandscape && themeId === 'tet' && <TetScenery board={board} spacing={spacing} landscape={canyonLandscape} placements={scenery} animate={animateAmbient} />}
         {themeId === 'future' && !canyonLandscape && <FutureScenery board={board} spacing={spacing} lift={lift} animate={animateAmbient} />}
         {richValley && <ValleyHighScenery board={board} spacing={spacing} lift={lift} passageId={journeyGateId} />}

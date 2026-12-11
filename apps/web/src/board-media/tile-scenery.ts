@@ -85,6 +85,14 @@ export const tileSceneryPalettes: Record<ThemeId, TileSceneryPalette> = {
     COIN: { ...sharedCoin, base: '#6d835d' },
     MYSTERY: sharedMystery,
   },
+  dino: {
+    pad: '#7a6a45',
+    padRim: '#e2c27a',
+    TRAP: sharedTrap,
+    BOOST: sharedBoost,
+    COIN: { ...sharedCoin, base: '#8f7a4c' },
+    MYSTERY: sharedMystery,
+  },
   tet: {
     pad: '#7a4146',
     padRim: '#e09a64',
