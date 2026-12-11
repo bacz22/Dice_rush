@@ -70,24 +70,48 @@ export async function grantNewAdventureAccess(tx: Tx, playerId: string) {
   if (data.length) await tx.adventureStageUnlock.createMany({ data, skipDuplicates: true });
 }
 
-/** Saves eligible access under the outgoing rules before a content publication changes them. */
+const PRESERVE_BATCH = 500;
+
+/**
+ * Saves eligible access under the outgoing rules before a content publication changes them.
+ * The caller holds the exclusive content publish lock, so Adventure play that could add progress
+ * has either committed or waits. Only players about to receive a grant are locked, with KEY SHARE:
+ * an account deleted concurrently is dropped instead of failing the grant's foreign key, and a
+ * locked account cannot be deleted until the publication commits. Other players are not locked,
+ * so their shop, wallet and match transactions do not wait for the publication.
+ */
 export async function preserveAdventureAccess(tx: Tx, rules: StageRules) {
   if (!rules.size) return;
   const stageIds = [...rules.keys()];
-  let after: string | undefined;
+  // Without progress a player only qualifies for stages open to everyone. Scan every account
+  // only when such a stage changes; otherwise players without Adventure progress gain nothing.
+  const scanAll = eligibleGrants('', rules, createAccess([], [])).length > 0;
+  let after = '';
   while (true) {
-    const players = await tx.user.findMany({
-      where: after === undefined ? undefined : { id: { gt: after } },
-      orderBy: { id: 'asc' }, take: 100,
-      select: {
-        id: true,
-        progress: { select: { stageId: true, wins: true, bestStars: true } },
-        stageUnlocks: { where: { stageId: { in: stageIds } }, select: { stageId: true } },
-      },
-    });
-    const data = players.flatMap(({ id, progress, stageUnlocks }) => eligibleGrants(id, rules, createAccess(progress, stageUnlocks)));
-    if (data.length) await tx.adventureStageUnlock.createMany({ data, skipDuplicates: true });
-    if (players.length < 100) return;
-    after = players[players.length - 1].id;
+    const batch = await tx.$queryRaw<{ id: string }[]>`
+      SELECT u.id FROM users u
+      WHERE u.id > ${after}
+        AND (${scanAll} OR EXISTS (SELECT 1 FROM adventure_progress p WHERE p."playerId" = u.id))
+      ORDER BY u.id
+      LIMIT ${PRESERVE_BATCH}`;
+    if (!batch.length) return;
+    const ids = batch.map(({ id }) => id);
+    const [progress, unlocks] = await Promise.all([
+      tx.adventureProgress.findMany({ where: { playerId: { in: ids } }, select: { playerId: true, stageId: true, wins: true, bestStars: true } }),
+      tx.adventureStageUnlock.findMany({ where: { playerId: { in: ids }, stageId: { in: stageIds } }, select: { playerId: true, stageId: true } }),
+    ]);
+    const byPlayer = <T extends { playerId: string }>(rows: readonly T[]) => rows.reduce((groups, row) =>
+      groups.set(row.playerId, [...(groups.get(row.playerId) ?? []), row]), new Map<string, T[]>());
+    const progressBy = byPlayer(progress), unlocksBy = byPlayer(unlocks);
+    const data = ids.flatMap((id) => eligibleGrants(id, rules, createAccess(progressBy.get(id) ?? [], unlocksBy.get(id) ?? [])));
+    if (data.length) {
+      const grantees = [...new Set(data.map(({ playerId }) => playerId))].sort();
+      const present = new Set((await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM users WHERE id = ANY(${grantees}::text[]) ORDER BY id FOR KEY SHARE`).map(({ id }) => id));
+      const kept = data.filter(({ playerId }) => present.has(playerId));
+      if (kept.length) await tx.adventureStageUnlock.createMany({ data: kept, skipDuplicates: true });
+    }
+    if (batch.length < PRESERVE_BATCH) return;
+    after = ids[ids.length - 1];
   }
 }
