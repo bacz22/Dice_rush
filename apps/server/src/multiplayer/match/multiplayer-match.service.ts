@@ -244,6 +244,37 @@ export class MultiplayerMatchService implements OnModuleInit, OnModuleDestroy {
     return result;
   }
 
+  /**
+   * Admin force-close. Runs under the same room row lock and persist path as gameplay, so no race reward is granted.
+   * Returns closed=false when the match had already ended, including when an overdue deadline ends it now.
+   */
+  async adminClose(matchId: string, audit: (tx: Tx, info: { roomId: string; turnNumber: number; version: number }) => Promise<void>) {
+    const reference = await this.db.multiplayerMatch.findUnique({ where: { id: matchId }, select: { roomId: true } });
+    if (!reference) throw new NotFoundException({ code: 'MATCH_NOT_FOUND', message: 'Không tìm thấy trận.' });
+    const now = this.now();
+    const outcome = await this.db.$transaction(async (tx) => {
+      await lockMultiplayerRoom(tx, reference.roomId);
+      const runtime = await this.load(tx, matchId, reference.roomId);
+      if (runtime.row.status !== 'ACTIVE') return { closed: false, batches: runtime.batches };
+      await this.advanceDue(tx, runtime, now);
+      const phase = runtime.match.progress.state.phase;
+      if (phase === 'FINISHED' || phase === 'ABANDONED') {
+        await this.persist(tx, runtime);
+        return { closed: false, batches: runtime.batches };
+      }
+      const batch = abandonMatch(runtime.match);
+      if (batch) runtime.batches.push(batch);
+      runtime.botActionAt = null;
+      await this.persist(tx, runtime, undefined, undefined, 'ADMIN_CLOSED');
+      const { turnNumber, version } = runtime.match.progress.state;
+      await audit(tx, { roomId: reference.roomId, turnNumber, version });
+      return { closed: true, batches: runtime.batches };
+    });
+    await this.publish(matchId, outcome.batches);
+    if (!outcome.closed) throw new ConflictException({ code: 'MATCH_NOT_ACTIVE', message: 'Trận đã kết thúc.' });
+    return { roomId: reference.roomId };
+  }
+
   async processDeadlines() {
     if (this.sweeping) return;
     this.sweeping = true;
@@ -335,7 +366,7 @@ export class MultiplayerMatchService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async persist(tx: Tx, runtime: Runtime, receipts?: Receipt[], skillUse?: SkillUse) {
+  private async persist(tx: Tx, runtime: Runtime, receipts?: Receipt[], skillUse?: SkillUse, closeReason?: 'ADMIN_CLOSED') {
     const { match, row } = runtime;
     const { state } = match.progress;
     const status = state.phase === 'ABANDONED' ? 'ABANDONED' : state.phase === 'FINISHED' ? 'FINISHED' : 'ACTIVE';
@@ -343,7 +374,7 @@ export class MultiplayerMatchService implements OnModuleInit, OnModuleDestroy {
     await tx.multiplayerMatch.update({ where: { id: row.id }, data: {
       status, batches: json(batches), game: json({ match: serializeMatch(match), botActionAt: runtime.botActionAt, cosmeticsByPlayer: runtime.cosmeticsByPlayer }),
       deadlineAt: nextWake(match, runtime.members, runtime.botActionAt), ...(receipts ? { receipts: json(receipts) } : {}),
-      ...(status !== 'ACTIVE' ? { result: json({ status, ...(state.result ?? {}) }) } : {}),
+      ...(status !== 'ACTIVE' ? { result: json({ status, ...(state.result ?? {}), ...(closeReason ? { reason: closeReason } : {}) }) } : {}),
     } });
     if (status === 'FINISHED' && row.status === 'ACTIVE') {
       await this.settleFinish(tx, runtime, receipts ?? row.receipts as unknown as Receipt[], skillUse);

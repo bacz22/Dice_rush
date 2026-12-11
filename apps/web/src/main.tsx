@@ -4,7 +4,7 @@ import { useAccount } from './adventure/useAccount';
 import { useAppAudio } from './board-media/game-audio';
 import { isPlainLink, ModeTransition, type TransitionPhase } from './lobby-preview/ModeTransition';
 import { MobileOrientation } from './MobileOrientation';
-import { isLobbyModePath, LOBBY_INVENTORY_PANEL, MAIN_LOBBY_PATH, PVE_PATH, PVP_PATH, type LobbyModePath } from './routes';
+import { isAdminPath, isLobbyModePath, LOBBY_INVENTORY_PANEL, MAIN_LOBBY_PATH, PVE_PATH, PVP_PATH, type LobbyModePath } from './routes';
 import './styles.css';
 import './adventure/adventure.css';
 import './adventure/lobby.css';
@@ -24,6 +24,8 @@ const loadPveLobby = () => {
 };
 const PveLobby = lazy(loadPveLobby);
 const ProtectedSignIn = lazy(() => import('./adventure/ProtectedSignIn'));
+// The admin console is a separate chunk that only loads on /admin (AC-ADM-07).
+const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 function canonicalPath() {
   const url = new URL(location.href);
@@ -149,6 +151,6 @@ function AppAudio() {
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode>
-  <AppAudio />
-  <App />
+  {isAdminPath(location.pathname.replace(/\/$/, '')) ? <Suspense fallback={<p role="status">Đang tải trang quản trị…</p>}><AdminApp /></Suspense>
+    : <><AppAudio /><App /></>}
 </StrictMode>);

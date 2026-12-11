@@ -55,6 +55,24 @@ Adventure có năm stage ở Thung lũng Xanh và năm stage ở Vương quốc 
 - Bản thử nghiệm cho xem quảng cáo mô phỏng để nhận tối đa 3 xúc xắc mỗi lượt trong giới hạn ví, 3 lượt mỗi ngày UTC. Gói vàng thử cộng 1.200 vàng một lần cho mỗi tài khoản. VIP và Adventure Pass ghi nhận quyền sở hữu mô phỏng. VIP thêm nút tự tung và tốc độ trình diễn ×2 trong Adventure. Pass hiện lưu quyền sở hữu.
 - Một server cục bộ có thể chạy Multiplayer với PostgreSQL dù Redis chưa chạy. Khi dùng nhiều server, bật `MULTIPLAYER_REQUIRE_REDIS=1` và trỏ mọi instance tới cùng Redis. Ca trình duyệt một instance không chứng minh kết quả nhiều instance.
 
+## Trang quản trị
+
+Trang `/admin` dùng một tài khoản quản trị duy nhất cấu hình qua biến môi trường của server. Đặc tả nằm ở [docs/dice-rush-admin-spec.md](docs/dice-rush-admin-spec.md).
+
+1. Chạy `pnpm db:migrate` để tạo bảng `admin_sessions`, `admin_audit_logs` và cột khóa tài khoản.
+2. Sinh hash mật khẩu (12–128 ký tự). Lệnh hỏi mật khẩu mà không hiện ký tự; cũng nhận mật khẩu qua stdin:
+
+   ```sh
+   pnpm admin:hash
+   ```
+
+3. Thêm vào `.env` của server: `ADMIN_EMAIL=ops@example.com` và `ADMIN_PASSWORD_HASH=scrypt$...` (giữ nguyên chuỗi; khi đặt qua shell hãy bọc trong nháy đơn vì có ký tự `$`).
+4. Khởi động lại server rồi mở `/admin`.
+
+Thiếu một trong hai biến, hoặc hash sai định dạng, thì mọi `/api/admin/*` trả 404 và server ghi một dòng cảnh báo; game vẫn chạy bình thường. Phiên quản trị hết hạn sau 8 giờ. Đăng nhập sai 5 lần trong 15 phút từ cùng IP sẽ bị khóa tạm; bộ đếm giữ trong bộ nhớ nên chỉ đúng với một instance server.
+
+Khi server chạy sau reverse proxy, đặt `TRUST_PROXY` bằng số proxy phía trước (vd `TRUST_PROXY=1`) để IP trong audit và giới hạn đăng nhập lấy từ `X-Forwarded-For`. Mặc định không bật: server bỏ qua `X-Forwarded-For` và dùng địa chỉ kết nối. Lưu ý Vite dev proxy làm mọi yêu cầu có cùng IP `127.0.0.1`.
+
 ## Kiểm tra
 
 ```sh

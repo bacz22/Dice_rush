@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PROFILE_NAME_CHANGE_COST, PROFILE_XP_PER_LEVEL, type Profile } from '@dice-rush/shared-types';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { DB, withPlayerLock } from '../database';
@@ -74,9 +74,10 @@ export class AuthService {
   async login(input: { email?: unknown; password?: unknown } | null | undefined) {
     const email = normalizeEmail(input?.email);
     const password = validatePassword(input?.password);
-    const user = await this.db.user.findUnique({ where: { email }, select: { ...selectProfile, passwordHash: true } });
+    const user = await this.db.user.findUnique({ where: { email }, select: { ...selectProfile, passwordHash: true, bannedAt: true } });
     const verified = await verifyPassword(password, user?.passwordHash ?? dummyPasswordHash);
     if (!user || !verified) throw new UnauthorizedException('Email hoặc mật khẩu không đúng.');
+    if (user.bannedAt) throw accountBanned();
     const profile = publicProfile(user);
     const { accessToken, refreshToken, data } = createTokens(new Date());
     await this.db.$transaction(async (tx) => {
@@ -90,8 +91,9 @@ export class AuthService {
     if (!oldToken || !tokenFormat.test(oldToken)) throw this.sessionExpired();
     const now = new Date();
     const refreshHash = tokenHash(oldToken);
-    const session = await this.db.authSession.findUnique({ where: { refreshHash }, include: { user: { select: selectProfile } } });
+    const session = await this.db.authSession.findUnique({ where: { refreshHash }, include: { user: { select: { ...selectProfile, bannedAt: true } } } });
     if (!session) throw this.sessionExpired();
+    if (session.user.bannedAt) throw accountBanned();
     const profile = publicProfile(session.user);
     const { accessToken, refreshToken, data } = createTokens(now);
     const swapped = await this.db.authSession.updateMany({
@@ -127,9 +129,10 @@ export class AuthService {
     if (!token) throw this.sessionExpired();
     const session = await this.db.authSession.findUnique({
       where: { accessHash: tokenHash(token), revokedAt: null, accessExpiresAt: { gt: new Date() } },
-      include: { user: { select: selectProfile } },
+      include: { user: { select: { ...selectProfile, bannedAt: true } } },
     });
     if (!session) throw this.sessionExpired();
+    if (session.user.bannedAt) throw accountBanned();
     return publicProfile(session.user);
   }
 
@@ -173,6 +176,10 @@ export class AuthService {
   private sessionExpired() {
     return new UnauthorizedException('Phiên đăng nhập đã hết hạn.');
   }
+}
+
+function accountBanned() {
+  return new ForbiddenException({ code: 'ACCOUNT_BANNED', message: 'Tài khoản đã bị khóa.' });
 }
 
 function readBearer(authorization: string | undefined) {

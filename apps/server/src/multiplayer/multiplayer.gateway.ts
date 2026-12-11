@@ -213,7 +213,7 @@ export class MultiplayerGateway implements OnModuleDestroy {
       }
     } catch (error) {
       const code = errorCode(error);
-      if (code === 'UNAUTHORIZED') {
+      if (code === 'UNAUTHORIZED' || code === 'ACCOUNT_BANNED') {
         socket.emit('auth:expired');
         socket.disconnect(true);
       } else if (code === 'FORBIDDEN' || code === 'ROOM_NOT_FOUND') {
@@ -221,6 +221,44 @@ export class MultiplayerGateway implements OnModuleDestroy {
         await socket.leave(channel(view.roomId));
         if (this.subscription(socket) === view) socket.data.subscription = undefined;
       }
+    }
+  }
+
+  /** Admin room close: notify every socket in the room channel and stop serving that room to them. */
+  async closeRoom(roomId: string) {
+    const io = this.io;
+    if (!io) return;
+    io.in(channel(roomId)).emit('room:closed', { roomId });
+    for (const socket of io.sockets.sockets.values()) {
+      if (this.subscription(socket)?.roomId === roomId) socket.data.subscription = undefined;
+    }
+    io.in(channel(roomId)).socketsLeave(channel(roomId));
+  }
+
+  /**
+   * Admin ban: expire and disconnect every socket of the player. Local sockets go first; other instances are reached
+   * through the adapter. Returns false when the cross-instance step failed (local sockets are still disconnected).
+   */
+  async disconnectPlayer(playerId: string): Promise<boolean> {
+    const io = this.io;
+    if (!io) return true;
+    const handled = new Set<string>();
+    for (const socket of io.sockets.sockets.values()) {
+      if (socket.data.playerId !== playerId) continue;
+      handled.add(socket.id);
+      socket.emit('auth:expired');
+      socket.disconnect(true);
+    }
+    try {
+      for (const socket of await io.fetchSockets()) {
+        if (handled.has(socket.id) || socket.data.playerId !== playerId) continue;
+        socket.emit('auth:expired');
+        socket.disconnect(true);
+      }
+      return true;
+    } catch (error) {
+      this.logger.warn(`Could not disconnect remote sockets of a banned player (${error instanceof Error ? error.name : 'unknown'})`);
+      return false;
     }
   }
 
